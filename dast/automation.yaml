@@ -63,6 +63,14 @@ jobs:
         parameterRegex: true
         url: __ZAP_PAGINATION_REGEX__
         urlRegex: true
+      # The palette is a name, never a path: the API stores any lower-case name and the web app
+      # falls back to its default for one it does not know, so rule 6's echo of `appearance` is no traversal.
+      - ruleId: 6
+        newRisk: "False Positive"
+        parameter: "^palette$"
+        parameterRegex: true
+        url: __ZAP_APPEARANCE_REGEX__
+        urlRegex: true
 
   # 3. Seed the site tree from the OpenAPI document run-dast.sh exported: the
   #    scanned API runs as Testing, which does not serve it.

@@ -39,6 +39,7 @@ dast_render_plan() {
        "__ZAP_SCALAR_REGEX__": ("^" + $regex + "/scalar.*$"),
        "__ZAP_OPENAPI_REGEX__": ("^" + $regex + "/openapi.*$"),
        "__ZAP_PAGINATION_REGEX__": ("^" + $regex + "/api/v1/(products|customers|orders/customer/[^/?]+|orders/status/[^/?]+)/?(\\?.*)?$"),
+       "__ZAP_APPEARANCE_REGEX__": ("^" + $regex + "/api/v1/settings/appearance$"),
        "__DAST_AUTH_HEADER__": ("Bearer " + $token)} as $values
     | gsub("(?<placeholder>__ZAP_[A-Z_]+__|__DAST_AUTH_HEADER__)";
         $values[.placeholder] // error("unknown placeholder " + .placeholder) | tojson)
