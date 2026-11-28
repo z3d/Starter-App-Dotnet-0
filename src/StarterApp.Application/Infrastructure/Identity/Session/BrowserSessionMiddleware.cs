@@ -61,7 +61,8 @@ internal sealed class BrowserSessionMiddleware
 
         var now = timeProvider.GetUtcNow();
         var endReason = now - session.LastSeenAt > TimeSpan.FromMinutes(options.IdleMinutes) ? "idle"
-            : now - session.CreatedAt > TimeSpan.FromHours(options.MaxHours) ? "expired"
+            // >=, not >: at exactly MaxHours the save below would ask the cache for a zero lifetime, which it refuses.
+            : now - session.CreatedAt >= TimeSpan.FromHours(options.MaxHours) ? "expired"
             : null;
 
         var expiryBefore = session.AccessTokenExpiresAt;

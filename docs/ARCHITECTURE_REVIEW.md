@@ -105,6 +105,7 @@ The first, second and last of the open items are in the sample domain, which a d
 
 ### Found while moving the browser to a cookie session (28 November 2026)
 
+- **FIXED 2026-11-29: a session at exactly its maximum age failed instead of ending.** `BrowserSessionMiddleware` ended a session only once its age was more than `MaxHours`, so a request at exactly `MaxHours` went on to save the session with a lifetime of `CreatedAt + MaxHours - now`, zero, which the distributed cache refuses; the request answered 400 and the session was neither ended nor signed out. The check is now `>=`. `ASessionAtExactlyItsMaximumAge_Ends_AndSaysWhy` was seen failing (400) before the change. The idle check has the same `>` but no defect: at exactly `IdleMinutes` the session carries on and is saved with its remaining maximum-age lifetime, which is positive.
 - **OPEN: two requests can refresh one session at once.** `BrowserSessionMiddleware` has no lock around a refresh, so requests that arrive together near the token's expiry each call the token endpoint, and the last write to the cache wins. Keycloak accepts the old refresh token again, so nothing is seen locally. A provider that rotates refresh tokens and refuses a reused one would end the slower request's session (`X-Session-Ended: expired`). Not seen running; read from the code.
 - **OPEN: the step-up route passes `acr_values` only.** A future "recent second factor" filter (Deferred, below) needs `/api/auth/login` to pass `max_age` as well, checked against a configured value like `acr_values` is.
 

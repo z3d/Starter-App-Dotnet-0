@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -149,6 +150,20 @@ public class BrowserSessionTests
     }
 
     [Fact]
+    public async Task ASessionAtExactlyItsMaximumAge_Ends_AndSaysWhy()
+    {
+        await using var rig = new Rig(_fixture, idleMinutes: 1440);
+        await rig.SignInAsync();
+
+        rig.Clock.Advance(TimeSpan.FromHours(10));
+        var response = await rig.Client.GetAsync("/api/v1/products");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("expired", response.Headers.GetValues(BrowserSessionEndpoints.EndedHeader).Single());
+        Assert.Contains(rig.Provider.Requests, request => request.ContainsKey("token_type_hint") && request["token"] == "refresh-1");
+    }
+
+    [Fact]
     public async Task AnAccessTokenNearItsEnd_IsRefreshed_AndARefusedRefreshEndsTheSession()
     {
         await using var rig = new Rig(_fixture);
@@ -265,7 +280,7 @@ public class BrowserSessionTests
     {
         private readonly WebApplicationFactory<IApiMarker> _factory;
 
-        public Rig(ApiTestFixture fixture)
+        public Rig(ApiTestFixture fixture, int idleMinutes = 30)
         {
             Provider = new StubTokenEndpoint();
             _factory = fixture.WithWebHostBuilder(builder =>
@@ -276,7 +291,7 @@ public class BrowserSessionTests
                     ["Identity:Session:ClientSecret"] = ClientSecret,
                     ["Identity:Session:WebOrigin"] = WebOrigin,
                     ["Identity:Session:Scope"] = "openid " + TestJwtIdentity.DefaultScopes,
-                    ["Identity:Session:IdleMinutes"] = "30",
+                    ["Identity:Session:IdleMinutes"] = idleMinutes.ToString(CultureInfo.InvariantCulture),
                 }));
                 builder.ConfigureTestServices(services =>
                 {
