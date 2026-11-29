@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Postgres;
+using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace StarterApp.Application.Infrastructure.Identity.Session;
 
@@ -12,13 +15,26 @@ public sealed class BrowserSessionStore
     private const string SignInPrefix = "starterapp:browser-sign-in:";
     public static readonly TimeSpan SignInLifetime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan EndedSessionLifetime = TimeSpan.FromMinutes(10);
+    public const string CacheServiceKey = "browser-sessions";
+    public const string TableName = "browser_sessions";
 
     private readonly IDistributedCache _cache;
 
-    public BrowserSessionStore(IDistributedCache cache)
+    public BrowserSessionStore([FromKeyedServices(CacheServiceKey)] IDistributedCache cache)
     {
         _cache = cache;
     }
+
+    public static PostgresCache CreatePostgresCache(NpgsqlDataSource dataSource, TimeProvider timeProvider) =>
+        new(Options.Create(new PostgresCacheOptions
+        {
+            DataSource = dataSource,
+            SchemaName = "public",
+            TableName = TableName,
+            CreateIfNotExists = false,
+            UseWAL = false,
+            TimeProvider = timeProvider,
+        }));
 
     public static string NewSecret() => Base64UrlTextEncoder.Encode(RandomNumberGenerator.GetBytes(32));
 

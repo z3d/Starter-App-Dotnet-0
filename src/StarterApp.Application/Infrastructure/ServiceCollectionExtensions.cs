@@ -189,6 +189,8 @@ public static class ServiceCollectionExtensions
             .Validate(HasNoPlaceholder,
                 "An Identity:Session setting still holds a REPLACE-ME placeholder; set it as an app setting before starting.")
             .ValidateOnStart();
+        services.AddKeyedSingleton<Microsoft.Extensions.Caching.Distributed.IDistributedCache>(Identity.Session.BrowserSessionStore.CacheServiceKey, (provider, _) =>
+            Identity.Session.BrowserSessionStore.CreatePostgresCache(provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<Identity.Session.BrowserSessionStore>();
         services.AddSingleton<Identity.Session.IdentityProviderClient>();
         services.AddHttpClient(Identity.Session.IdentityProviderClient.HttpClientName);

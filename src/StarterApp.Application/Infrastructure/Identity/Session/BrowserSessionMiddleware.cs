@@ -5,7 +5,7 @@ namespace StarterApp.Application.Infrastructure.Identity.Session;
 internal sealed class BrowserSessionMiddleware
 {
     private static readonly object SessionKey = new();
-    private static readonly TimeSpan LastSeenResolution = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan LastSeenResolution = TimeSpan.FromSeconds(60);
 
     private readonly RequestDelegate _next;
 
