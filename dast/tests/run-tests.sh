@@ -78,7 +78,8 @@ check url_case 'https://review.invalid/a+b/(v1)/x&y' 'https://review.invalid/a+b
 regex_case() {
   render_target 'https://review.invalid/a+b/(v1)/x&y' || return 1
   local expression
-  expression=$(sed -n 's/^        url: //p' "$TEST_DIR/dast/reports/automation.rendered.yaml" | tail -1 | jq -r .) || return 1
+  # The url of the pagination filter (the one after its parameter line), not the plan's last url: a later filter has its own.
+  expression=$(awk 'index($0, "parameter: \"^(page|pageSize)$\"") { f = 1 } f && sub(/^        url: /, "") { print; exit }'     "$TEST_DIR/dast/reports/automation.rendered.yaml" | jq -r .) || return 1
   jq -en --arg expression "$expression" '
     ("https://review.invalid/a+b/(v1)/x&y/api/v1/products?page=1" | test($expression)) and
     ("https://reviewXinvalid/a+b/(v1)/x&y/api/v1/products" | test($expression) | not) and
