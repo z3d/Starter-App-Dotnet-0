@@ -79,6 +79,24 @@ public class BrowserSessionTests
     }
 
     [Fact]
+    public async Task ASession_OutlivesTheApiHostThatMadeIt()
+    {
+        string cookie;
+        await using (var first = new Rig(_fixture))
+        {
+            var callback = await first.SignInAsync();
+            cookie = Assert.Single(callback.Headers.GetValues("Set-Cookie"), value => value.StartsWith(BrowserSessionCookies.Session + "=", StringComparison.Ordinal)).Split(';')[0];
+        }
+
+        await using var second = new Rig(_fixture);
+        using var browser = second.NewBrowserWithoutCookieJar();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/products");
+        request.Headers.Add("Cookie", cookie);
+
+        Assert.Equal(HttpStatusCode.OK, (await browser.SendAsync(request)).StatusCode);
+    }
+
+    [Fact]
     public async Task AChange_WithoutTheSessionsCsrfToken_IsRefused_AndWithItGoesThrough()
     {
         await using var rig = new Rig(_fixture);
@@ -312,6 +330,9 @@ public class BrowserSessionTests
 
         public HttpClient NewBrowser() =>
             _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+
+        public HttpClient NewBrowserWithoutCookieJar() =>
+            _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost"), HandleCookies = false });
 
         public async Task<HttpResponseMessage> SignInAsync(string returnTo = "/")
         {
