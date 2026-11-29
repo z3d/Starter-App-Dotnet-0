@@ -36,6 +36,9 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // The first test in a file pays for jsdom and its imports, about 5 s alone on a busy build machine.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     include: ['src/**/*.test.{ts,tsx}', 'e2e/lib/**/*.test.mjs'],
   },
 }))
