@@ -151,8 +151,9 @@ public class OutboxToServiceBusIntegrationTests
         Assert.NotNull(connectionString);
 
         // Poll until the outbox message for THIS order is created AND processed
+        // The first send opens the AMQP link: on a loaded machine it can take the SDK's whole 60 s try, then the 60 s claim lock.
         var (outboxRowFound, processedOnUtc) = await PollForOutboxMessageAsync(
-            connectionString, "order.created.v1", orderId, maxAttempts: 30, delayMs: 2000);
+            connectionString, "order.created.v1", orderId, maxAttempts: 90, delayMs: 2000);
 
         Assert.True(outboxRowFound,
             $"OutboxMessages should contain a row with Type = 'order.created.v1' and OrderId = {orderId} in Payload");
