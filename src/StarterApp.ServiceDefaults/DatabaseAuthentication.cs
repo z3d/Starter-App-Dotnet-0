@@ -42,11 +42,12 @@ public static class DatabaseAuthentication
 
     public static NpgsqlDataSource CreateDataSource(string connectionString, TokenCredential? credential = null)
     {
+        // The session store's package casts an expiry through timestamp, which a session outside UTC moves by an hour in a fall-back hour.
+        var settings = new NpgsqlConnectionStringBuilder(WithoutGssEncryption(connectionString)) { Timezone = "UTC" };
         if (!UsesManagedIdentity(connectionString))
-            return new NpgsqlDataSourceBuilder(WithoutGssEncryption(connectionString)).Build();
+            return new NpgsqlDataSourceBuilder(settings.ConnectionString).Build();
 
         var tokenCredential = credential ?? new DefaultAzureCredential();
-        var settings = new NpgsqlConnectionStringBuilder(WithoutGssEncryption(connectionString));
         if (string.IsNullOrEmpty(settings.Username))
         {
             // The user name is fixed for the life of the data source, so one token is fetched here rather than in the password provider.

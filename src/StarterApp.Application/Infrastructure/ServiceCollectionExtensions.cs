@@ -303,6 +303,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<DatabaseSchemaHealthCheck>();
         healthChecks.AddCheck<DatabaseSchemaHealthCheck>("database-schema", tags: ["ready"]);
+        healthChecks.AddCheck<BrowserSessionCleanupHealthCheck>("browser-session-cleanup", failureStatus: HealthStatus.Degraded, tags: ["durable"]);
 
         // The in-memory cache is per process. Tagging it durable would hide a missing Redis.
         if (!string.IsNullOrEmpty(configuration.GetConnectionString("redis")))

@@ -22,4 +22,17 @@ public class DistributedCacheHealthCheckRegistrationTests
         Assert.Equal(HealthStatus.Degraded, registration.FailureStatus);
         Assert.Contains("durable", registration.Tags);
     }
+
+    [Fact]
+    public void AFailingSessionCleanup_DegradesTheApi_RatherThanFailingIt()
+    {
+        var services = new ServiceCollection();
+        services.AddApiHealthChecks(new ConfigurationBuilder().Build());
+
+        using var provider = services.BuildServiceProvider();
+        var registration = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value
+            .Registrations.Single(r => r.Name == "browser-session-cleanup");
+        Assert.Equal(HealthStatus.Degraded, registration.FailureStatus);
+        Assert.Contains("durable", registration.Tags);
+    }
 }

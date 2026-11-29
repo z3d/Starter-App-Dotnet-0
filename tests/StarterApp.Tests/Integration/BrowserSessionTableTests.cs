@@ -1,4 +1,7 @@
+using System.Globalization;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using StarterApp.Application.Infrastructure.HealthChecks;
 using StarterApp.Application.Infrastructure.Identity.Session;
 
 namespace StarterApp.Tests.Integration;
@@ -39,6 +42,70 @@ public class BrowserSessionTableTests
         Assert.Null(await store.GetSessionAsync(cookie, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("2026-04-04T15:00:00Z")]
+    [InlineData("2026-04-04T16:00:00Z")]
+    [InlineData("2026-10-03T15:30:00Z")]
+    [InlineData("2026-07-01T00:00:00Z")]
+    public async Task OnAConnectionNotInUtc_ASessionExpiresWhenItShould(string savedAt)
+    {
+        var clock = new ManualClock(DateTimeOffset.Parse(savedAt, CultureInfo.InvariantCulture));
+        var connectionString = new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { Timezone = "Australia/Sydney" }.ConnectionString;
+        await using var dataSource = StarterApp.ServiceDefaults.DatabaseAuthentication.CreateDataSource(connectionString);
+        await using var cache = BrowserSessionStore.CreatePostgresCache(dataSource, clock);
+        var store = new BrowserSessionStore(cache);
+        var cookie = BrowserSessionStore.NewSecret();
+        var lifetime = TimeSpan.FromMinutes(30);
+
+        await store.SaveSessionAsync(cookie, new BrowserSessionRecord { CsrfToken = "csrf" }, lifetime, CancellationToken.None);
+
+        clock.Advance(lifetime - TimeSpan.FromSeconds(1));
+        Assert.NotNull(await store.GetSessionAsync(cookie, CancellationToken.None));
+        clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.Null(await store.GetSessionAsync(cookie, CancellationToken.None));
+        await store.RemoveSessionAsync(cookie, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task AFailingCleanup_DegradesTheHealthCheck()
+    {
+        var key = await InsertRowExpiredTwoHoursAgoAsync();
+        var role = $"made_up_no_delete_{Guid.NewGuid():N}";
+        await AsAdministratorAsync($"CREATE ROLE {role} LOGIN PASSWORD 'made-up'; GRANT USAGE ON SCHEMA public TO {role}; GRANT SELECT, INSERT, UPDATE ON public.{BrowserSessionStore.TableName} TO {role}");
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(_fixture.ConnectionString) { Username = role, Password = "made-up" }.ConnectionString;
+            await using var dataSource = NpgsqlDataSource.Create(connectionString);
+            await using var cache = BrowserSessionStore.CreatePostgresCache(dataSource, TimeProvider.System);
+            var check = new BrowserSessionCleanupHealthCheck(cache, dataSource, TimeProvider.System);
+
+            await check.CheckHealthAsync(new HealthCheckContext());
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            var result = await check.CheckHealthAsync(new HealthCheckContext());
+
+            Assert.Equal(HealthStatus.Degraded, result.Status);
+            Assert.Contains("the cleanup of expired sessions is failing", result.Description, StringComparison.Ordinal);
+            Assert.Equal(1, await RowCountAsync(key));
+        }
+        finally
+        {
+            await AsAdministratorAsync($"DELETE FROM public.{BrowserSessionStore.TableName} WHERE id = '{key}'; DROP OWNED BY {role}; DROP ROLE {role}");
+        }
+    }
+
+    [Fact]
+    public async Task AWorkingCleanup_LeavesTheHealthCheckHealthy()
+    {
+        var key = await InsertRowExpiredTwoHoursAgoAsync();
+        await using var dataSource = NpgsqlDataSource.Create(_fixture.ApplicationConnectionString);
+        await using var cache = BrowserSessionStore.CreatePostgresCache(dataSource, TimeProvider.System);
+        var check = new BrowserSessionCleanupHealthCheck(cache, dataSource, TimeProvider.System);
+
+        Assert.True(await WaitForAsync(async () => (await check.CheckHealthAsync(new HealthCheckContext())).Status == HealthStatus.Healthy),
+            "The health check did not report healthy 10 seconds after a working cleanup was due.");
+        Assert.Equal(0, await RowCountAsync(key));
+    }
+
     [Fact]
     public async Task AnExpiredRow_IsDeleted_OnceTheCleanupIntervalHasPassed()
     {
@@ -74,6 +141,24 @@ public class BrowserSessionTableTests
 
         var refused = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);
+    }
+
+    private async Task<string> InsertRowExpiredTwoHoursAgoAsync()
+    {
+        var key = $"made-up-overdue-{Guid.NewGuid():N}";
+        await using var dataSource = NpgsqlDataSource.Create(_fixture.ConnectionString);
+        await using var command = dataSource.CreateCommand(
+            $"INSERT INTO public.{BrowserSessionStore.TableName} (id, value, expiresattime, absoluteexpiration) VALUES (@id, '\\x01', now() - interval '2 hours', now() - interval '2 hours')");
+        command.Parameters.AddWithValue("id", key);
+        await command.ExecuteNonQueryAsync();
+        return key;
+    }
+
+    private async Task AsAdministratorAsync(string sql)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(_fixture.ConnectionString);
+        await using var command = dataSource.CreateCommand(sql);
+        await command.ExecuteNonQueryAsync();
     }
 
     private async Task<long> RowCountAsync(string key)
