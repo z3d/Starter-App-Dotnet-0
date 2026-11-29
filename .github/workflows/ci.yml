@@ -3,8 +3,22 @@ name: CI Build
 on:
   push:
     branches: [ main ]
+    # The same rule as .githooks/doc-only: docs/ and *.md skip, but the exemplars and docs' JSON are read by tests.
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/exemplars/**'
+      - 'docs/**/*.json'
   pull_request:
     branches: [ main ]
+    # The same rule as .githooks/doc-only: docs/ and *.md skip, but the exemplars and docs' JSON are read by tests.
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/exemplars/**'
+      - 'docs/**/*.json'
 
 # Least privilege: every job only reads the repo (build/test/docker-build/artifact
 # upload). Declaring this here overrides the repository's broader default GITHUB_TOKEN
