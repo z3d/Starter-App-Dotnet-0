@@ -18,7 +18,7 @@ the project: they copy its shapes, keep its rules, and route new work through it
   `<App>.SharedKernel`, and a project named Domain with no domain in it reads as anemic or
   vestigial to the next reader.
 - **In the same change, every support capability is decided.** Owner scoping, the distributed
-  cache and Redis, feature toggles and the rest either have a module consumer or are removed
+  cache and Redis (only the by-id query cache uses it; browser sessions are in the database), feature toggles and the rest either have a module consumer or are removed
   with a re-add trigger. None is left in place waiting for a use. Tenant isolation is not one of
   them (below).
 - **The decision record stops calling the project a layered monolith.** `docs/DECISIONS.md`

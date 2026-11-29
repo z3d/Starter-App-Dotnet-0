@@ -155,7 +155,7 @@ The AppHost describes the Azure shape in publish mode and nothing else in this r
 |---|---|---|
 | `postgres` | container (password) | Azure Database for PostgreSQL, Entra-only; each app's managed identity is the user |
 | `storage`, `servicebus` | emulators (keyed connection strings) | the Azure services, endpoints + managed identity |
-| `redis` | container | Azure Managed Redis (Balanced B0), Entra auth only — access keys disabled |
+| `redis` | container | Azure Managed Redis (Balanced B0), Entra auth only — access keys disabled; the by-id query cache only, browser sessions are in Postgres |
 | `seq` | container | not published; logs and traces reach the Aspire dashboard and Log Analytics over OTLP |
 | `keycloak` | container with `Realms/` bind-mounted, `admin`/`admin` | the same image with the realm copied in (`Realms/Dockerfile`); admin password is a generated secret parameter |
 | `migrator` | project, run once, before the API starts | a Container App **job** the deployer runs to success before rolling out the new `api` and `functions` revisions |
