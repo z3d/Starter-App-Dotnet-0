@@ -10,7 +10,7 @@ Read a real handler before writing one. `docs/exemplars/command-handlers/` and `
 
 ## The rules
 
-- **Commands use `ApplicationDbContext` and return DTOs; queries use Dapper on `IDbConnection` and return ReadModels.** Never cross. `CqrsConventionTests` enforces both directions, positively and negatively.
+- **Commands use `ApplicationDbContext` and return DTOs; queries use Dapper on `IDbConnection` and return ReadModels.** Never cross. `CqrsConventionTests` enforces the dependencies both ways, and `Queries_ReturnReadModels_AndCommands_ReturnDtos` the return types (a query that reads no table, like the assistant's, is listed there with its reason).
 - **One command or query per file**, named after it (`CreateOrderCommand.cs`), with its handler in the same file. Everything else is one type per file, except a DTO or read model with the small records only it uses. `CommandFileConventionTests` and `OneTypePerFileConventionTests` fail a grouped file (`docs/DECISIONS.md`, "One type per file").
 - **No repository layer.** DbContext is already unit-of-work plus repository; the indirection bought nothing.
 - **A command declares `ICommand` *and* `IRequest<T>`.** `ICommand` is a bare marker. A query declares only `IQuery<T>`, which already extends `IRequest<T>`. A command with no natural result returns `IRequest<Unit>` — there is no non-generic `IRequest`.

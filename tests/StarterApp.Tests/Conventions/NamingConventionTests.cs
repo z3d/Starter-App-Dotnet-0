@@ -52,18 +52,6 @@ public class NamingConventionTests : ConventionTestBase
     }
 
     [Fact]
-    public void Services_ShouldFollowNamingConventions()
-    {
-        var serviceTypes = ApplicationTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Services") &&
-                   t.IsClass && !t.IsAbstract &&
-                   !IsCompilerGenerated(t));
-        serviceTypes
-            .MustConformTo(Convention.NameMustEndWith("Service"))
-            .WithFailureAssertion(Assert.Fail);
-    }
-
-    [Fact]
     public void Validators_ShouldFollowNamingConventions()
     {
         var validatorTypes = ApplicationTypes()

@@ -6,6 +6,7 @@
 # Usage: tests/mutation/run-mutation.sh            # every project below
 #        PROJECTS="StarterApp.SharedKernel.csproj" tests/mutation/run-mutation.sh
 # Reports: tests/mutation/reports/<project>/ (HTML and JSON); the score per project is printed at the end.
+# Fails when a project scores under BREAK_AT (60; 29 Nov 2026: SharedKernel 76%, Domain 66%), after every project has run.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -13,11 +14,13 @@ cd "$root"
 PROJECTS="${PROJECTS:-StarterApp.SharedKernel.csproj StarterApp.Domain.csproj}"
 # The unit tests only: the database-backed tests add minutes per mutant and guard other code.
 FILTER="${FILTER:-FullyQualifiedName~StarterApp.Tests.Domain}"
+BREAK_AT="${BREAK_AT:-60}"
 
 dotnet tool restore >/dev/null
 # Run beside the test project: at the solution root Stryker switches to solution mode and refuses a test project.
 cd "$root/tests/StarterApp.Tests"
 summary=""
+below=""
 for project in $PROJECTS; do
   name=${project%.csproj}
   output="$root/tests/mutation/reports/$name"
@@ -35,5 +38,11 @@ for project in $PROJECTS; do
     | if ($killed + $alive) == 0 then "n/a" else (100 * $killed / ($killed + $alive) | floor | tostring) + "%" end
     + " (\($killed) killed, \($alive) survived or not covered)"' "$report")
   summary+="$name: $score"$'\n'
+  percent=${score%%%*}
+  if [[ "$percent" =~ ^[0-9]+$ ]] && (( percent < BREAK_AT )); then below+="$name "; fi
 done
 printf '\nMutation scores\n%s' "$summary"
+if [ -n "$below" ]; then
+  echo "Below the ${BREAK_AT}% floor: $below"
+  exit 1
+fi

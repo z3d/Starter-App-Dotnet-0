@@ -9,13 +9,35 @@ public class AuditTimestampConventionTests : ConventionTestBase
     private const string CreatedProperty = "DateCreated";
     private const string UpdatedProperty = "LastUpdated";
 
-    private static readonly (Type Aggregate, string Table)[] Aggregates =
-    [
-        (typeof(Customer), "customers"),
-        (typeof(Product), "products"),
-        (typeof(Order), "orders"),
-        (typeof(TenantSettings), "tenant_settings")
-    ];
+    // A child its parent reaches through a navigation (an order's items) is part of that aggregate.
+    private static readonly (Type Aggregate, string Table)[] Aggregates = DiscoverAggregates();
+
+    private static (Type Aggregate, string Table)[] DiscoverAggregates()
+    {
+        using var dbContext = NewModelContext();
+        return dbContext.Model.GetEntityTypes()
+            .Where(entity => !entity.IsOwned() && entity.ClrType.Assembly == DomainAssembly)
+            .Where(entity => !entity.GetForeignKeys().Any(key => key.PrincipalToDependent is not null))
+            .Select(entity => (entity.ClrType, entity.GetTableName()!))
+            .OrderBy(aggregate => aggregate.Item1.Name, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static ApplicationDbContext NewModelContext() =>
+        new(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"audit-timestamps-{Guid.NewGuid()}")
+            .Options);
+
+    [Fact]
+    public void TheDiscovery_FindsTheAggregates_AndLeavesOutTheirChildren()
+    {
+        var found = Aggregates.Select(aggregate => aggregate.Aggregate).ToList();
+
+        Assert.Contains(typeof(Order), found);
+        Assert.Contains(typeof(Customer), found);
+        Assert.DoesNotContain(typeof(OrderItem), found);
+        Assert.All(Aggregates, aggregate => Assert.False(string.IsNullOrEmpty(aggregate.Table)));
+    }
 
     [Fact]
     public void EveryAggregate_MustExposeANonNullableCreatedAndUpdatedTimestamp()
@@ -39,10 +61,7 @@ public class AuditTimestampConventionTests : ConventionTestBase
     [Fact]
     public void EveryAggregate_MustMapBothTimestampsAsRequiredColumns()
     {
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase($"audit-timestamps-{Guid.NewGuid()}")
-            .Options;
-        using var dbContext = new ApplicationDbContext(options);
+        using var dbContext = NewModelContext();
         var failures = new List<string>();
 
         foreach (var (aggregate, _) in Aggregates)

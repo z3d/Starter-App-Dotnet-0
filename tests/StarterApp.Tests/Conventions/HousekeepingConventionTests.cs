@@ -72,8 +72,10 @@ public class HousekeepingConventionTests : ConventionTestBase
     public void ProductionCode_MustNotSuppressAnalyzers()
     {
         var failures = new List<string>();
+        var devSources = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot, "dev"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !IsInIgnoredDirectory(file));
 
-        foreach (var file in EnumerateProductionSourceFiles())
+        foreach (var file in EnumerateProductionSourceFiles().Concat(devSources))
         {
             var lineNumber = 0;
             foreach (var line in File.ReadLines(file))
@@ -91,6 +93,32 @@ public class HousekeepingConventionTests : ConventionTestBase
 
         Assert.True(failures.Count == 0,
             "Production code suppresses analyzers; if the rule is wrong, change its severity in .editorconfig with a stated reason:\n" +
+            string.Join("\n", failures));
+    }
+
+    private static readonly Dictionary<string, string> AllowedNoWarn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["1591"] = "GenerateDocumentationFile is on for the OpenAPI descriptions, and app code carries no XML docs.",
+        ["ASPIREAZURE002"] = "PublishAsAzureContainerAppJob is evaluation-only and the only way to publish the migrator as a job.",
+    };
+
+    [Fact]
+    public void ProjectFiles_SilenceOnlyListedDiagnostics()
+    {
+        var found = EnumerateProjectFiles()
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"<NoWarn>(?<codes>[^<]*)</NoWarn>")
+                .SelectMany(match => match.Groups["codes"].Value.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                .Where(code => code != "$(NoWarn)")
+                .Select(code => (File: FormatPath(file), Code: code)))
+            .ToList();
+
+        var unlisted = found.Where(entry => !AllowedNoWarn.ContainsKey(entry.Code)).Select(entry => $"{entry.File} silences {entry.Code}");
+        var stale = AllowedNoWarn.Keys.Where(code => !found.Any(entry => string.Equals(entry.Code, code, StringComparison.OrdinalIgnoreCase)))
+            .Select(code => $"{code} is allowed but no project silences it; remove it from AllowedNoWarn");
+        var failures = unlisted.Concat(stale).ToList();
+
+        Assert.True(failures.Count == 0,
+            "A project-wide NoWarn hides a diagnostic from the pragma check; list it with its reason in AllowedNoWarn, or change the rule's severity in .editorconfig:\n" +
             string.Join("\n", failures));
     }
 

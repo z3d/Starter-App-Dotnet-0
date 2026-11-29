@@ -98,6 +98,10 @@ dotnet_diagnostic.IDE0060.severity = none
 [tests/StarterApp.Tests/*.cs]
 dotnet_diagnostic.RS0030.severity = none
 
+[src/StarterApp.ServiceDefaults/AzureClientAuthentication.cs]
+# The one place Azure clients are constructed.
+dotnet_diagnostic.RS0030.severity = none
+
 [src/StarterApp.Api/Program.cs]
 # Start-up and shutdown log before and after the host exists.
 dotnet_diagnostic.RS0030.severity = none

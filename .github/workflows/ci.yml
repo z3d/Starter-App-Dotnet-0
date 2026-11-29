@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
     # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
     if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
@@ -68,7 +68,7 @@ jobs:
         path: TestResults/**/coverage.cobertura.xml
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
     # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
     if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
@@ -110,7 +110,7 @@ jobs:
   # harnesses boot theirs; then once more with the nginx image in front. The script also fails
   # when the committed generated client is not what the API serves.
   web-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 35
     needs: build
 
@@ -171,7 +171,7 @@ jobs:
         retention-days: 7
 
   integration:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25
     needs: build
 
@@ -186,7 +186,7 @@ jobs:
       run: dotnet test --no-build --configuration Release --verbosity normal --filter "FullyQualifiedName~Integration"
 
   aspire:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     needs: build
 
@@ -228,7 +228,7 @@ jobs:
         retention-days: 7
 
   docker-build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
     # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
     if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}

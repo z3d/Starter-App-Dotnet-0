@@ -462,6 +462,48 @@ public partial class CqrsConventionTests : ConventionTestBase
             .WithFailureAssertion(Assert.Fail);
     }
 
+    // The assistant's queries read no table: they answer from the route catalogue and the model, so they return DTOs.
+    private static readonly Dictionary<string, string> QueriesReturningDtos = new(StringComparer.Ordinal)
+    {
+        ["GetAssistantRoutesQuery"] = "Built from the endpoint catalogue, not read from the database.",
+        ["GetAssistantStatusQuery"] = "Reports configuration, not rows.",
+        ["NextAssistantTurnQuery"] = "The model's reply, not rows.",
+    };
+
+    [Fact]
+    public void Queries_ReturnReadModels_AndCommands_ReturnDtos()
+    {
+        var requests = ApplicationTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t))
+            .Select(t => (Request: t, Result: t.GetInterfaces()
+                .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequest<>))?.GetGenericArguments()[0]))
+            .Where(r => r.Result is not null)
+            .ToList();
+        var queries = requests.Where(r => r.Request.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQuery<>))).ToList();
+        var commands = requests.Where(r => r.Request.GetInterfaces().Contains(typeof(ICommand))).ToList();
+        Assert.NotEmpty(queries);
+        Assert.NotEmpty(commands);
+
+        var failures = queries
+            .Where(q => !QueriesReturningDtos.ContainsKey(q.Request.Name))
+            .Where(q => !Leaves(q.Result!).All(t => t.Name.EndsWith("ReadModel", StringComparison.Ordinal)))
+            .Select(q => $"{q.Request.Name} returns {q.Result!.Name}; a query returns a ReadModel")
+            .Concat(commands
+                .Where(c => !Leaves(c.Result!).All(t => t == typeof(Unit) || t.Name.EndsWith("Dto", StringComparison.Ordinal)))
+                .Select(c => $"{c.Request.Name} returns {c.Result!.Name}; a command returns a Dto or Unit"))
+            .Concat(QueriesReturningDtos.Keys.Where(name => queries.All(q => q.Request.Name != name))
+                .Select(name => $"{name} is no longer a query; remove it from QueriesReturningDtos"))
+            .ToList();
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    private static IEnumerable<Type> Leaves(Type type)
+    {
+        var inner = Nullable.GetUnderlyingType(type) ?? type;
+        return inner.IsGenericType ? inner.GetGenericArguments().SelectMany(Leaves) : [inner];
+    }
+
     // === Custom Convention Specifications ===
 
     private class MustImplementRequestInterfaceConvention : ConventionSpecification

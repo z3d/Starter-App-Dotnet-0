@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   dast:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 45
 
     steps:

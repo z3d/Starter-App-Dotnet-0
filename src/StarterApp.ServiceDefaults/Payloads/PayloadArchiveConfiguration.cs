@@ -1,4 +1,3 @@
-using Azure.Identity;
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.Configuration;
 
@@ -37,7 +36,7 @@ public static class PayloadArchiveConfiguration
 
         return string.IsNullOrWhiteSpace(options.AccountUri)
             ? null
-            : new BlobServiceClient(new Uri(options.AccountUri), new DefaultAzureCredential());
+            : AzureClientAuthentication.CreateBlobServiceClient(options.AccountUri);
     }
 
     private static string? ResolveConnectionString(PayloadCaptureOptions options, IConfiguration configuration)
