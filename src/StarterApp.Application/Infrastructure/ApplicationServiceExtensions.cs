@@ -29,7 +29,7 @@ public static class ApplicationServiceExtensions
             builder.Services.AddDistributedMemoryCache();
         else
             throw new InvalidOperationException(
-                "ConnectionStrings:redis is required outside Development/Testing environments. " +
+                "ConnectionStrings:redis is required outside Development/Testing environments for the by-id query cache (browser sessions are in the database). " +
                 "A per-process cache is invalidated only on the replica that took the write, so the others would serve stale rows.");
 
         return builder;

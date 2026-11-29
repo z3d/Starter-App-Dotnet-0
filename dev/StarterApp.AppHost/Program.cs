@@ -74,7 +74,7 @@ ReferenceExpression ApplicationConnectionString(string login, IResourceBuilder<P
         ? ReferenceExpression.Create($"Host={postgres.Resource.Host};Port={postgres.Resource.Port};Database={db.Resource.DatabaseName};Username={login};Password={password}")
         : ReferenceExpression.Create($"Host={postgres.Resource.HostName};Database={db.Resource.DatabaseName};Username={identity!.Resource.PrincipalName}");
 
-// Redis for the distributed cache: a container locally, Azure Managed Redis when published. The
+// Redis for the by-id query cache only (browser sessions are in Postgres): a container locally, Azure Managed Redis when published. The
 // Azure one uses Entra. Each app's managed identity gets an access policy and there is no access
 // key. The Aspire client integration in the API exchanges the token.
 var redis = builder.AddAzureManagedRedis("redis")

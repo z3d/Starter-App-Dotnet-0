@@ -2,6 +2,7 @@ using Azure.Messaging.ServiceBus;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 using StarterApp.Application.Infrastructure.HealthChecks;
 using StarterApp.Application.Infrastructure.Outbox;
@@ -305,7 +306,7 @@ public static class ServiceCollectionExtensions
 
         // The in-memory cache is per process. Tagging it durable would hide a missing Redis.
         if (!string.IsNullOrEmpty(configuration.GetConnectionString("redis")))
-            healthChecks.AddCheck<DistributedCacheHealthCheck>("distributed-cache", tags: ["durable"]);
+            healthChecks.AddCheck<DistributedCacheHealthCheck>("distributed-cache", failureStatus: HealthStatus.Degraded, tags: ["durable"]);
 
         if (!string.IsNullOrEmpty(configuration.GetConnectionString("servicebus")))
             healthChecks.AddCheck<ServiceBusHealthCheck>("servicebus", tags: ["durable"]);
