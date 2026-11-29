@@ -3,7 +3,6 @@ paths:
   - "src/**"
   - "dev/**"
   - "web/src/**"
-  - "infra/**"
   - "Directory.Packages.props"
   - "docs/DECISIONS.md"
 ---

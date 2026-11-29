@@ -27,6 +27,8 @@ global using Microsoft.EntityFrameworkCore;
 global using Microsoft.EntityFrameworkCore.Metadata;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.FileSystemGlobbing;
+global using Microsoft.Extensions.FileSystemGlobbing.Abstractions;
 global using Microsoft.Extensions.Hosting;
 global using Microsoft.Extensions.Logging.Abstractions;
 global using Npgsql;

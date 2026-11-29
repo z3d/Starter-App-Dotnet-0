@@ -35,6 +35,29 @@ public class AgentInstructionConventionTests : ConventionTestBase
             "Unscoped: " + string.Join(", ", unscoped));
     }
 
+    // A glob left behind by a move stops its rule loading without a word.
+    [Fact]
+    public void RulePaths_MustEachMatchAFileInTheTree()
+    {
+        var rulesRoot = Path.Combine(TestPaths.RepoRoot, ".claude", "rules");
+        var root = new DirectoryInfoWrapper(new DirectoryInfo(TestPaths.RepoRoot));
+        var dead = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(rulesRoot, "*.md", SearchOption.AllDirectories))
+        {
+            foreach (var glob in PathGlobs(File.ReadAllLines(file)))
+            {
+                var matcher = new Matcher(StringComparison.Ordinal);
+                matcher.AddInclude(glob);
+                matcher.AddExcludePatterns(["**/bin/**", "**/obj/**", "**/node_modules/**", "**/dist/**"]);
+                if (!matcher.Execute(root).HasMatches)
+                    dead.Add($"{Path.GetFileName(file)}: {glob}");
+            }
+        }
+
+        Assert.True(dead.Count == 0,
+            "Each path glob in a rule file must match a file, or the rule never loads. Matches nothing: " + string.Join(", ", dead));
+    }
+
     [Fact]
     public void RootInstructions_MustNotImportOtherFiles()
     {
@@ -46,6 +69,23 @@ public class AgentInstructionConventionTests : ConventionTestBase
         Assert.True(imports.Count == 0,
             "An @import loads with the file that imports it, so it costs the same as pasting the file in. " +
             "Name the file in backticks instead. Imports: " + string.Join(", ", imports));
+    }
+
+    private static IEnumerable<string> PathGlobs(string[] lines)
+    {
+        if (lines.Length == 0 || lines[0].Trim() != "---")
+            yield break;
+
+        var inPaths = false;
+        foreach (var line in lines.Skip(1).TakeWhile(line => line.Trim() != "---"))
+        {
+            if (line.StartsWith("paths:", StringComparison.Ordinal))
+                inPaths = true;
+            else if (inPaths && line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
+                yield return line.TrimStart()[2..].Trim().Trim('"');
+            else if (!line.StartsWith(' '))
+                inPaths = false;
+        }
     }
 
     private static bool HasPathsFrontmatter(string[] lines)
