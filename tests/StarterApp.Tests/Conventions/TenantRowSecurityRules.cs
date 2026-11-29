@@ -13,6 +13,7 @@ public static class TenantRowSecurityRules
         ["public.inbox_messages"] = "message ids a subscriber has handled, for deduplication; no tenant data",
         ["public.job_runs"] = "the scheduled jobs' run history; no tenant data",
         ["public.watched_jobs"] = "which jobs the watchdog expects to see; no tenant data",
+        ["public.browser_sessions"] = "the API's browser sessions, each keyed by the hash of its cookie and read before the caller's tenant is known; not tenant data, and the worker holds no grant on it",
     };
 
     // Policies other than the tenant policy, each a deliberate cross-tenant path for a named role.

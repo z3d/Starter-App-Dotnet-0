@@ -9,7 +9,7 @@ public class MigrationCompatibilityConventionTests
 
     private static readonly Regex ExpandOrContract = new(@"^\d{4}_(?<kind>Expand|Contract)_[A-Za-z][A-Za-z0-9]*\.sql$");
     private static readonly Regex Completes = new(@"^\s*--\s*completes:\s*(?<script>\d{4}_Expand_[A-Za-z0-9]+\.sql)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
-    private static readonly Regex CreatedTable = new(@"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.]+)", RegexOptions.IgnoreCase);
+    private static readonly Regex CreatedTable = new(@"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex AddedConstraint = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+ADD\s+CONSTRAINT\s+\w+\s+(?<kind>UNIQUE|CHECK|PRIMARY\s+KEY)", RegexOptions.IgnoreCase);
     private static readonly Regex UniqueIndex = new(@"\bCREATE\s+UNIQUE\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?\w+\s+ON\s+(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex RowSecurityOn = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s[^;]*?\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
@@ -196,6 +196,7 @@ public class MigrationCompatibilityConventionTests
     [Theory]
     [InlineData("-- migrator: no-transaction\nCREATE INDEX CONCURRENTLY ix_customers_phone ON customers (phone);")]
     [InlineData("CREATE TABLE people (id uuid NOT NULL);\nCREATE INDEX ix_people_id ON people (id);")]
+    [InlineData("CREATE UNLOGGED TABLE people (id uuid NOT NULL);\nCREATE INDEX ix_people_id ON people (id);")]
     [InlineData("-- CREATE INDEX ix_customers_phone ON customers (phone); is only a comment\nALTER TABLE customers ADD COLUMN note text NULL;")]
     public void TheIndexCheck_AllowsAConcurrentBuildAndAnIndexOnANewTable(string sql)
     {

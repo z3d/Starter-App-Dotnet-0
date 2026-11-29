@@ -3,7 +3,7 @@ namespace StarterApp.Tests.Conventions;
 // Which tables the migrations give a column, read from the scripts themselves; a table is named by its last segment, as queries usually write it.
 internal static class MigrationColumns
 {
-    private static readonly Regex CreateTable = new(@"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.""]+)\s*\((?<body>.*?)\)\s*;", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+    private static readonly Regex CreateTable = new(@"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.""]+)\s*\((?<body>.*?)\)\s*;", RegexOptions.IgnoreCase | RegexOptions.Singleline);
     private static readonly Regex AlterTable = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.""]+)(?<body>[^;]*);", RegexOptions.IgnoreCase);
 
     public static IReadOnlyCollection<string> TablesWithColumn(IEnumerable<string> scripts, string column)
