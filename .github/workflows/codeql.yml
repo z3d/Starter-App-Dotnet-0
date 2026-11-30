@@ -23,7 +23,7 @@ jobs:
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     # A private repository on GitHub Free cannot store code-scanning results (that needs GitHub Code
     # Security), so a run on every push spends the build machine's time for nothing. RUNS_ON is set
-    # only on the private repositories (flock-status docs/OPERATIONS.md, CI): there the analysis runs
+    # only on the private repositories: there the analysis runs
     # weekly and by hand, and its findings go to the job summary and a SARIF artifact.
     if: ${{ !vars.RUNS_ON || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     timeout-minutes: 30
