@@ -66,6 +66,11 @@ public static class ServiceCollectionExtensions
                 JwtIdentityOpenApi.ApplySecuritySchemes(document);
                 return Task.CompletedTask;
             });
+            options.AddOperationTransformer((operation, context, cancellationToken) =>
+            {
+                JwtIdentityOpenApi.ApplyAnonymousAccess(operation, context);
+                return Task.CompletedTask;
+            });
         });
 
         return services;

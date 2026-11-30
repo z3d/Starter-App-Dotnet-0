@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
 namespace StarterApp.Application.Infrastructure.Identity;
@@ -27,5 +29,14 @@ public static class JwtIdentityOpenApi
 
         document.Security ??= [];
         document.Security.Add(requirement);
+    }
+
+    public static void ApplyAnonymousAccess(OpenApiOperation operation, OpenApiOperationTransformerContext context)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(context);
+
+        if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any())
+            operation.Security = [];
     }
 }
