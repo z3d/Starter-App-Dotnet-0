@@ -5,7 +5,7 @@ public class MessageInboxRegistrationTests
     [Fact]
     public void ADeployedWorkerWithNoDatabase_RefusesToStart_RatherThanDropDeduplication()
     {
-        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Production });
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true, EnvironmentName = Environments.Production });
 
         var refusal = Assert.Throws<InvalidOperationException>(() => builder.AddMessageInbox());
         Assert.Contains("ConnectionStrings:database", refusal.Message, StringComparison.Ordinal);
@@ -14,7 +14,7 @@ public class MessageInboxRegistrationTests
     [Fact]
     public void ADevelopersRunWithNoDatabase_RunsTheWorkWithoutAnInbox()
     {
-        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true, EnvironmentName = Environments.Development });
 
         builder.AddMessageInbox();
 
