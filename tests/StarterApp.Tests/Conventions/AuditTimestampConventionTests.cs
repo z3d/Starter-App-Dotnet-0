@@ -9,7 +9,7 @@ public class AuditTimestampConventionTests : ConventionTestBase
     private const string CreatedProperty = "DateCreated";
     private const string UpdatedProperty = "LastUpdated";
 
-    // A child its parent reaches through a navigation (an order's items) is part of that aggregate.
+    // A child its parent holds and deletes with itself (an order's items) is part of that aggregate; one it only lists is not.
     private static readonly (Type Aggregate, string Table)[] Aggregates = DiscoverAggregates();
 
     private static (Type Aggregate, string Table)[] DiscoverAggregates()
@@ -17,11 +17,14 @@ public class AuditTimestampConventionTests : ConventionTestBase
         using var dbContext = NewModelContext();
         return dbContext.Model.GetEntityTypes()
             .Where(entity => !entity.IsOwned() && entity.ClrType.Assembly == DomainAssembly)
-            .Where(entity => !entity.GetForeignKeys().Any(key => key.PrincipalToDependent is not null))
+            .Where(entity => !IsPartOfAnotherAggregate(entity))
             .Select(entity => (entity.ClrType, entity.GetTableName()!))
             .OrderBy(aggregate => aggregate.Item1.Name, StringComparer.Ordinal)
             .ToArray();
     }
+
+    private static bool IsPartOfAnotherAggregate(IEntityType entity) =>
+        entity.GetForeignKeys().Any(key => key.PrincipalToDependent is not null && key.IsRequired && key.DeleteBehavior == DeleteBehavior.Cascade);
 
     private static ApplicationDbContext NewModelContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -37,6 +40,44 @@ public class AuditTimestampConventionTests : ConventionTestBase
         Assert.Contains(typeof(Customer), found);
         Assert.DoesNotContain(typeof(OrderItem), found);
         Assert.All(Aggregates, aggregate => Assert.False(string.IsNullOrEmpty(aggregate.Table)));
+    }
+
+    [Fact]
+    public void AnAggregateAnotherOnlyLists_IsStillAnAggregate()
+    {
+        using var dbContext = new ListingContext(new DbContextOptionsBuilder<ListingContext>().UseInMemoryDatabase($"listing-{Guid.NewGuid()}").Options);
+
+        Assert.False(IsPartOfAnotherAggregate(dbContext.Model.FindEntityType(typeof(Listed))!));
+        Assert.True(IsPartOfAnotherAggregate(dbContext.Model.FindEntityType(typeof(Held))!));
+        Assert.False(IsPartOfAnotherAggregate(dbContext.Model.FindEntityType(typeof(Holder))!));
+    }
+
+    private sealed class Holder
+    {
+        public Guid Id { get; set; }
+        public List<Listed> Listed { get; } = [];
+        public List<Held> Held { get; } = [];
+    }
+
+    private sealed class Listed
+    {
+        public Guid Id { get; set; }
+        public Guid HolderId { get; set; }
+    }
+
+    private sealed class Held
+    {
+        public Guid Id { get; set; }
+        public Guid HolderId { get; set; }
+    }
+
+    private sealed class ListingContext(DbContextOptions<ListingContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Holder>().HasMany(holder => holder.Listed).WithOne().HasForeignKey(listed => listed.HolderId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Holder>().HasMany(holder => holder.Held).WithOne().HasForeignKey(held => held.HolderId).OnDelete(DeleteBehavior.Cascade);
+        }
     }
 
     [Fact]
