@@ -94,7 +94,7 @@ public class OrderEndpoints : IEndpointDefinition
         if (!Enum.TryParse<OrderStatus>(status, ignoreCase: true, out var orderStatus))
         {
             var validStatuses = string.Join(", ", Enum.GetNames<OrderStatus>());
-            return Results.BadRequest($"Invalid status '{status}'. Valid values: {validStatuses}");
+            return Results.Problem(detail: $"Invalid status '{status}'. Valid values: {validStatuses}", statusCode: StatusCodes.Status400BadRequest);
         }
 
         var query = new GetOrdersByStatusQuery { Status = orderStatus, Page = page, PageSize = pageSize };
@@ -116,7 +116,7 @@ public class OrderEndpoints : IEndpointDefinition
     {
         if (id != command.OrderId)
         {
-            return Results.BadRequest("ID in URL does not match ID in request body");
+            return Results.Problem(detail: "ID in URL does not match ID in request body", statusCode: StatusCodes.Status400BadRequest);
         }
 
         var result = await mediator.SendAsync(command, cancellationToken);

@@ -17,7 +17,7 @@
 #   IDP_WAIT_SECONDS=360 API_WAIT_SECONDS=300 web/e2e/run-e2e.sh
 #                                            # wait longer than the default two minutes each for Keycloak and the API
 #
-# Requirements: Docker or Podman, .NET 10 SDK, Node 24 and npm, curl. The Playwright browser
+# Requirements: Docker or Podman, .NET 10 SDK, Node 26 and npm, curl. The Playwright browser
 # comes from `npx playwright install chromium` (once).
 set -euo pipefail
 

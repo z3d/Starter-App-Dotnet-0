@@ -6,7 +6,14 @@ It is maintained by AI agents, so it favours mechanical rules over architectural
 
 ## Run it
 
-Prerequisites: the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), a running Docker-compatible container engine ([Docker Desktop](https://www.docker.com/products/docker-desktop) or [Podman](https://podman.io/); Aspire-managed dependencies, the Functions runtime container, Testcontainers and image builds all talk to its socket, and only `tests/k6/run-perf.sh` needs the `docker` CLI itself), and Node 24 with npm for the web app. With Podman, `podman machine start` is the whole fix for a `DockerUnavailable` test failure.
+Prerequisites: the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), a running Docker-compatible container engine ([Docker Desktop](https://www.docker.com/products/docker-desktop) or [Podman](https://podman.io/); Aspire-managed dependencies, the Functions runtime container, Testcontainers and image builds all talk to its socket, and only `tests/k6/run-perf.sh` needs the `docker` CLI itself), and Node 26 with npm for the web app. With Podman, `podman machine start` fixes a `DockerUnavailable` test failure when `/var/run/docker.sock` exists. Where it does not, as when Podman was installed without administrator rights and its helper never linked it, Testcontainers needs the machine's own socket, and the socket's path inside the VM for its Ryuk container:
+
+```bash
+export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$(podman info --format '{{.Host.RemoteSocket.Path}}' | sed 's|^unix://||')"
+```
+
+With only `DOCKER_HOST` set, every test fails creating Ryuk, and the containers it would have removed are left running.
 
 ```bash
 dotnet run --project dev/StarterApp.AppHost        # the full stack; the dashboard opens at https://localhost:17113
