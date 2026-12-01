@@ -123,6 +123,23 @@ public class PayloadCaptureBackgroundTests
         Assert.Equal(0, queue.QueuedBytes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AWriterDisposedBeforeItIsStopped_StopsQuietly(bool shutdownTimeoutRanOut)
+    {
+        var store = new CountingStore();
+        var queue = CreateQueue();
+        var writer = CreateWriter(queue, store);
+        await writer.StartAsync(CancellationToken.None);
+
+        writer.Dispose();
+        queue.TryEnqueue("audit/2026-05-03/04/07/payload-audit.jsonl", "{}");
+        await writer.StoppedAsync(new CancellationToken(shutdownTimeoutRanOut)).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(0, queue.QueuedBytes);
+    }
+
     private static PayloadCaptureBackgroundWriter CreateWriter(PayloadCaptureBackgroundQueue queue, IPayloadArchiveStore store, PayloadCaptureOptions? options = null) =>
         new(queue, store, Options.Create(options ?? new PayloadCaptureOptions()), NullLogger<PayloadCaptureBackgroundWriter>.Instance);
 

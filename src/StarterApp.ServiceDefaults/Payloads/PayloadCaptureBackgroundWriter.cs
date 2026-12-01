@@ -11,12 +11,14 @@ public sealed class PayloadCaptureBackgroundWriter : IHostedLifecycleService, ID
     private readonly IPayloadArchiveStore _store;
     private readonly ILogger<PayloadCaptureBackgroundWriter> _logger;
     private readonly CancellationTokenSource _abandon = new();
+    private readonly CancellationToken _abandoned;
     private readonly TimeSpan _writeTimeout;
     private Task? _drain;
 
     public PayloadCaptureBackgroundWriter(PayloadCaptureBackgroundQueue queue, IPayloadArchiveStore store, IOptions<PayloadCaptureOptions> options, ILogger<PayloadCaptureBackgroundWriter> logger)
     {
         _writeTimeout = TimeSpan.FromSeconds(options.Value.BackgroundWriteTimeoutSeconds);
+        _abandoned = _abandon.Token;
         _queue = queue;
         _store = store;
         _logger = logger;
@@ -42,7 +44,7 @@ public sealed class PayloadCaptureBackgroundWriter : IHostedLifecycleService, ID
         if (_drain is null)
             return;
 
-        await using var registration = cancellationToken.Register(_abandon.Cancel);
+        await using var registration = cancellationToken.Register(Abandon);
         await _drain;
     }
 
@@ -51,20 +53,20 @@ public sealed class PayloadCaptureBackgroundWriter : IHostedLifecycleService, ID
         await foreach (var append in _queue.Reader.ReadAllAsync(CancellationToken.None))
         {
             _queue.Dequeued(append);
-            if (_abandon.IsCancellationRequested)
+            if (_abandoned.IsCancellationRequested)
             {
                 _queue.RecordDrop(append.BlobName, "the host's shutdown timeout ran out");
                 continue;
             }
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_abandon.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_abandoned);
             timeout.CancelAfter(_writeTimeout);
             try
             {
                 // WaitAsync too. A store that ignores its cancellation token must not hold up the only reader.
                 await _store.AppendLineAsync(append.BlobName, append.Line, timeout.Token).WaitAsync(timeout.Token);
             }
-            catch (OperationCanceledException) when (_abandon.IsCancellationRequested)
+            catch (OperationCanceledException) when (_abandoned.IsCancellationRequested)
             {
                 _queue.RecordDrop(append.BlobName, "the host's shutdown timeout ran out");
             }
@@ -76,6 +78,18 @@ public sealed class PayloadCaptureBackgroundWriter : IHostedLifecycleService, ID
             {
                 _logger.LogWarning(ex, "Background payload-capture write to {BlobName} failed; the archive record is unaffected", append.BlobName);
             }
+        }
+    }
+
+    private void Abandon()
+    {
+        try
+        {
+            _abandon.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposed before it was stopped: the drain still ends when the queue completes.
         }
     }
 
