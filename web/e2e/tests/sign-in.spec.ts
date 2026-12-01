@@ -6,7 +6,8 @@ import { authority, sessionCookie, signInAs, signInAtKeycloak, users } from '../
 test.describe('signing in', () => {
   test('goes through the identity provider and comes back to the page asked for', async ({ page }) => {
     await page.goto('/?from=sign-in')
-    await page.waitForURL(/\/realms\/starterapp\/protocol\/openid-connect\/auth/)
+    // Polled, not waitForURL: the app leaves for the sign-in as the page loads, and a navigation that one replaces fails the wait.
+    await expect(page).toHaveURL(/\/realms\/starterapp\/protocol\/openid-connect\/auth/)
     const request = new URL(page.url())
     expect(request.origin + request.pathname).toBe(`${authority}/protocol/openid-connect/auth`)
     expect(request.searchParams.get('client_id')).toBe('starterapp-session')
@@ -22,7 +23,7 @@ test.describe('signing in', () => {
 
   test('a wrong password stays at the identity provider', async ({ page }) => {
     await page.goto('/')
-    await page.waitForURL(/openid-connect\/auth/)
+    await expect(page).toHaveURL(/openid-connect\/auth/)
     await signInAtKeycloak(page, { username: users.dev.username, password: 'not-the-password' })
     await expect(page.locator("#input-error, .kc-feedback-text, [id^='input-error']").first()).toBeVisible()
     expect(page.url()).toContain('/realms/starterapp/')
@@ -47,7 +48,7 @@ test.describe('signing in', () => {
 
   test('signing out ends the session here and at the identity provider', async ({ page }) => {
     await page.goto('/')
-    await page.waitForURL(/openid-connect\/auth/)
+    await expect(page).toHaveURL(/openid-connect\/auth/)
     await signInAtKeycloak(page, users.dev)
     await page.waitForURL(/\/$/)
 
@@ -57,7 +58,7 @@ test.describe('signing in', () => {
     expect((await page.context().cookies()).some((c) => c.name === sessionCookie)).toBe(false)
 
     await page.goto('/')
-    await page.waitForURL(/openid-connect\/auth/)
+    await expect(page).toHaveURL(/openid-connect\/auth/)
     await expect(page.locator('#username')).toBeVisible()
   })
 })
