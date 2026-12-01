@@ -37,7 +37,7 @@ public static class ApplicationServiceExtensions
 
     public static IServiceCollection AddCallerIdentity(this IServiceCollection services)
     {
-        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<TimeProvider>(DatabasePrecisionTimeProvider.Instance);
         services.TryAddScoped<CurrentUserAccessor>();
         services.TryAddScoped<ICurrentUser>(provider => provider.GetRequiredService<CurrentUserAccessor>());
         services.TryAddScoped<OwnerPolicyEvaluationTracker>();

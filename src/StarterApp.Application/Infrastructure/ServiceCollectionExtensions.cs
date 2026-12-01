@@ -81,7 +81,7 @@ public static class ServiceCollectionExtensions
         // A handler that opens its own transaction must run it inside CreateExecutionStrategy().ExecuteAsync. Otherwise the first transient fault throws.
         services.TryAddScoped<OwnerPolicyEvaluationTracker>();
         services.AddScoped<OwnerAuthorizationWriteGuard>();
-        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<TimeProvider>(DatabasePrecisionTimeProvider.Instance);
 
         // One data source per process, so the managed identity password provider is set up once.
         services.AddDatabaseDataSource(connectionString);

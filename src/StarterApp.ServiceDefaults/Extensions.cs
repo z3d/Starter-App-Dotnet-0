@@ -89,7 +89,7 @@ public static class Extensions
                 "PayloadCapture:RequireArchiveStore is true, but no payload archive connection string or account URI is configured.")
             .ValidateOnStart();
 
-        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddSingleton<TimeProvider>(StarterApp.ServiceDefaults.DatabasePrecisionTimeProvider.Instance);
         builder.Services.AddSingleton<IPayloadRedactor, JsonPayloadRedactor>();
         builder.Services.AddSingleton<PayloadCaptureBackgroundQueue>();
         builder.Services.AddHostedService<PayloadCaptureBackgroundWriter>();
