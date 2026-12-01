@@ -144,7 +144,7 @@ public static class BrowserSessionEndpoints
         {
             tokens = await provider.ExchangeCodeAsync(code, signIn.CodeVerifier, RedirectUri(options), cancellationToken);
         }
-        catch (Exception ex) when (ex is IdentityProviderRefusedException or HttpRequestException or InvalidOperationException)
+        catch (Exception ex) when (IdentityProviderClient.Failed(ex, cancellationToken))
         {
             logger.LogWarning(ex, "The identity provider would not exchange the sign-in code");
             return Results.Redirect(SignedOut("failed"));
@@ -202,7 +202,7 @@ public static class BrowserSessionEndpoints
             {
                 await provider.RevokeAsync(refreshToken, cancellationToken);
             }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+            catch (Exception ex) when (IdentityProviderClient.Failed(ex, cancellationToken))
             {
                 loggerFactory.CreateLogger(typeof(BrowserSessionEndpoints)).LogWarning(ex, "The refresh token could not be revoked at sign-out");
             }

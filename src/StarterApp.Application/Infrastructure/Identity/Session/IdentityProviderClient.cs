@@ -83,6 +83,10 @@ public sealed class IdentityProviderClient
             root.TryGetProperty("expires_in", out var expiresIn) ? expiresIn.GetInt32() : 300);
     }
 
+    // A timeout, an open circuit and a malformed answer are failures too; only the request's own cancellation is not.
+    internal static bool Failed(Exception exception, CancellationToken cancellationToken) =>
+        exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested;
+
     // Only invalid_grant says the grant itself is spent (RFC 6749 section 5.2); a 429 or an invalid_client says nothing about the session.
     private static bool GrantIsInvalid(HttpStatusCode status, string body)
     {

@@ -152,7 +152,7 @@ internal sealed class BrowserSessionMiddleware
             logger.LogInformation("The identity provider refused to refresh a browser session; it has ended there");
             return "expired";
         }
-        catch (Exception ex) when (ex is IdentityProviderRefusedException or HttpRequestException or InvalidOperationException)
+        catch (Exception ex) when (IdentityProviderClient.Failed(ex, cancellationToken))
         {
             logger.LogWarning(ex, "A browser session's token could not be refreshed; the current one is used while it lasts");
             session.RefreshFailedAt = now;
@@ -176,7 +176,7 @@ internal sealed class BrowserSessionMiddleware
         {
             await provider.RevokeAsync(refreshToken, cancellationToken);
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        catch (Exception ex) when (IdentityProviderClient.Failed(ex, cancellationToken))
         {
             logger.LogWarning(ex, "An ended browser session's refresh token could not be revoked");
         }

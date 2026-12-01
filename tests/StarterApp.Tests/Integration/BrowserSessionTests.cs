@@ -247,6 +247,42 @@ public class BrowserSessionTests
     }
 
     [Fact]
+    public async Task ARefreshThatFails_InAWayThatIsNotAnHttpError_LeavesTheSessionSignedIn()
+    {
+        await using var rig = new Rig(_fixture);
+        await rig.SignInAsync();
+
+        rig.Provider.RefreshAnswer = (HttpStatusCode.OK, "<html>the gateway's error page</html>");
+        rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
+        var malformed = await rig.Client.GetAsync("/api/v1/products");
+        Assert.Equal(HttpStatusCode.OK, malformed.StatusCode);
+        Assert.False(malformed.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
+
+        rig.Provider.RefreshAnswer = (HttpStatusCode.OK, "{\"token_type\":\"Bearer\"}");
+        rig.Clock.Advance(TimeSpan.FromSeconds(11));
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+
+        rig.Provider.RefreshAnswer = null;
+        rig.Provider.RefreshThrows = new TimeoutException("the provider did not answer in time");
+        rig.Clock.Advance(TimeSpan.FromSeconds(11));
+        var timedOut = await rig.Client.GetAsync("/api/v1/products");
+        Assert.Equal(HttpStatusCode.OK, timedOut.StatusCode);
+        Assert.False(timedOut.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
+        Assert.Equal(1, rig.Provider.Issued);
+    }
+
+    [Fact]
+    public async Task TheCallback_AnswersItsFailurePage_WhenTheProvidersTokenAnswerIsMalformed()
+    {
+        await using var rig = new Rig(_fixture);
+        rig.Provider.CodeAnswer = (HttpStatusCode.OK, "<html>the gateway's error page</html>");
+
+        var callback = await rig.SignInAsync();
+
+        Assert.Equal($"{BrowserSessionEndpoints.SignedOutPage}?reason=failed", callback.Headers.Location!.ToString());
+    }
+
+    [Fact]
     public async Task TwoRequestsInTheRefreshWindow_RefreshOnce_AndNeitherEndsTheSession()
     {
         await using var rig = new Rig(_fixture);
@@ -521,6 +557,10 @@ public class BrowserSessionTests
 
         public (HttpStatusCode Status, string Body)? RefreshAnswer { get; set; }
 
+        public (HttpStatusCode Status, string Body)? CodeAnswer { get; set; }
+
+        public Exception? RefreshThrows { get; set; }
+
         public bool RefreshTokensAreSingleUse { get; set; }
 
         public Func<Task>? BeforeRefreshAnswer { get; set; }
@@ -564,6 +604,12 @@ public class BrowserSessionTests
 
             if (form["grant_type"] == "refresh_token" && RefuseRefresh)
                 return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error = "invalid_grant" }) };
+
+            if (form["grant_type"] == "refresh_token" && RefreshThrows is { } thrown)
+                throw thrown;
+
+            if (form["grant_type"] == "authorization_code" && CodeAnswer is { } codeAnswer)
+                return new HttpResponseMessage(codeAnswer.Status) { Content = new StringContent(codeAnswer.Body, System.Text.Encoding.UTF8, "application/json") };
 
             if (form["grant_type"] == "refresh_token" && RefreshAnswer is { } answer)
                 return new HttpResponseMessage(answer.Status) { Content = new StringContent(answer.Body, System.Text.Encoding.UTF8, "application/json") };
