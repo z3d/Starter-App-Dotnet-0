@@ -228,13 +228,20 @@ public sealed class HookScriptTests : IDisposable
     }
 
     [Fact]
-    public void Ci_HoldsADocumentationOnlyChangeToTheSameRuleAndTheSameTests()
+    public void TheDocsWorkflow_RunsTheSameTests_ForThePathsCiSkips()
     {
-        var workflow = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "workflows", "ci.yml"));
+        var workflows = Path.Combine(TestPaths.RepoRoot, ".github", "workflows");
+        var docs = File.ReadAllText(Path.Combine(workflows, "docs.yml"));
+        var ci = File.ReadAllText(Path.Combine(workflows, "ci.yml"));
 
-        Assert.Contains(".githooks/doc-only", workflow, StringComparison.Ordinal);
-        Assert.Contains(".githooks/doc-checks", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("paths:", workflow, StringComparison.Ordinal);
+        Assert.Contains(".githooks/doc-checks", docs, StringComparison.Ordinal);
+        foreach (var path in new[] { "docs/**", "**/*.md" })
+        {
+            Assert.Equal(2, Occurrences(docs, $"- '{path}'"));
+            Assert.Equal(2, Occurrences(ci, $"- '!{path}'"));
+        }
+
+        static int Occurrences(string text, string value) => text.Split(value).Length - 1;
     }
 
     [Fact]

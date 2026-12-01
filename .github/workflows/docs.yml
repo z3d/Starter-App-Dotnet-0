@@ -1,0 +1,36 @@
+name: Docs Checks
+
+# ci.yml skips a change that touches only docs/ and *.md; this runs the tests that read those files (.githooks/doc-checks).
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'docs/**'
+      - '**/*.md'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'docs/**'
+      - '**/*.md'
+
+# Least privilege: the job only reads the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    timeout-minutes: 10
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/dotnet-build
+
+    - name: Convention tests that read documentation
+      run: .githooks/doc-checks --no-build --configuration Release
