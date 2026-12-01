@@ -29,6 +29,10 @@ public static class Extensions
             http.AddServiceDiscovery();
         });
 
+        // Replaced, not tried: AddServiceDiscovery has added the system clock, and a later TryAdd keeps this one.
+        builder.Services.RemoveAll<TimeProvider>();
+        builder.Services.AddSingleton<TimeProvider>(StarterApp.ServiceDefaults.DatabasePrecisionTimeProvider.Instance);
+
         return builder;
     }
 
