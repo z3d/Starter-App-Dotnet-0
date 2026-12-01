@@ -198,6 +198,31 @@ public class BrowserSessionTests
         Assert.Equal("expired", refused.Headers.GetValues(BrowserSessionEndpoints.EndedHeader).Single());
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, "{\"error\":\"slow_down\"}")]
+    [InlineData(HttpStatusCode.Unauthorized, "{\"error\":\"invalid_client\"}")]
+    [InlineData(HttpStatusCode.BadRequest, "{\"error\":\"invalid_request\"}")]
+    [InlineData(HttpStatusCode.BadRequest, "not json")]
+    public async Task ARefreshTheProviderCouldNotServe_LeavesTheSessionSignedIn_AndItsRefreshTokenUnrevoked(HttpStatusCode status, string body)
+    {
+        await using var rig = new Rig(_fixture);
+        await rig.SignInAsync();
+
+        rig.Provider.RefreshAnswer = (status, body);
+        rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
+        var response = await rig.Client.GetAsync("/api/v1/products");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
+        Assert.Contains(rig.Provider.Requests, request => request.GetValueOrDefault("grant_type") == "refresh_token");
+        Assert.DoesNotContain(rig.Provider.Requests, request => request.ContainsKey("token_type_hint"));
+
+        rig.Provider.RefreshAnswer = null;
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(2, rig.Provider.Issued);
+        Assert.Equal("refresh-1", rig.Provider.Requests.Last(request => request.GetValueOrDefault("grant_type") == "refresh_token")["refresh_token"]);
+    }
+
     [Fact]
     public async Task SignOut_NeedsTheCsrfToken_ThenEndsTheSessionHere_AndAtTheProvider()
     {
@@ -410,7 +435,11 @@ public class BrowserSessionTests
 
         public string? LastAccessToken { get; private set; }
 
+        public int Issued => _issued;
+
         public bool RefuseRefresh { get; set; }
+
+        public (HttpStatusCode Status, string Body)? RefreshAnswer { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -427,6 +456,9 @@ public class BrowserSessionTests
 
             if (form["grant_type"] == "refresh_token" && RefuseRefresh)
                 return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error = "invalid_grant" }) };
+
+            if (form["grant_type"] == "refresh_token" && RefreshAnswer is { } answer)
+                return new HttpResponseMessage(answer.Status) { Content = new StringContent(answer.Body, System.Text.Encoding.UTF8, "application/json") };
 
             var issued = Interlocked.Increment(ref _issued);
             LastAccessToken = TestJwtIdentity.CreateToken();

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -70,8 +71,7 @@ public sealed class IdentityProviderClient
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            var refused = (int)response.StatusCode is >= 400 and < 500;
-            throw new IdentityProviderRefusedException(refused, $"The identity provider's token endpoint answered {(int)response.StatusCode}.");
+            throw new IdentityProviderRefusedException(GrantIsInvalid(response.StatusCode, body), $"The identity provider's token endpoint answered {(int)response.StatusCode}.");
         }
 
         using var document = JsonDocument.Parse(body);
@@ -81,6 +81,26 @@ public sealed class IdentityProviderClient
             root.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() : null,
             root.TryGetProperty("id_token", out var id) ? id.GetString() : null,
             root.TryGetProperty("expires_in", out var expiresIn) ? expiresIn.GetInt32() : 300);
+    }
+
+    // Only invalid_grant says the grant itself is spent (RFC 6749 section 5.2); a 429 or an invalid_client says nothing about the session.
+    private static bool GrantIsInvalid(HttpStatusCode status, string body)
+    {
+        if (status != HttpStatusCode.BadRequest)
+            return false;
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.String
+                && error.GetString() == "invalid_grant";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private async Task<HttpResponseMessage> SendAsync(string address, Dictionary<string, string> form, CancellationToken cancellationToken)
