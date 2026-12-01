@@ -16,6 +16,8 @@ public sealed class BrowserSessionRecord
 
     public string CsrfToken { get; set; } = string.Empty;
 
+    public DateTimeOffset? RefreshFailedAt { get; set; }
+
     // Set when the idle or absolute limit ends the session; the id token stays so sign-out can still end it at the provider.
     public string? EndedBecause { get; set; }
 }

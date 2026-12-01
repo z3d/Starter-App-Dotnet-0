@@ -217,10 +217,67 @@ public class BrowserSessionTests
         Assert.Contains(rig.Provider.Requests, request => request.GetValueOrDefault("grant_type") == "refresh_token");
         Assert.DoesNotContain(rig.Provider.Requests, request => request.ContainsKey("token_type_hint"));
 
+        var refreshesSoFar = rig.Provider.Refreshes;
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(refreshesSoFar, rig.Provider.Refreshes);
+
         rig.Provider.RefreshAnswer = null;
+        rig.Clock.Advance(TimeSpan.FromSeconds(15));
         Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
         Assert.Equal(2, rig.Provider.Issued);
         Assert.Equal("refresh-1", rig.Provider.Requests.Last(request => request.GetValueOrDefault("grant_type") == "refresh_token")["refresh_token"]);
+    }
+
+    [Fact]
+    public async Task TwoRequestsInTheRefreshWindow_RefreshOnce_AndNeitherEndsTheSession()
+    {
+        await using var rig = new Rig(_fixture);
+        await rig.SignInAsync();
+        rig.Provider.RefreshTokensAreSingleUse = true;
+        var release = rig.Provider.HoldRefreshes();
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
+        var first = rig.Client.GetAsync("/api/v1/products");
+        await rig.Provider.RefreshArrived.WaitAsync(TimeSpan.FromSeconds(30));
+        var second = rig.Client.GetAsync("/api/v1/products");
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        release.SetResult();
+
+        var responses = await Task.WhenAll(first, second);
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        Assert.All(responses, response => Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader)));
+        Assert.Equal(1, rig.Provider.Refreshes);
+        Assert.DoesNotContain(rig.Provider.Requests, request => request.ContainsKey("token_type_hint"));
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ARefusedRefresh_ThatFindsAnotherInstanceAlreadyRefreshed_CarriesOnWithTheStoredTokens()
+    {
+        await using var rig = new Rig(_fixture);
+        var callback = await rig.SignInAsync();
+        var cookie = Assert.Single(callback.Headers.GetValues("Set-Cookie"), value => value.StartsWith(BrowserSessionCookies.Session + "=", StringComparison.Ordinal))
+            .Split(';')[0][(BrowserSessionCookies.Session.Length + 1)..];
+        var store = rig.Services.GetRequiredService<BrowserSessionStore>();
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
+        rig.Provider.RefuseRefresh = true;
+        rig.Provider.BeforeRefreshAnswer = async () =>
+        {
+            var session = (await store.GetSessionAsync(cookie, CancellationToken.None))!;
+            session.AccessToken = TestJwtIdentity.CreateToken();
+            session.RefreshToken = "refresh-from-the-other-instance";
+            session.AccessTokenExpiresAt = rig.Clock.GetUtcNow().AddMinutes(5);
+            await store.SaveSessionAsync(cookie, session, TimeSpan.FromHours(1), CancellationToken.None);
+        };
+
+        var response = await rig.Client.GetAsync("/api/v1/products");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
+        Assert.DoesNotContain(rig.Provider.Requests, request => request.ContainsKey("token_type_hint"));
+        Assert.Equal("refresh-from-the-other-instance", (await store.GetSessionAsync(cookie, CancellationToken.None))!.RefreshToken);
     }
 
     [Fact]
@@ -351,6 +408,8 @@ public class BrowserSessionTests
 
         public StubTokenEndpoint Provider { get; }
 
+        public IServiceProvider Services => _factory.Services;
+
         public HttpClient Client { get; }
 
         public HttpClient NewBrowser() =>
@@ -427,7 +486,10 @@ public class BrowserSessionTests
 
     private sealed class StubTokenEndpoint : HttpMessageHandler
     {
+        private readonly TaskCompletionSource _refreshArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly HashSet<string> _spentRefreshTokens = [];
         private int _issued;
+        private int _refreshes;
 
         public List<Dictionary<string, string>> Requests { get; } = [];
 
@@ -441,6 +503,21 @@ public class BrowserSessionTests
 
         public (HttpStatusCode Status, string Body)? RefreshAnswer { get; set; }
 
+        public bool RefreshTokensAreSingleUse { get; set; }
+
+        public Func<Task>? BeforeRefreshAnswer { get; set; }
+
+        public int Refreshes => _refreshes;
+
+        public Task RefreshArrived => _refreshArrived.Task;
+
+        public TaskCompletionSource HoldRefreshes()
+        {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            BeforeRefreshAnswer = () => release.Task;
+            return release;
+        }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken))
@@ -453,6 +530,19 @@ public class BrowserSessionTests
 
             if (request.RequestUri!.AbsolutePath == "/revoke")
                 return new HttpResponseMessage(HttpStatusCode.OK);
+
+            if (form["grant_type"] == "refresh_token")
+            {
+                Interlocked.Increment(ref _refreshes);
+                _refreshArrived.TrySetResult();
+                if (BeforeRefreshAnswer is { } before)
+                    await before();
+                bool spent;
+                lock (_spentRefreshTokens)
+                    spent = !_spentRefreshTokens.Add(form["refresh_token"]) && RefreshTokensAreSingleUse;
+                if (spent)
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error = "invalid_grant" }) };
+            }
 
             if (form["grant_type"] == "refresh_token" && RefuseRefresh)
                 return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error = "invalid_grant" }) };

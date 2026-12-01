@@ -6,6 +6,8 @@ internal sealed class BrowserSessionMiddleware
 {
     private static readonly object SessionKey = new();
     private static readonly TimeSpan LastSeenResolution = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan RefreshRetryDelay = TimeSpan.FromSeconds(10);
+    private static readonly SemaphoreSlim[] RefreshGates = [.. Enumerable.Range(0, 128).Select(_ => new SemaphoreSlim(1, 1))];
 
     private readonly RequestDelegate _next;
 
@@ -38,17 +40,9 @@ internal sealed class BrowserSessionMiddleware
 
         var cancellationToken = context.RequestAborted;
         var session = await store.GetSessionAsync(cookie, cancellationToken);
-        if (session is null)
+        if (session is not { EndedBecause: null })
         {
-            context.Response.Cookies.Delete(BrowserSessionCookies.Session, BrowserSessionCookies.ForSession());
-            await _next(context);
-            return;
-        }
-
-        if (session.EndedBecause is { } ended)
-        {
-            context.Response.Headers[BrowserSessionEndpoints.EndedHeader] = ended;
-            await _next(context);
+            await WithoutSessionAsync(context, session);
             return;
         }
 
@@ -65,9 +59,15 @@ internal sealed class BrowserSessionMiddleware
             : now - session.CreatedAt >= TimeSpan.FromHours(options.MaxHours) ? "expired"
             : null;
 
-        var expiryBefore = session.AccessTokenExpiresAt;
-        if (endReason is null && session.AccessTokenExpiresAt - now <= TimeSpan.FromSeconds(options.RefreshBeforeExpirySeconds))
-            endReason = await RefreshAsync(session, provider, now, logger, cancellationToken);
+        if (endReason is null && RefreshIsDue(session, now, options))
+        {
+            (session, endReason) = await RefreshOneAtATimeAsync(cookie, store, provider, options, now, logger, cancellationToken);
+            if (session is not { EndedBecause: null })
+            {
+                await WithoutSessionAsync(context, session);
+                return;
+            }
+        }
 
         if (endReason is not null)
         {
@@ -77,7 +77,7 @@ internal sealed class BrowserSessionMiddleware
             return;
         }
 
-        if (now - session.LastSeenAt >= LastSeenResolution || session.AccessTokenExpiresAt != expiryBefore)
+        if (now - session.LastSeenAt >= LastSeenResolution)
         {
             session.LastSeenAt = now;
             await store.SaveSessionAsync(cookie, session, session.CreatedAt.AddHours(options.MaxHours) - now, cancellationToken);
@@ -86,6 +86,49 @@ internal sealed class BrowserSessionMiddleware
         context.Items[SessionKey] = session;
         context.Request.Headers.Authorization = $"Bearer {session.AccessToken}";
         await _next(context);
+    }
+
+    private async Task WithoutSessionAsync(HttpContext context, BrowserSessionRecord? session)
+    {
+        if (session?.EndedBecause is { } ended)
+            context.Response.Headers[BrowserSessionEndpoints.EndedHeader] = ended;
+        else
+            context.Response.Cookies.Delete(BrowserSessionCookies.Session, BrowserSessionCookies.ForSession());
+        await _next(context);
+    }
+
+    private static bool RefreshIsDue(BrowserSessionRecord session, DateTimeOffset now, BrowserSessionOptions options) =>
+        session.AccessTokenExpiresAt - now <= TimeSpan.FromSeconds(options.RefreshBeforeExpirySeconds)
+        && !(now - session.RefreshFailedAt < RefreshRetryDelay);
+
+    // Read again inside the gate and after a refusal: a request that got there first, here or on another instance, has already spent this refresh token.
+    private static async Task<(BrowserSessionRecord? Session, string? EndReason)> RefreshOneAtATimeAsync(
+        string cookie, BrowserSessionStore store, IdentityProviderClient provider, BrowserSessionOptions options, DateTimeOffset now,
+        Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
+    {
+        var gate = RefreshGates[(uint)string.GetHashCode(cookie, StringComparison.Ordinal) % RefreshGates.Length];
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var session = await store.GetSessionAsync(cookie, cancellationToken);
+            if (session is not { EndedBecause: null } || !RefreshIsDue(session, now, options))
+                return (session, null);
+
+            var endReason = await RefreshAsync(session, provider, now, logger, cancellationToken);
+            if (endReason is null)
+            {
+                session.LastSeenAt = now;
+                await store.SaveSessionAsync(cookie, session, session.CreatedAt.AddHours(options.MaxHours) - now, cancellationToken);
+                return (session, null);
+            }
+
+            var stored = await store.GetSessionAsync(cookie, cancellationToken);
+            return stored is null || stored.EndedBecause is not null || stored.RefreshToken != session.RefreshToken ? (stored, null) : (session, endReason);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private static async Task<string?> RefreshAsync(
@@ -101,6 +144,7 @@ internal sealed class BrowserSessionMiddleware
             session.RefreshToken = tokens.RefreshToken ?? session.RefreshToken;
             session.IdToken = tokens.IdToken ?? session.IdToken;
             session.AccessTokenExpiresAt = now.AddSeconds(tokens.ExpiresInSeconds);
+            session.RefreshFailedAt = null;
             return null;
         }
         catch (IdentityProviderRefusedException ex) when (ex.Refused)
@@ -111,6 +155,7 @@ internal sealed class BrowserSessionMiddleware
         catch (Exception ex) when (ex is IdentityProviderRefusedException or HttpRequestException or InvalidOperationException)
         {
             logger.LogWarning(ex, "A browser session's token could not be refreshed; the current one is used while it lasts");
+            session.RefreshFailedAt = now;
             return null;
         }
     }
