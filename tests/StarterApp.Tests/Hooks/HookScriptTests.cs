@@ -205,6 +205,26 @@ public sealed class HookScriptTests : IDisposable
     }
 
     [Fact]
+    public void PrePush_ReadsALargePushsPathsWithoutCuttingOffItsWriter()
+    {
+        var repo = NewRepository();
+        var before = Git(repo, "rev-parse", "HEAD").Trim();
+        for (var i = 0; i < 2_000; i++)
+            File.WriteAllText(Path.Combine(repo, "src", $"a-changed-file-with-a-long-name-{i:D4}.cs"), "class Changed {}\n");
+        Commit(repo, "Many files");
+        var head = Git(repo, "rev-parse", "HEAD").Trim();
+
+        // A parent that ignores SIGPIPE turns a reader that stops early into a write error, not a silent exit.
+        var result = Run(Bash, ["-c", "trap '' PIPE; exec \"$BASH\" \"$@\"", "bash", Path.Combine(GitHooksDirectory, "pre-push"), "origin", "https://example/repo.git"], repo,
+            $"refs/heads/main {head} refs/heads/main {before}\n");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.DoesNotContain("Broken pipe", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("write error", result.Error, StringComparison.Ordinal);
+        Assert.Contains("dotnet build", File.ReadAllText(_toolLog), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CiStatus_AttributesEachFailedRunToItsOwnCause()
     {
         var repo = NewRepository();

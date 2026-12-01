@@ -5,9 +5,11 @@ set -uo pipefail
 while IFS= read -r path; do
   [ -n "$path" ] || continue
   case "$path" in
-    docs/exemplars/*|*.json) exit 1 ;;
-    docs/*|*.md) ;;
-    *) exit 1 ;;
+    docs/exemplars/*|*.json) ;;
+    docs/*|*.md) continue ;;
   esac
+  # Reads the rest first: closing the pipe early leaves the writer a write error on a large push.
+  cat >/dev/null
+  exit 1
 done
 exit 0
