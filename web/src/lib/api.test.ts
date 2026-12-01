@@ -93,6 +93,99 @@ describe('API client', () => {
     expect(stepUp).toHaveBeenCalledWith(challenge)
   })
 
+  describe('a change refused with 403', () => {
+    const customer = { name: 'x', email: 'x@example.test' }
+    const posts = (mock: { mock: { calls: unknown[][] } }) =>
+      mock.mock.calls.map(([request]) => request as Request).filter((request) => request.method === 'POST')
+
+    function answering(post: () => Response, session: () => Response) {
+      return vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(async (request) =>
+          typeof request === 'string' || !(request instanceof Request) ? session() : post(),
+        )
+    }
+
+    it('is sent once more with the CSRF token another tab left the session with', async () => {
+      signIn('csrf-old')
+      const answers = [jsonResponse(403, { title: 'Forbidden' }), jsonResponse(201, { id: 'c1' })]
+      const fetchMock = answering(
+        () => answers.shift()!,
+        () => jsonResponse(200, { csrfToken: 'csrf-new' }),
+      )
+      await expect(call(client.POST('/api/v1/customers', { body: customer }))).resolves.toEqual({ id: 'c1' })
+      expect(posts(fetchMock).map((request) => request.headers.get('X-CSRF-Token'))).toEqual(['csrf-old', 'csrf-new'])
+      expect(await posts(fetchMock)[1]!.json()).toEqual(customer)
+      expect(stepUp).not.toHaveBeenCalled()
+    })
+
+    it('is not sent a third time', async () => {
+      signIn('csrf-old')
+      const fetchMock = answering(
+        () => jsonResponse(403, { title: 'Forbidden' }),
+        () => jsonResponse(200, { csrfToken: 'csrf-new' }),
+      )
+      await expect(call(client.POST('/api/v1/customers', { body: customer }))).rejects.toMatchObject({ status: 403 })
+      expect(posts(fetchMock)).toHaveLength(2)
+    })
+
+    it('is not sent again when the CSRF token has not changed', async () => {
+      signIn('csrf-old')
+      const fetchMock = answering(
+        () => jsonResponse(403, { title: 'Forbidden' }),
+        () => jsonResponse(200, { csrfToken: 'csrf-old' }),
+      )
+      await expect(call(client.POST('/api/v1/customers', { body: customer }))).rejects.toMatchObject({ status: 403 })
+      expect(posts(fetchMock)).toHaveLength(1)
+    })
+
+    it('is left to the step-up when the API asks for a second factor', async () => {
+      signIn('csrf-old')
+      const fetchMock = answering(
+        () =>
+          jsonResponse(
+            403,
+            { title: 'Forbidden' },
+            { 'WWW-Authenticate': 'Bearer error="insufficient_user_authentication", acr_values="mfa"' },
+          ),
+        () => jsonResponse(200, { csrfToken: 'csrf-new' }),
+      )
+      await expect(call(client.POST('/api/v1/customers', { body: customer }))).rejects.toMatchObject({ status: 403 })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(stepUp).toHaveBeenCalledTimes(1)
+    })
+
+    it('signs the person in again when the session has ended', async () => {
+      signIn('csrf-old')
+      const fetchMock = answering(
+        () => jsonResponse(403, { title: 'Forbidden' }),
+        () => jsonResponse(401, { title: 'Unauthorized' }),
+      )
+      await expect(call(client.POST('/api/v1/customers', { body: customer }))).rejects.toMatchObject({ status: 403 })
+      expect(posts(fetchMock)).toHaveLength(1)
+      expect(signInAgain).toHaveBeenCalledTimes(1)
+    })
+
+    it('is not sent again when the session cannot be read', async () => {
+      signIn('csrf-old')
+      const fetchMock = answering(
+        () => jsonResponse(403, { title: 'Forbidden' }),
+        () => {
+          throw new Error('offline')
+        },
+      )
+      await expect(call(client.POST('/api/v1/customers', { body: customer }))).rejects.toMatchObject({ status: 403 })
+      expect(posts(fetchMock)).toHaveLength(1)
+    })
+
+    it('does not touch a read', async () => {
+      signIn('csrf-old')
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(403, { title: 'Forbidden' }))
+      await expect(call(client.GET('/api/v1/customers'))).rejects.toMatchObject({ status: 403 })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('sends JSON, a correlation id, and no Authorization or CSRF header when signed out', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(201, { id: 1, name: 'x' }))
 

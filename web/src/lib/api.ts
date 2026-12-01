@@ -1,6 +1,16 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { paths } from './api.generated'
-import { csrfHeader, csrfToken, isSignOutReason, sessionEndedHeader, signInAgain, signOut, stepUp } from './auth'
+import {
+  csrfHeader,
+  csrfToken,
+  currentSession,
+  isSignOutReason,
+  isStepUp,
+  sessionEndedHeader,
+  signInAgain,
+  signOut,
+  stepUp,
+} from './auth'
 import { build } from './build'
 import { clearOutage, markStale, NetworkError, type Outage, reportOutage, setServiceNotice } from './connection'
 import type { Full } from './types'
@@ -102,11 +112,25 @@ export async function resilientFetch(request: Request): Promise<Response> {
   }
 }
 
+// A 403 on a change may be a CSRF token another tab's sign-in replaced: the change did not land, so it is sent once more with the current one.
+export async function fetchWithCurrentCsrf(request: Request): Promise<Response> {
+  const sent = request.headers.get(csrfHeader)
+  const again = sent ? request.clone() : undefined
+  const response = await resilientFetch(request)
+  if (!again || response.status !== 403 || isStepUp(response.headers.get('WWW-Authenticate'))) return response
+  const session = await currentSession().catch(() => 'unknown' as const)
+  if (session === 'signed-out') signInAgain()
+  const current = csrfToken()
+  if (session !== 'signed-in' || !current || current === sent) return response
+  again.headers.set(csrfHeader, current)
+  return resilientFetch(again)
+}
+
 // Same origin: the dev server and the image both proxy /api to the API. fetch is looked up per call,
 // so a test's stand-in for it is the one used.
 export const client = createClient<paths>({
   baseUrl: window.location.origin,
-  fetch: (request) => resilientFetch(request),
+  fetch: (request) => fetchWithCurrentCsrf(request),
 })
 client.use(identity)
 
