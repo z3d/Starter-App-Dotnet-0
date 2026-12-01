@@ -24,10 +24,12 @@ the project: they copy its shapes, keep its rules, and route new work through it
 - **The decision record stops calling the project a layered monolith.** `docs/DECISIONS.md`
   carries "Layered monolith, not a modular monolith (design on file, not adopted)", which is
   true of the template and its sample. The first module meets its re-add trigger, so in the same
-  change the entry is replaced with one that records the project as a modular monolith (one
-  schema and one `Contracts/` namespace per module, held by `ModuleConventionTests`), the
-  alternative rejected and its own re-add trigger. Kept unchanged, it tells the next reader the
-  opposite of what the code does; derived projects carried it for weeks before anyone noticed.
+  change a new file in `docs/decisions/` replaces it (its `Replaces:` line names
+  `docs/DECISIONS.md` and the entry's title, so a search for the title finds both) and records the
+  project as a modular monolith (one schema and one `Contracts/` namespace per module, held by
+  `ModuleConventionTests`), the alternative rejected and its own re-add trigger. Left unreplaced,
+  the entry tells the next reader the opposite of what the code does; derived projects carried it
+  for weeks before anyone noticed.
 - **The template's rules become the project's rules only where they fit.** The template's
   "a seam with one implementation is an exemplar" rule protects the template's teaching seams.
   In a derived project a seam stays only when it is a real boundary (a module's `Contracts/`
@@ -100,8 +102,8 @@ it reads and changes nothing for a caller, since PostgreSQL already applied `USI
 A derived project that will only ever serve one business still keeps it. The tenant is then the one
 business, bound from the token's tenant claim like any other: the columns, policies and logins cost a
 module nothing, and taking a second business later would otherwise mean a migration of every table with
-rows in it. The single-tenant decision, if it is ever made, is recorded in the project's
-`docs/DECISIONS.md` with its date, who made it, and the re-add trigger (a second business, a reseller, or a
+rows in it. The single-tenant decision, if it is ever made, is recorded as a file in the project's
+`docs/decisions/` with its date, who made it, and the re-add trigger (a second business, a reseller, or a
 second brand on the same deployment), and the policies stay: what changes is only that one tenant exists.
 "Not multi-tenant" is never a reason to drop a policy or to list a table with rows in `PlatformTables`.
 

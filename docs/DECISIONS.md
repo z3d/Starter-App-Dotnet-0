@@ -1,5 +1,7 @@
 # Recorded Decisions and Subsystem Notes
 
+> **Frozen as history on 2026-12-01.** New decisions are files in [`decisions/`](decisions/), one per decision, named by date and topic ([`decisions/README.md`](decisions/README.md)); nothing new is added here. The entries below stay where they are and are still in force unless a file in `decisions/` replaces one, so search here and there: `grep -rn '<term>' docs/decisions docs/DECISIONS.md`. `RecordFolderConventionTests` fails if this file gains a `## ` section.
+
 Long-form rationale that `AGENTS.md` only summarises. Read the relevant section when you are about to touch that subsystem — not before.
 
 Each recorded decision states what was chosen, what was rejected, and the **re-add trigger**: the specific falsifiable fact that would justify revisiting it. Absent that fact, the decision stands. See also [`DERIVATION-PRUNING.md`](DERIVATION-PRUNING.md), which applies the same trigger discipline to removing features from a derived project.
