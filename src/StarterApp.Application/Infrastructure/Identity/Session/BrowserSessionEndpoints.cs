@@ -272,9 +272,9 @@ public static class BrowserSessionEndpoints
 
     private static string SignedOut(string reason) => $"{SignedOutPage}?reason={reason}";
 
-    // Only a path on this site: "//host" and "/\host" are other sites to a browser.
+    // Only a path on this site: to a browser "//host" and "/\host" are other sites, a backslash is a slash, and a tab or newline is not there at all.
     internal static string LocalPath(string? returnTo) =>
-        returnTo is { Length: > 0 } path && path[0] == '/' && (path.Length == 1 || (path[1] != '/' && path[1] != '\\'))
+        returnTo is { Length: > 0 } path && path[0] == '/' && (path.Length == 1 || path[1] != '/') && !path.Any(c => c == '\\' || char.IsControl(c))
             ? path
             : "/";
 }

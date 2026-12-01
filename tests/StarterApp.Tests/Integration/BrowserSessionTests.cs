@@ -144,9 +144,27 @@ public class BrowserSessionTests
         Assert.Equal("/", BrowserSessionEndpoints.LocalPath("//evil.example"));
         Assert.Equal("/", BrowserSessionEndpoints.LocalPath("/\\evil.example"));
         Assert.Equal("/", BrowserSessionEndpoints.LocalPath(null));
+        Assert.Equal("/orders?page=2&sort=name#top", BrowserSessionEndpoints.LocalPath("/orders?page=2&sort=name#top"));
+        foreach (var control in new[] { '\t', '\r', '\n', '\0', '\u001f', '\u007f', '\u0085' })
+        {
+            Assert.Equal("/", BrowserSessionEndpoints.LocalPath($"/{control}/evil.example"));
+            Assert.Equal("/", BrowserSessionEndpoints.LocalPath($"/orders{control}"));
+        }
+
+        Assert.Equal("/", BrowserSessionEndpoints.LocalPath("/orders\\evil.example"));
 
         await using var rig = new Rig(_fixture);
         var callback = await rig.SignInAsync("//evil.example/x");
+        Assert.Equal("/", callback.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    public async Task ReturnTo_WithATabABrowserWouldDrop_SendsThePersonHome()
+    {
+        await using var rig = new Rig(_fixture);
+
+        var callback = await rig.SignInAsync("/\t/evil.example");
+
         Assert.Equal("/", callback.Headers.Location!.ToString());
     }
 
