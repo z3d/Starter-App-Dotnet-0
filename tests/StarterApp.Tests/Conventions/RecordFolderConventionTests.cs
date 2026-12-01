@@ -4,6 +4,8 @@ public class RecordFolderConventionTests : ConventionTestBase
 {
     private const int FrozenDecisionsHeadings = 48;
     private const int FrozenArchitectureReviewHeadings = 7;
+    private const int FrozenDecisionsCharacters = 122557;
+    private const int FrozenArchitectureReviewCharacters = 28435;
 
     private static readonly Regex EntryFileName = new(@"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md$", RegexOptions.Compiled);
     private static readonly Regex HeaderLine = new(@"^- \*\*(?<key>[^*]+):\*\*(?<value>.*)$", RegexOptions.Compiled);
@@ -104,14 +106,17 @@ public class RecordFolderConventionTests : ConventionTestBase
     }
 
     [Theory]
-    [InlineData("DECISIONS.md", FrozenDecisionsHeadings)]
-    [InlineData("ARCHITECTURE_REVIEW.md", FrozenArchitectureReviewHeadings)]
-    public void FrozenFiles_MustNotGrow(string name, int frozenHeadings)
+    [InlineData("DECISIONS.md", FrozenDecisionsHeadings, FrozenDecisionsCharacters)]
+    [InlineData("ARCHITECTURE_REVIEW.md", FrozenArchitectureReviewHeadings, FrozenArchitectureReviewCharacters)]
+    public void FrozenFiles_MustNotGrow(string name, int frozenHeadings, int frozenCharacters)
     {
-        var headings = File.ReadLines(Path.Combine(DocsRoot, name)).Count(line => line.StartsWith("## ", StringComparison.Ordinal));
+        var lines = File.ReadAllLines(Path.Combine(DocsRoot, name));
+        var headings = lines.Count(line => line.StartsWith("## ", StringComparison.Ordinal));
+        var characters = lines.Sum(line => line.Length);
 
-        Assert.True(headings <= frozenHeadings,
-            $"docs/{name} is history as of 2026-12-01 and holds {frozenHeadings} '## ' sections; it now has {headings}. " +
+        Assert.True(headings <= frozenHeadings && characters <= frozenCharacters,
+            $"docs/{name} is history as of 2026-12-01 and holds {frozenHeadings} '## ' sections and {frozenCharacters} characters (line ends not counted); " +
+            $"it now has {headings} and {characters}. " +
             "A new decision is a file in docs/decisions/, a new tracker entry a file in docs/tracker/open/ (see their READMEs).");
     }
 
