@@ -9,7 +9,7 @@
 
 Setting `DOCKER_HOST` to the machine's API socket (`podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}'`) got past that, and then every test failed creating the Ryuk container: Podman could not mount the host-side socket path inside the VM. Also setting `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` to the socket's path inside the VM (`podman info --format '{{.Host.RemoteSocket.Path}}'`, `/run/user/502/podman/podman.sock` on a rootless machine) made the integration tests pass. The run that failed at Ryuk left its database and storage containers behind, with nothing to reap them.
 
-Confirmed for `tests/StarterApp.Tests` integration tests only. Not tried: the Aspire tests, `dast/run-dast.sh`, `web/e2e/run-e2e.sh` and the pre-push gate, any of which may need the same two variables.
+Confirmed at the time for `tests/StarterApp.Tests` integration tests only. Since then (corrected 2 December 2026): the pre-push gate runs in this setup, and the hooks set both variables themselves through `.githooks/podman-socket-env` (`42b3427`). The Aspire stack starts in it too: with `ASPIRE_CONTAINER_RUNTIME=podman` and those two variables set, `OutboxToServiceBusIntegrationTests.CreateOrder_ShouldWriteAndProcessOutboxEvent` passed on 2 December 2026 (`2026-12-02-functions-base-digest-became-an-index.md`); the other Aspire tests were not run, and which of the three variables Aspire needs was not isolated. Still not tried: `dast/run-dast.sh` and `web/e2e/run-e2e.sh`.
 
 ## What was wrong
 
