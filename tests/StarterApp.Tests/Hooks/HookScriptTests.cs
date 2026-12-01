@@ -183,6 +183,73 @@ public sealed class HookScriptTests : IDisposable
     }
 
     [Fact]
+    public void PreCommit_ChecksTheWhitespaceOfTheCSharpFilesTheCommitChanges()
+    {
+        var repo = NewRestoredRepository();
+        File.WriteAllText(Path.Combine(repo, "src", "Code.cs"), "class Changed {}\n");
+        File.WriteAllText(Path.Combine(repo, "src", "Untracked.cs"), "class Untracked {}\n");
+        File.WriteAllText(Path.Combine(repo, "web", "package.json"), "{ }\n");
+
+        var result = RunPreCommit(repo, "git add -A && git commit -m 'Change'");
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Equal(
+            ["dotnet format whitespace --folder --verify-no-changes --verbosity minimal --include src/Code.cs src/Untracked.cs", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration"],
+            DotnetCommands());
+    }
+
+    [Fact]
+    public void PreCommit_BuildsAndTestsWhenNoCSharpFileChanged()
+    {
+        var repo = NewRestoredRepository();
+        File.WriteAllText(Path.Combine(repo, "web", "package.json"), "{ }\n");
+        File.Delete(Path.Combine(repo, "src", "Code.cs"));
+
+        var result = RunPreCommit(repo, "git commit -am 'Web only'");
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Equal(["dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration"], DotnetCommands());
+    }
+
+    [Theory]
+    [InlineData(".editorconfig", 1)]
+    [InlineData("src/.editorconfig", 1)]
+    [InlineData("src/Code.cs", 51)]
+    public void PreCommit_ChecksEveryFileWhenTheRulesChangeOrTheFilesWouldNotFitACommandLine(string path, int newFiles)
+    {
+        var repo = NewRestoredRepository();
+        File.WriteAllText(Path.Combine(repo, path), "changed\n");
+        for (var index = 0; index < newFiles; index++)
+            File.WriteAllText(Path.Combine(repo, "src", $"New{index}.cs"), "class New {}\n");
+
+        var result = RunPreCommit(repo, "git add -A && git commit -m 'Rules'");
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Equal("dotnet format whitespace --folder --verify-no-changes --verbosity minimal", DotnetCommands()[0]);
+    }
+
+    [Theory]
+    [InlineData("tests/StarterApp.Tests/packages.lock.json")]
+    [InlineData("Directory.Packages.props")]
+    public void PreCommit_RestoresWhenTheRestoreIsOlderThanWhatItWasMadeFrom(string input)
+    {
+        var repo = NewRestoredRepository();
+        File.WriteAllText(Path.Combine(repo, input), "{}\n");
+        Commit(repo, "Dependencies");
+        var assets = Path.Combine(repo, "tests", "StarterApp.Tests", "obj", "project.assets.json");
+        File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddDays(-30));
+        File.WriteAllText(Path.Combine(repo, "web", "package.json"), "{ }\n");
+
+        var first = RunPreCommit(repo, "git commit -am 'Change'");
+        var second = RunPreCommit(repo, "git commit -am 'Change'");
+
+        Assert.True(first.ExitCode == 0, first.Error);
+        Assert.True(second.ExitCode == 0, second.Error);
+        Assert.Contains("restoring first", first.Error, StringComparison.Ordinal);
+        Assert.Equal(["dotnet restore", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration"], DotnetCommands());
+    }
+
+    [Fact]
     public void PrePush_RunsTheFullGateForACodeChange()
     {
         var repo = NewRepository();
@@ -349,6 +416,21 @@ public sealed class HookScriptTests : IDisposable
         Commit(repo, "Initial");
         return repo;
     }
+
+    private string NewRestoredRepository()
+    {
+        var repo = NewRepository();
+        var tests = Directory.CreateDirectory(Path.Combine(repo, "tests", "StarterApp.Tests")).FullName;
+        File.WriteAllText(Path.Combine(tests, "StarterApp.Tests.csproj"), "<Project />\n");
+        File.WriteAllText(Path.Combine(repo, ".gitignore"), "node_modules/\nobj/\n");
+        Commit(repo, "Tests project");
+        var assets = Path.Combine(Directory.CreateDirectory(Path.Combine(tests, "obj")).FullName, "project.assets.json");
+        File.WriteAllText(assets, "{}\n");
+        File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddMinutes(5));
+        return repo;
+    }
+
+    private string[] DotnetCommands() => [.. File.ReadAllLines(_toolLog).Where(line => line != "dotnet --version")];
 
     private void Commit(string repo, string message)
     {

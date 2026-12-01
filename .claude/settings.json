@@ -47,7 +47,7 @@
             "type": "command",
             "shell": "bash",
             "timeout": 900,
-            "statusMessage": "Pre-commit: format, build, test",
+            "statusMessage": "Pre-commit: whitespace, build, test",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-commit.sh\""
           }
         ]

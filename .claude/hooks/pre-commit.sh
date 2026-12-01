@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format, build and test before an agent's `git commit`, in the tree the commit lands in.
+# Check whitespace, build and test before an agent's `git commit`, in the tree the commit lands in.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -86,16 +86,54 @@ if [ -x "$doc_only" ] && { git diff --name-only HEAD 2>/dev/null; git diff --nam
   exit 0
 fi
 
+# The format step is whitespace only, in the C# files the commit could carry: it needs no restore
+# and no compile. Style and analyzer rules fail the build below. A changed .editorconfig, or more
+# files than a Windows command line holds, checks every file.
+every_file=0
+changed=()
+while IFS= read -r path; do
+  case "$path" in
+    .editorconfig|*/.editorconfig) every_file=1 ;;
+    *.cs) [ -f "$path" ] && changed+=("$path") ;;
+  esac
+done < <({ git diff --name-only HEAD 2>/dev/null; git diff --name-only --cached 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
+[ "${#changed[@]}" -gt 50 ] && every_file=1
+
 dotnet --version >/dev/null 2>&1 || { export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; }
 echo "pre-commit: checking $root" >&2
 [ -x "$here/../../.githooks/podman-socket-env" ] && eval "$("$here/../../.githooks/podman-socket-env")"
+if [ "$every_file" = 1 ]; then
+  dotnet format whitespace --folder --verify-no-changes --verbosity minimal || exit 2
+elif [ "${#changed[@]}" -gt 0 ]; then
+  dotnet format whitespace --folder --verify-no-changes --verbosity minimal --include "${changed[@]}" || exit 2
+fi
+
+restore=0
 while IFS= read -r proj; do
-  [ -f "$(dirname "$proj")/obj/project.assets.json" ] && continue
-  echo "pre-commit: $proj has never been restored here; restoring first, or format sees every using as unnecessary" >&2
-  dotnet restore || exit 2
-  break
+  [ -f "$proj" ] || continue
+  dir=$(dirname "$proj")
+  assets="$dir/obj/project.assets.json"
+  if [ ! -f "$assets" ]; then
+    echo "pre-commit: $proj has never been restored here; restoring first" >&2
+    restore=1
+    break
+  fi
+  for input in "$proj" "$dir/packages.lock.json" Directory.Packages.props; do
+    if [ -f "$input" ] && [ "$assets" -ot "$input" ]; then
+      echo "pre-commit: $proj was restored before $input last changed; restoring first, or the build reports types it cannot find" >&2
+      restore=1
+      break 2
+    fi
+  done
 done < <(git ls-files '*.csproj')
-dotnet format --verify-no-changes --verbosity minimal --no-restore \
-  && dotnet build --no-restore \
+if [ "$restore" = 1 ]; then
+  dotnet restore || exit 2
+  # A restore with nothing to do leaves the file's date alone, and the next commit would restore again.
+  while IFS= read -r proj; do
+    assets="$(dirname "$proj")/obj/project.assets.json"
+    [ -f "$assets" ] && touch "$assets"
+  done < <(git ls-files '*.csproj')
+fi
+dotnet build --no-restore \
   && dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter "FullyQualifiedName!~Integration" \
   || exit 2
