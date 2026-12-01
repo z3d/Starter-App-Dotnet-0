@@ -37,10 +37,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
-    # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
-    # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
-    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
+    # Dependabot's pull requests run on a hosted runner, never the build machine; a person re-running one is the actor, so it then runs there.
     timeout-minutes: 20
 
     steps:
@@ -68,10 +66,8 @@ jobs:
         path: TestResults/**/coverage.cobertura.xml
 
   web:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
-    # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
-    # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
-    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
+    # Dependabot's pull requests run on a hosted runner, never the build machine; a person re-running one is the actor, so it then runs there.
     timeout-minutes: 20
     defaults:
       run:
@@ -110,7 +106,9 @@ jobs:
   # harnesses boot theirs; then once more with the nginx image in front. The script also fails
   # when the committed generated client is not what the API serves.
   web-e2e:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
+    # Not run for Dependabot where RUNS_ON is set: the hosted minutes go to the build, the web checks and the integration tests.
+    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
     timeout-minutes: 35
     needs: build
 
@@ -171,7 +169,7 @@ jobs:
         retention-days: 7
 
   integration:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25
     needs: build
 
@@ -186,7 +184,9 @@ jobs:
       run: dotnet test --no-build --configuration Release --verbosity normal --filter "FullyQualifiedName~Integration"
 
   aspire:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
+    # Not run for Dependabot where RUNS_ON is set: the hosted minutes go to the build, the web checks and the integration tests.
+    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
     timeout-minutes: 30
     needs: build
 
@@ -228,9 +228,8 @@ jobs:
         retention-days: 7
 
   docker-build:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
-    # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
-    # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
+    runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
+    # Not run for Dependabot where RUNS_ON is set: the hosted minutes go to the build, the web checks and the integration tests.
     if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
     timeout-minutes: 20
 

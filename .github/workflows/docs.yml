@@ -23,8 +23,8 @@ concurrency:
 
 jobs:
   docs:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
-    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
+    # Dependabot's pull requests run on a hosted runner, never the build machine; a person re-running one is the actor, so it then runs there.
     timeout-minutes: 10
 
     steps:
