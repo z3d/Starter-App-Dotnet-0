@@ -292,6 +292,8 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             return queryString;
 
         var pairs = body.Split('&');
+        // An OAuth authorization response: its code is a credential, and the state beside it is the other half.
+        var carriesCode = pairs.Any(pair => pair.StartsWith("code=", StringComparison.OrdinalIgnoreCase));
         for (var index = 0; index < pairs.Length; index++)
         {
             var pair = pairs[index];
@@ -300,7 +302,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
                 continue;
 
             var name = pair[..separatorIndex];
-            if (IsSensitiveParameterName(name))
+            if (IsSensitiveParameterName(name) || (carriesCode && (name.Equals("code", StringComparison.OrdinalIgnoreCase) || name.Equals("state", StringComparison.OrdinalIgnoreCase))))
                 pairs[index] = string.Concat(name, "=", RedactedValue);
         }
 

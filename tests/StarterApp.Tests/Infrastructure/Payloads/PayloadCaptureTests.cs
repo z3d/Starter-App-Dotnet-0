@@ -510,6 +510,43 @@ public class PayloadCaptureTests
     }
 
     [Fact]
+    public async Task CaptureAsync_MasksTheCodeAndStateOfASignInCallback_AndKeepsAStateThatIsOnlyAFilter()
+    {
+        var store = new InMemoryPayloadArchiveStore();
+        var sink = CreateSink(store, new DateTimeOffset(2026, 5, 3, 4, 7, 0, TimeSpan.Zero));
+
+        foreach (var (correlationId, path, queryString) in new[]
+        {
+            ("callback-1", "/api/auth/callback", "?code=the-authorization-code&state=the-sign-in-state"),
+            ("filter-1", "/api/v1/products", "?state=active&page=2"),
+        })
+        {
+            await sink.CaptureAsync(new PayloadCaptureRequest
+            {
+                CorrelationId = correlationId,
+                Direction = "inbound",
+                Channel = "http",
+                Operation = $"GET {path}",
+                ContentType = "application/json",
+                Payload = """{"ok":true}""",
+                Metadata = new Dictionary<string, string> { ["method"] = "GET", ["path"] = path, ["queryString"] = queryString },
+            }, CancellationToken.None);
+        }
+
+        var written = string.Join('\n', store.Lines.SelectMany(pair => pair.Value));
+        Assert.Contains("code=[REDACTED]&state=[REDACTED]", ArchivedQueryString(store, "callback-1"));
+        Assert.DoesNotContain("the-authorization-code", written);
+        Assert.DoesNotContain("the-sign-in-state", written);
+        Assert.Equal("?state=active&page=2", ArchivedQueryString(store, "filter-1"));
+
+        static string ArchivedQueryString(InMemoryPayloadArchiveStore store, string correlationId)
+        {
+            using var archived = JsonDocument.Parse(store.Lines.Single(pair => pair.Key == $"archive/2026-05-03/04/07/{correlationId}.jsonl").Value.Single());
+            return archived.RootElement.GetProperty("metadata").GetProperty("queryString").GetString()!;
+        }
+    }
+
+    [Fact]
     public async Task CaptureAsync_ShouldWriteEntityIndexWithPointersOnly()
     {
         var store = new InMemoryPayloadArchiveStore();
