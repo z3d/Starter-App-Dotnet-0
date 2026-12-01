@@ -88,6 +88,7 @@ fi
 
 dotnet --version >/dev/null 2>&1 || { export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; }
 echo "pre-commit: checking $root" >&2
+[ -x "$here/../../.githooks/podman-socket-env" ] && eval "$("$here/../../.githooks/podman-socket-env")"
 while IFS= read -r proj; do
   [ -f "$(dirname "$proj")/obj/project.assets.json" ] && continue
   echo "pre-commit: $proj has never been restored here; restoring first, or format sees every using as unnecessary" >&2

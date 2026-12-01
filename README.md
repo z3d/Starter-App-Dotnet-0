@@ -13,7 +13,7 @@ export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$(podman info --format '{{.Host.RemoteSocket.Path}}' | sed 's|^unix://||')"
 ```
 
-With only `DOCKER_HOST` set, every test fails creating Ryuk, and the containers it would have removed are left running.
+With only `DOCKER_HOST` set, every test fails creating Ryuk, and the containers it would have removed are left running. The pre-commit and pre-push hooks set both themselves through `.githooks/podman-socket-env`, so the exports are needed only for a `dotnet test` run by hand.
 
 ```bash
 dotnet run --project dev/StarterApp.AppHost        # the full stack; the dashboard opens at https://localhost:17113

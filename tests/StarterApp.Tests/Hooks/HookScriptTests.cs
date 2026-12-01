@@ -145,6 +145,30 @@ public sealed class HookScriptTests : IDisposable
     }
 
     [Fact]
+    public void PodmanSocketEnv_PointsTestcontainersAtAPodmanMachine_WhenNoDockerSocketIsLinked()
+    {
+        WritePodman("/tmp/podman/machine-api.sock", "unix:///run/user/501/podman/podman.sock");
+
+        var result = RunPodmanSocketEnv(("DOCKER_HOST", ""));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            "export DOCKER_HOST=unix:///tmp/podman/machine-api.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/501/podman/podman.sock",
+            result.Output.Trim());
+    }
+
+    [Fact]
+    public void PodmanSocketEnv_PrintsNothing_WhenDockerHostIsAlreadySet()
+    {
+        WritePodman("/tmp/podman/machine-api.sock", "unix:///run/user/501/podman/podman.sock");
+
+        var result = RunPodmanSocketEnv(("DOCKER_HOST", "unix:///somewhere/else.sock"));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Output);
+    }
+
+    [Fact]
     public void PrePush_SkipsTheGateForADocumentationOnlyPush()
     {
         var repo = NewRepository();
@@ -318,6 +342,14 @@ public sealed class HookScriptTests : IDisposable
         Assert.True(result.ExitCode == 0, $"git {string.Join(' ', args)} failed: {result.Error}");
         return result.Output;
     }
+
+    private void WritePodman(string machineSocket, string guestSocket) =>
+        WriteExecutable(Path.Combine(_fakeBin, "podman"),
+            $"#!/usr/bin/env bash\ncase \"$1\" in machine) echo '{machineSocket}' ;; info) echo '{guestSocket}' ;; *) exit 1 ;; esac\n");
+
+    private ProcessResult RunPodmanSocketEnv(params (string Name, string Value)[] environment) =>
+        Run(Bash, [Path.Combine(GitHooksDirectory, "podman-socket-env")], _scratch, string.Empty,
+            [("STARTERAPP_DOCKER_SOCKET", Path.Combine(_scratch, "no-docker.sock")), .. environment]);
 
     private static void WriteExecutable(string path, string content)
     {
