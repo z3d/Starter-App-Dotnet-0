@@ -65,25 +65,28 @@ public class ReportingQueryTests
         // The incident knowledge base's verification queries are the evidence step operators
         // run BEFORE acting; schema drift must break them at PR time, same as the reporting pack.
         var failures = new List<string>();
-
-        foreach (var path in KnowledgeBaseFiles())
-        {
-            using var document = JsonDocument.Parse(System.IO.File.ReadAllText(path));
-            foreach (var (id, query) in EnumerateQueries(document))
+        var queries = KnowledgeBaseFiles()
+            .SelectMany(path =>
             {
-                if (!query.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                using var document = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+                return EnumerateQueries(document).Select(query => (File: System.IO.Path.GetFileName(path), query.Id, query.Query)).ToList();
+            })
+            .ToList();
 
-                var upgradeEngine = DeployChanges.To
-                    .PostgresqlDatabase(ReadOnlyConnectionString)
-                    .WithScript($"{System.IO.Path.GetFileName(path)}:{id}", query)
-                    .JournalTo(new NullJournal())
-                    .Build();
+        Assert.True(queries.Count > 0,
+            "No knowledge-base verification query was found under docs/investigations/: the test would pass while running nothing.");
 
-                var result = upgradeEngine.PerformUpgrade();
-                if (!result.Successful)
-                    failures.Add($"{System.IO.Path.GetFileName(path)} '{id}': {result.Error?.Message}");
-            }
+        foreach (var (file, id, query) in queries)
+        {
+            var upgradeEngine = DeployChanges.To
+                .PostgresqlDatabase(ReadOnlyConnectionString)
+                .WithScript($"{file}:{id}", query)
+                .JournalTo(new NullJournal())
+                .Build();
+
+            var result = upgradeEngine.PerformUpgrade();
+            if (!result.Successful)
+                failures.Add($"{file} '{id}': {result.Error?.Message}");
         }
 
         Assert.True(failures.Count == 0,

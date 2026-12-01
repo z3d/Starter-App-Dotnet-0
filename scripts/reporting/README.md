@@ -15,6 +15,8 @@ Rules:
   `src/StarterApp.DbMigrator/Scripts/`); a support query must never become the load problem.
 - Queries ship directly executable with literal example values where a filter is wanted —
   edit the literal before running (no psql placeholder machinery to remember mid-incident).
+- **Checked against the schema.** `ReportingQueryTests` runs every query here, and every verification
+  query in `docs/investigations/**/knowledge-base.json`, in a read-only session; it fails when it finds none.
 
 | File | Question it answers |
 |------|---------------------|
