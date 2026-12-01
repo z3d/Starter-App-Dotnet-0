@@ -28,7 +28,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
-    "lucide-react": "^1.82.0",
+    "lucide-react": "^1.83.0",
     "openapi-fetch": "^0.17.0",
     "radix-ui": "^1.6.7",
     "react": "^19.3.0",
