@@ -1,5 +1,7 @@
 # Architecture Review
 
+> **Frozen as history on 2026-12-01.** New open work and defects are files in [`tracker/open/`](tracker/open/), one per entry, named by date and topic, and move to [`tracker/done/`](tracker/done/) when fixed ([`tracker/README.md`](tracker/README.md)); nothing new is added here. The entries below stay where they are and are searched here: `grep -rn '<term>' docs/tracker docs/ARCHITECTURE_REVIEW.md docs/reviews`. `RecordFolderConventionTests` fails if this file gains a `## ` section.
+
 This file holds the **current state only**: what is open, what has been accepted with a trigger,
 and what is deferred. Every finding's evidence, fix, and regression test lives in the dated record
 that produced it. Before dismissing or re-raising anything, check the record, not this file.

@@ -76,8 +76,8 @@ public class KnowledgeBaseConventionTests
                 if (!hasFix && !hasAccepted)
                 {
                     failures.Add($"{name}: defect '{id}' has neither fixCommit nor acceptedLimitationRef. " +
-                                 "Fix it (and record the commit) or make the accepted-limitation decision in " +
-                                 "docs/ARCHITECTURE_REVIEW.md and reference it — defects must not quietly age here.");
+                                 "Fix it (and record the commit) or make the accepted-limitation decision as a file in " +
+                                 "docs/decisions/ and reference it — defects must not quietly age here.");
                 }
             }
         }

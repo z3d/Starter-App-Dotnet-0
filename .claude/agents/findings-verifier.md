@@ -22,7 +22,7 @@ a verdict.
    - **REAL** — a genuine bug or rule violation you can prove from the source (cite the exact
      lines and why it breaks).
    - **NOISE** — unprovable, handled elsewhere, a style nit, or already resolved per
-     `docs/ARCHITECTURE_REVIEW.md`.
+     `docs/tracker/done/` or `docs/ARCHITECTURE_REVIEW.md`.
 4. **Default to NOISE when uncertain.** A false REAL wastes the main agent's triage budget; the
    bar is "I can prove it from the code."
 

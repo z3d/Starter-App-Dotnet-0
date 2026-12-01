@@ -5,12 +5,13 @@ paths:
   - "web/src/**"
   - "Directory.Packages.props"
   - "docs/DECISIONS.md"
+  - "docs/decisions/**"
 ---
 # Recorded decisions
 
 Moved from `AGENTS.md` unchanged.
 
-Each of these was chosen against a reasonable alternative and carries a **re-add trigger** — the specific fact that would justify revisiting it. Full rationale in [`docs/DECISIONS.md`](docs/DECISIONS.md); don't reverse one without hitting its trigger.
+Each of these was chosen against a reasonable alternative and carries a **re-add trigger** — the specific fact that would justify revisiting it. Full rationale in [`docs/DECISIONS.md`](docs/DECISIONS.md) (frozen on 2026-12-01) and, from then on, one file each in [`docs/decisions/`](docs/decisions/README.md); don't reverse one without hitting its trigger. A new decision, or one that reverses an old one, is a new file there, never an addition to `docs/DECISIONS.md`.
 
 | Decision | Re-add trigger |
 |---|---|

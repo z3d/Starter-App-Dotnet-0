@@ -37,8 +37,8 @@ The Aspire facts are the deployed shape here (API, outbox, Service Bus, Function
 
 `tests/StarterApp.Tests/Consistency/` (advisory reports the owner wants), every convention test (each pins a decision; widen its matcher, never loosen it), and tests that pin wording, numbers or ordering a derived project relies on.
 
-A weak test in one of those is strengthened, never removed. If a test seems to lock in a bad decision, the decision is what to raise (in `docs/DECISIONS.md` or with the owner), not the test.
+A weak test in one of those is strengthened, never removed. If a test seems to lock in a bad decision, the decision is what to raise (a file in `docs/decisions/`, or with the owner), not the test.
 
 ## What can't be tested here
 
-Say so in `docs/ARCHITECTURE_REVIEW.md` rather than writing a test that pretends: a sign-in against a provider with no test tenant, a run on a device nobody can build for.
+Say so in a tracker entry in `docs/tracker/open/` rather than writing a test that pretends: a sign-in against a provider with no test tenant, a run on a device nobody can build for.
