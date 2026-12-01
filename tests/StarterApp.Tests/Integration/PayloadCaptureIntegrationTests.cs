@@ -27,7 +27,8 @@ public class PayloadCaptureIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task CreateCustomer_ShouldArchiveInboundAndOutboundPayloadsWithSameCorrelationId()
     {
-        var correlationId = $"integration-{Guid.NewGuid():N}";
+        // No digits: the email carries it, and a Luhn-valid run of 13 or more digits is masked as a card number.
+        var correlationId = $"integration-{string.Concat(Guid.NewGuid().ToString("N").Select(c => char.IsAsciiDigit(c) ? (char)('g' + c - '0') : c))}";
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/customers");
         request.Headers.Add("X-Correlation-ID", correlationId);
         request.Content = new StringContent(

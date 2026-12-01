@@ -59,6 +59,7 @@ while IFS= read -r name; do unset "$name"; done < <(env | sed -n 's/^\(GIT_[A-Za
 
 dotnet --version >/dev/null 2>&1 || { export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; }
 echo "pre-push: format, build and test before the push leaves (skip only by pushing documentation alone)" >&2
+eval "$("$hooks/podman-socket-env")"
 dotnet restore || exit 1
 dotnet format --verify-no-changes --verbosity minimal --no-restore || exit 1
 dotnet build --no-restore || exit 1
