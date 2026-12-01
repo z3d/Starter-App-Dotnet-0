@@ -169,6 +169,19 @@ public class ProblemDetailsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetOrdersByStatus_WithAnUnknownStatus_ShouldSayWhichInTheBadRequest()
+    {
+        var response = await _fixture.Client.GetAsync("/api/v1/orders/status/NoSuchStatus");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problemDetails = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problemDetails);
+        Assert.Equal("Bad Request", problemDetails.Title);
+        Assert.StartsWith("Invalid status 'NoSuchStatus'. Valid values: ", problemDetails.Detail);
+    }
+
+    [Fact]
     public async Task UpdateCustomer_ThatDoesNotExist_ShouldSayWhichInTheNotFound()
     {
         var response = await _fixture.Client.PutAsJsonAsync("/api/v1/customers/999999",

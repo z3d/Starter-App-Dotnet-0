@@ -85,7 +85,7 @@ public class CustomerEndpoints : IEndpointDefinition
     {
         if (id != command.Id)
         {
-            return Results.BadRequest("ID in URL does not match ID in request body");
+            return Results.Problem(detail: "ID in URL does not match ID in request body", statusCode: StatusCodes.Status400BadRequest);
         }
 
         await mediator.SendAsync(command, cancellationToken);
