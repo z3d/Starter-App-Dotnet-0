@@ -27,4 +27,15 @@ public sealed class DatabasePrecisionTimeProviderTests
 
         Assert.Same(DatabasePrecisionTimeProvider.Instance, services.BuildServiceProvider().GetRequiredService<TimeProvider>());
     }
+
+    [Fact]
+    public void AHostWithTheServiceDefaults_UsesTheMicrosecondClock()
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.AddServiceDefaults();
+        builder.AddPayloadCapture();
+        builder.Services.AddCallerIdentity();
+
+        Assert.Same(DatabasePrecisionTimeProvider.Instance, builder.Services.BuildServiceProvider().GetRequiredService<TimeProvider>());
+    }
 }

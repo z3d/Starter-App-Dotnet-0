@@ -29,6 +29,9 @@ public static class Extensions
             http.AddServiceDiscovery();
         });
 
+        // The calls above register the system clock, so a TryAdd of this one would be skipped.
+        builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(StarterApp.ServiceDefaults.DatabasePrecisionTimeProvider.Instance));
+
         return builder;
     }
 
