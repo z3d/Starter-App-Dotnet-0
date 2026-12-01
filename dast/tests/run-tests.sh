@@ -86,6 +86,24 @@ regex_case() {
     ("https://review.invalid/aab/v1/x&y/api/v1/products" | test($expression) | not)'
 }
 check regex_case
+# The gate counts a PII Disclosure instance only when its digits are somewhere other than the traceId.
+gate_case() {
+  local expected="$1" pluginid="$2" body="$3" confidence="${4:-2}" count
+  count=$(jq -n -L "$TEST_DIR/dast/lib" --arg p "$pluginid" --arg b "$body" --arg c "$confidence" '
+    include "gate";
+    {site: [{alerts: [{pluginid: $p, confidence: $c, riskcode: "3",
+      instances: [{evidence: "507186533828", "response-body": $b}]}]}]}
+    | [.site[].alerts[] | select(real)] | length') || return 1
+  [[ "$count" == "$expected" ]]
+}
+check gate_case 0 10062 '{"type":"about:blank","status":405,"traceId":"00-3f507186533828ab4c1d2e3f4a5b6c7d-1a2b3c4d5e6f7a8b-00"}'
+check gate_case 1 10062 '{"status":405,"card":"507186533828","traceId":"00-3f507186533828ab4c1d2e3f4a5b6c7d-1a2b3c4d5e6f7a8b-00"}'
+check gate_case 1 10062 '{"status":200,"accountNumber":"507186533828"}'
+check gate_case 1 10062 '{"status":200,"traceId":{"card":"507186533828"}}'
+check gate_case 1 10062 '<p>507186533828</p>'
+check gate_case 1 10062 ''
+check gate_case 1 10094 '{"traceId":"00-3f507186533828ab4c1d2e3f4a5b6c7d-1a2b3c4d5e6f7a8b-00"}'
+check gate_case 0 10062 '{"accountNumber":"507186533828"}' 0
 invalid_target() { if render_target "$1"; then return 1; fi; }
 # A placeholder the renderer does not know must fail the render, never become YAML null.
 unknown_placeholder() {

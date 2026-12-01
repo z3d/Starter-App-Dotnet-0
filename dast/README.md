@@ -104,7 +104,10 @@ SKIP_BOOT=1 TARGET_URL=http://localhost:5164 dast/run-dast.sh
 ## Output
 
 - `dast/reports/dast-report.html` — human-readable findings (open in a browser).
-- `dast/reports/dast-report.json` — machine-readable; drives the pass/fail gate.
+- `dast/reports/dast-report.json` — machine-readable, with each instance's response body
+  (traditional-json-plus); drives the pass/fail gate, whose idea of a finding is
+  `dast/lib/gate.jq`. A PII Disclosure whose digits sit only inside a problem
+  response's random `traceId` is not counted, and the console says how many were not.
 - `dast/reports/api.log` — API stdout/stderr from the scanned run.
 - `dast/reports/zap-autorun.log` — ZAP Automation Framework stdout; the coverage
   gate parses the openapi/spider URL-discovery counts from it.

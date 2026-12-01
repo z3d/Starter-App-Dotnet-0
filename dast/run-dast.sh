@@ -300,7 +300,8 @@ fi
 # An alert suppressed via an `alertFilter` (newRisk: "False Positive") keeps its
 # original riskcode but gets confidence "0" and zero instances. The gate must
 # honour that classification, so we exclude confidence 0 and any 0-instance alert
-# (a real finding always carries at least one instance). This keeps narrowly
+# (a real finding always carries at least one instance; dast/lib/gate.jq says which
+# instances count, and why a PII instance inside a random traceId does not). This keeps narrowly
 # scoped false-positive suppressions (see automation.yaml) from failing the build
 # while still failing on any genuine alert at or above the threshold.
 case "$FAIL_RISK" in
@@ -311,26 +312,31 @@ case "$FAIL_RISK" in
 esac
 
 log "Alert summary (HTML: dast/reports/dast-report.html):"
-jq -r '
-  def real: .confidence != "0" and ((.instances // []) | length) > 0;
+TRACE_ID_ONLY=$(jq -L "$SCRIPT_DIR/lib" '
+  include "gate";
+  [.site[]?.alerts[]? | select(.pluginid == "10062") | (.instances // [])[] | select(trace_id_only)] | length
+' "$REPORT_JSON" 2>/dev/null || echo 0)
+[[ "$TRACE_ID_ONLY" == 0 ]] || log "  PII Disclosure instances inside a problem response's traceId, not counted: $TRACE_ID_ONLY"
+jq -L "$SCRIPT_DIR/lib" -r '
+  include "gate";
   [.site[]?.alerts[]? | select(real)]
   | group_by(.riskcode)
   | map({risk: (.[0].riskdesc // "?"), count: length})[]
   | "  \(.risk): \(.count)"
 ' "$REPORT_JSON" 2>/dev/null || true
 
-BREACHING=$(jq --argjson t "$THRESHOLD" '
-  def real: .confidence != "0" and ((.instances // []) | length) > 0;
+BREACHING=$(jq -L "$SCRIPT_DIR/lib" --argjson t "$THRESHOLD" '
+  include "gate";
   [.site[]?.alerts[]? | select((.riskcode | tonumber) >= $t and real)] | length
 ' "$REPORT_JSON")
 
 echo
 if [[ "$BREACHING" -gt 0 ]]; then
   err "DAST FAILED: $BREACHING alert(s) at or above risk '$FAIL_RISK'."
-  jq -r --argjson t "$THRESHOLD" '
-    def real: .confidence != "0" and ((.instances // []) | length) > 0;
+  jq -L "$SCRIPT_DIR/lib" -r --argjson t "$THRESHOLD" '
+    include "gate";
     .site[]?.alerts[]? | select((.riskcode | tonumber) >= $t and real)
-    | "  [\(.riskdesc)] \(.name) — \(.instances | length) instance(s)"
+    | "  [\(.riskdesc)] \(.name) — \(finding_instances | length) instance(s)"
   ' "$REPORT_JSON"
   exit 1
 fi

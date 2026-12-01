@@ -111,7 +111,8 @@ jobs:
       reportDescription: "OWASP ZAP dynamic scan of the StarterApp API."
   - type: report
     parameters:
-      template: traditional-json
+      # json-plus carries each instance's response body, which dast/lib/gate.jq reads.
+      template: traditional-json-plus
       reportDir: /zap/wrk/reports
       reportFile: dast-report
       reportTitle: "StarterApp API — DAST Report"
