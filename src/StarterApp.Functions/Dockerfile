@@ -29,7 +29,7 @@ COPY src/ src/
 # same tree passes locally), so a Windows clone cannot build the image the E2E suite boots.
 RUN dotnet publish src/StarterApp.Functions/StarterApp.Functions.csproj -c Release -o /app/publish -p:EnforceCodeStyleInBuild=false
 
-# The digest is the linux/amd64 build itself, the only one published, not the index over it: an ARM host then needs no --platform, which a registry build that scans this file for base images cannot read.
+# The digest is the linux/amd64 build itself, not the index over it, so an ARM host needs no --platform (a registry build scanning this file cannot read one); Dependabot would pin the index, so it leaves this image alone and the digest moves by hand.
 FROM mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0@sha256:9a863713fe005d42d8c15187ccd31f46b570cd53336b2e40e9bb1db3f2a28900
 # The base still ships apt 2.8.3 (CVE-2026-109518); drop this once its digest carries 2.8.4ubuntu0.1.
 RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 && rm -rf /var/lib/apt/lists/*

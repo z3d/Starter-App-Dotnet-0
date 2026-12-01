@@ -42,8 +42,8 @@ updates:
     ignore:
       - dependency-name: "*dotnet*"
         update-types: ["version-update:semver-major"]
+      # Left out altogether: Dependabot pins the image index, which has no arm64 entry; the Dockerfile pins the amd64 build, moved by hand.
       - dependency-name: "*azure-functions*"
-        update-types: ["version-update:semver-major"]
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
     groups:
