@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The tests that read docs/ and *.md, named once for the hooks and ci.yml; arguments go to dotnet test.
+set -uo pipefail
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+dotnet --version >/dev/null 2>&1 || { export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; }
+exec dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj \
+  --filter "FullyQualifiedName~RecordFolderConventionTests|FullyQualifiedName~AgentInstructionConventionTests" "$@"

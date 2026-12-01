@@ -29,7 +29,7 @@ if printf '%s' "$bare" | grep -qE '(^|[[:space:]])(-c[[:space:]]+)?core\.hooksPa
 fi
 no_verify_re='(^|[[:space:]])--no-verify([[:space:]]|$)'
 if printf '%s' "$bare" | grep -qE "$push_re" && printf '%s' "$bare" | grep -qE -- "$no_verify_re"; then
-  echo "pre-commit: git push --no-verify skips the pre-push gate; push without it (a documentation-only push skips the gate by itself)" >&2
+  echo "pre-commit: git push --no-verify skips the pre-push gate; push without it (a documentation-only push runs only the tests that read documentation)" >&2
   exit 2
 fi
 printf '%s' "$bare" | grep -qE "$commit_re" || exit 0
@@ -80,9 +80,12 @@ fi
 
 [ -f tests/StarterApp.Tests/StarterApp.Tests.csproj ] || exit 0
 
-# A documentation-only commit has nothing to build or test.
+# A documentation-only commit is held to the tests that read documentation, and nothing else.
 doc_only="$here/../../.githooks/doc-only"
 if [ -x "$doc_only" ] && { git diff --name-only HEAD 2>/dev/null; git diff --name-only --cached 2>/dev/null; git ls-files --others --exclude-standard; } | "$doc_only"; then
+  [ -x "$here/../../.githooks/doc-checks" ] || exit 0
+  echo "pre-commit: documentation only; running the tests that read it in $root" >&2
+  "$here/../../.githooks/doc-checks" || exit 2
   exit 0
 fi
 

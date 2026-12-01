@@ -3,22 +3,8 @@ name: CI Build
 on:
   push:
     branches: [ main ]
-    # The same rule as .githooks/doc-only: docs/ and *.md skip, but the exemplars and docs' JSON are read by tests.
-    paths:
-      - '**'
-      - '!docs/**'
-      - '!**/*.md'
-      - 'docs/exemplars/**'
-      - 'docs/**/*.json'
   pull_request:
     branches: [ main ]
-    # The same rule as .githooks/doc-only: docs/ and *.md skip, but the exemplars and docs' JSON are read by tests.
-    paths:
-      - '**'
-      - '!docs/**'
-      - '!**/*.md'
-      - 'docs/exemplars/**'
-      - 'docs/**/*.json'
 
 # Least privilege: every job only reads the repo (build/test/docker-build/artifact
 # upload). Declaring this here overrides the repository's broader default GITHUB_TOKEN
@@ -36,11 +22,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    # A pull request is checked out as its merge commit, whose first parent is the base. A base that cannot be read runs everything.
+    - id: paths
+      env:
+        BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+      run: |
+        docs_only=false
+        if git cat-file -e "${BASE}^{commit}" 2>/dev/null && git diff --name-only "$BASE" HEAD | .githooks/doc-only; then
+          docs_only=true
+        fi
+        echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  docs:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only == 'true' }}
+    timeout-minutes: 10
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/dotnet-build
+
+    - name: Convention tests that read documentation
+      run: .githooks/doc-checks --no-build --configuration Release
+
   build:
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
     # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
-    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only != 'true' && !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
     timeout-minutes: 20
 
     steps:
@@ -71,7 +95,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
     # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
-    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only != 'true' && !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
     timeout-minutes: 20
     defaults:
       run:
@@ -231,7 +256,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     # Dependabot's pull requests are not built on the self-hosted build machine (owner, 28 November 2026);
     # its jobs that need this one skip too. A person re-running it is the actor, so it then runs.
-    if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only != 'true' && !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
     timeout-minutes: 20
 
     steps:

@@ -169,7 +169,7 @@ public sealed class HookScriptTests : IDisposable
     }
 
     [Fact]
-    public void PrePush_SkipsTheGateForADocumentationOnlyPush()
+    public void PrePush_RunsOnlyTheTestsThatReadDocumentationForADocumentationOnlyPush()
     {
         var repo = NewRepository();
         var before = Git(repo, "rev-parse", "HEAD").Trim();
@@ -178,8 +178,63 @@ public sealed class HookScriptTests : IDisposable
 
         var result = RunPrePush(repo, before);
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.False(File.Exists(_toolLog), "a documentation-only push runs no build");
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Equal([DocumentationTests], DotnetCommands());
+    }
+
+    [Fact]
+    public void PrePush_FailsADocumentationOnlyPushWhenATestThatReadsItFails()
+    {
+        WriteExecutable(Path.Combine(_fakeBin, "dotnet"), "#!/usr/bin/env bash\n[ \"$1\" = test ] && exit 1\nexit 0\n");
+        var repo = NewRepository();
+        var before = Git(repo, "rev-parse", "HEAD").Trim();
+        File.WriteAllText(Path.Combine(repo, "docs", "notes.md"), "changed\n");
+        Commit(repo, "Docs");
+
+        Assert.NotEqual(0, RunPrePush(repo, before).ExitCode);
+    }
+
+    [Fact]
+    public void PreCommit_RunsOnlyTheTestsThatReadDocumentationForADocumentationOnlyCommit()
+    {
+        var repo = NewRestoredRepository();
+        File.WriteAllText(Path.Combine(repo, "docs", "notes.md"), "changed\n");
+
+        var result = RunPreCommit(repo, "git commit -am 'Docs'");
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Equal([DocumentationTests], DotnetCommands());
+    }
+
+    [Fact]
+    public void PreCommit_RefusesADocumentationOnlyCommitWhenATestThatReadsItFails()
+    {
+        WriteExecutable(Path.Combine(_fakeBin, "dotnet"), "#!/usr/bin/env bash\n[ \"$1\" = test ] && exit 1\nexit 0\n");
+        var repo = NewRestoredRepository();
+        File.WriteAllText(Path.Combine(repo, "docs", "notes.md"), "changed\n");
+
+        Assert.Equal(2, RunPreCommit(repo, "git commit -am 'Docs'").ExitCode);
+    }
+
+    [Fact]
+    public void DocChecks_NamesTestClassesThatExist()
+    {
+        var script = File.ReadAllText(Path.Combine(GitHooksDirectory, "doc-checks"));
+        var named = Regex.Matches(script, "FullyQualifiedName~([A-Za-z]+)").Select(match => match.Groups[1].Value).ToList();
+        var classes = typeof(HookScriptTests).Assembly.GetTypes().Select(type => type.Name).ToHashSet();
+
+        Assert.NotEmpty(named);
+        Assert.DoesNotContain(named, name => !classes.Contains(name));
+    }
+
+    [Fact]
+    public void Ci_HoldsADocumentationOnlyChangeToTheSameRuleAndTheSameTests()
+    {
+        var workflow = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "workflows", "ci.yml"));
+
+        Assert.Contains(".githooks/doc-only", workflow, StringComparison.Ordinal);
+        Assert.Contains(".githooks/doc-checks", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("paths:", workflow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -429,6 +484,8 @@ public sealed class HookScriptTests : IDisposable
         File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddMinutes(5));
         return repo;
     }
+
+    private const string DocumentationTests = "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --filter FullyQualifiedName~RecordFolderConventionTests|FullyQualifiedName~AgentInstructionConventionTests";
 
     private string[] DotnetCommands() => [.. File.ReadAllLines(_toolLog).Where(line => line != "dotnet --version")];
 

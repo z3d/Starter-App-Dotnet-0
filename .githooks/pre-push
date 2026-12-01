@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The full local gate before anything leaves this machine: format, build, every test project, and the
-# web app's checks. A push whose every changed path is documentation (.githooks/doc-only) skips it.
+# web app's checks. A push whose every changed path is documentation (.githooks/doc-only) runs .githooks/doc-checks instead.
 set -uo pipefail
 
 hooks=$(cd "$(dirname "$0")" && pwd)
@@ -34,10 +34,8 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
 done
 [ "$pushing" = 1 ] || exit 0
 
-if printf '%s\n' "$changed" | "$hooks/doc-only"; then
-  echo "pre-push: every changed path is documentation; skipping the gate" >&2
-  exit 0
-fi
+docs_only=0
+printf '%s\n' "$changed" | "$hooks/doc-only" && docs_only=1
 
 if [ -n "$other" ]; then
   echo "pre-push: the gate builds the working tree, but $other is not HEAD; push from a tree checked out at it" >&2
@@ -47,6 +45,16 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "pre-push: the gate builds the working tree, which has uncommitted changes; commit or stash them and push again" >&2
   exit 1
 fi
+
+# Git exports GIT_DIR and friends to hooks; a test that runs git in a scratch repository would inherit them.
+while IFS= read -r name; do unset "$name"; done < <(env | sed -n 's/^\(GIT_[A-Za-z_]*\)=.*/\1/p')
+
+if [ "$docs_only" = 1 ]; then
+  echo "pre-push: every changed path is documentation; running only the tests that read it" >&2
+  "$hooks/doc-checks" || exit 1
+  exit 0
+fi
+
 untracked=$(git ls-files --others --exclude-standard -- '*.cs' '*.csproj' '*.props' '*.ts' '*.tsx' '*.sql' '*.json' | head -5)
 if [ -n "$untracked" ]; then
   echo "pre-push: the gate builds the working tree, which has untracked source the push does not carry; add or remove:" >&2
@@ -54,11 +62,8 @@ if [ -n "$untracked" ]; then
   exit 1
 fi
 
-# Git exports GIT_DIR and friends to hooks; a test that runs git in a scratch repository would inherit them.
-while IFS= read -r name; do unset "$name"; done < <(env | sed -n 's/^\(GIT_[A-Za-z_]*\)=.*/\1/p')
-
 dotnet --version >/dev/null 2>&1 || { export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; }
-echo "pre-push: format, build and test before the push leaves (skip only by pushing documentation alone)" >&2
+echo "pre-push: format, build and test before the push leaves (a documentation-only push runs only the tests that read it)" >&2
 eval "$("$hooks/podman-socket-env")"
 dotnet restore || exit 1
 dotnet format --verify-no-changes --verbosity minimal --no-restore || exit 1
