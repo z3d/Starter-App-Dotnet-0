@@ -58,11 +58,49 @@ export function signInWithScopes(scopes: readonly string[]): void {
 
 // The API's step-up challenge (RFC 9470, a 403 with insufficient_user_authentication) names the
 // authentication level it wants; sign in again at that level rather than showing a dead end.
+export function isStepUp(challenge: string | null): challenge is string {
+  return !!challenge && challenge.includes('insufficient_user_authentication')
+}
+
 export function stepUp(challenge: string | null): boolean {
-  if (!challenge || !challenge.includes('insufficient_user_authentication')) return false
+  if (!isStepUp(challenge)) return false
   const acr = /acr_values="([^"]+)"/.exec(challenge)?.[1]
   signIn(here(), acr ? { acr_values: acr } : {})
   return true
+}
+
+// Another tab's sign-in or step-up gives the session a new CSRF token; this asks the API for the current one.
+export async function currentSession(): Promise<'signed-in' | 'signed-out' | 'unknown'> {
+  const response = await fetch('/api/auth/session', { headers: { Accept: 'application/json' } })
+  if (response.status === 401) return 'signed-out'
+  if (!response.ok) return 'unknown'
+  setCsrfToken(((await response.json()) as { csrfToken?: string | null }).csrfToken)
+  return 'signed-in'
+}
+
+export const signOutFailedReason = 'sign-out-failed'
+
+function postLogout(reason: SignOutReason): Promise<Response> {
+  return fetch('/api/auth/logout', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      [csrfHeader]: csrf ?? '',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ reason }),
+  })
+}
+
+async function endSession(reason: SignOutReason): Promise<string | undefined> {
+  const signedOut = `/signed-out?reason=${reason}`
+  const first = await postLogout(reason).catch(() => undefined)
+  if (first?.ok) return ((await first.json()) as { location?: string }).location ?? signedOut
+  const session = await currentSession()
+  if (session === 'signed-out') return signedOut
+  if (session !== 'signed-in') return undefined
+  const second = await postLogout(reason)
+  return second.ok ? (((await second.json()) as { location?: string }).location ?? signedOut) : undefined
 }
 
 let signingOut = false
@@ -72,20 +110,9 @@ export async function signOut(reason: SignOutReason = 'signed-out'): Promise<voi
   if (signingOut) return
   signingOut = true
   try {
-    const response = await fetch('/api/auth/logout', {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        [csrfHeader]: csrf ?? '',
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({ reason }),
-    })
-    const location = response.ok ? ((await response.json()) as { location?: string }).location : undefined
-    setCsrfToken(null)
-    browser.go(location ?? `/signed-out?reason=${reason}`)
-  } catch {
-    browser.go(`/signed-out?reason=${reason}`)
+    const location = await endSession(reason).catch(() => undefined)
+    if (location) setCsrfToken(null)
+    browser.go(location ?? `/signed-out?reason=${signOutFailedReason}`)
   } finally {
     signingOut = false
   }

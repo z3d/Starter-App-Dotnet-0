@@ -76,10 +76,64 @@ describe('signOut', () => {
     expect(go).toHaveBeenCalledWith('https://idp.test/logout?id_token_hint=x')
   })
 
-  it('still leaves when the API cannot be reached', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  const logoutCalls = (fetchMock: { mock: { calls: unknown[][] } }) =>
+    fetchMock.mock.calls.filter(([url]) => url === '/api/auth/logout') as [string, RequestInit][]
+
+  function answering(logout: Response[], session: () => Response) {
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (url === '/api/auth/session') return session()
+      return logout.shift() ?? new Response(null, { status: 500 })
+    })
+  }
+
+  it('asks again with the current CSRF token when another tab has replaced it', async () => {
+    const fetchMock = answering([new Response(null, { status: 403 }), Response.json({ location: '/gone' })], () =>
+      Response.json({ csrfToken: 'csrf-new' }),
+    )
+    auth.setCsrfToken('csrf-old')
     await auth.signOut()
-    expect(go).toHaveBeenCalledWith('/signed-out?reason=signed-out')
+    const calls = logoutCalls(fetchMock)
+    expect(calls).toHaveLength(2)
+    expect((calls[0]![1].headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-old')
+    expect((calls[1]![1].headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-new')
+    expect(go).toHaveBeenCalledWith('/gone')
+    expect(auth.csrfToken()).toBeUndefined()
+  })
+
+  it('does not say signed out when the API refuses twice, and asks no third time', async () => {
+    const fetchMock = answering([new Response(null, { status: 403 }), new Response(null, { status: 403 })], () =>
+      Response.json({ csrfToken: 'csrf-new' }),
+    )
+    auth.setCsrfToken('csrf-old')
+    await auth.signOut()
+    expect(logoutCalls(fetchMock)).toHaveLength(2)
+    expect(go).toHaveBeenCalledTimes(1)
+    expect(go).toHaveBeenCalledWith('/signed-out?reason=sign-out-failed')
+    expect(auth.csrfToken()).toBe('csrf-new')
+  })
+
+  it('counts a session that has already ended as signed out', async () => {
+    const fetchMock = answering([new Response(null, { status: 403 })], () => new Response(null, { status: 401 }))
+    auth.setCsrfToken('csrf-old')
+    await auth.signOut('idle')
+    expect(logoutCalls(fetchMock)).toHaveLength(1)
+    expect(go).toHaveBeenCalledWith('/signed-out?reason=idle')
+    expect(auth.csrfToken()).toBeUndefined()
+  })
+
+  it('does not say signed out when the API cannot be reached', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+    auth.setCsrfToken('csrf-old')
+    await auth.signOut()
+    expect(go).toHaveBeenCalledTimes(1)
+    expect(go).toHaveBeenCalledWith('/signed-out?reason=sign-out-failed')
+    expect(auth.csrfToken()).toBe('csrf-old')
+  })
+
+  it('does not say signed out when the session cannot be read', async () => {
+    answering([new Response(null, { status: 403 })], () => new Response(null, { status: 503 }))
+    await auth.signOut()
+    expect(go).toHaveBeenCalledWith('/signed-out?reason=sign-out-failed')
   })
 })
 

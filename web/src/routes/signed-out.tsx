@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { FullPageStatus } from '@/components/full-page-status'
-import { signIn } from '@/lib/auth'
+import { signIn, signOut, signOutFailedReason } from '@/lib/auth'
 
 const messages: Record<string, { title: string; detail: string }> = {
   'signed-out': { title: 'You are signed out', detail: 'Your session has ended here and with the sign-in service.' },
@@ -21,6 +21,14 @@ export const Route = createFileRoute('/signed-out')({
 
 function SignedOut() {
   const { reason } = Route.useSearch()
+  if (reason === signOutFailedReason)
+    return (
+      <FullPageStatus
+        title="Sign-out did not complete"
+        detail="You are still signed in on this device. Try again before you leave it."
+        action={{ label: 'Try signing out again', onClick: () => void signOut() }}
+      />
+    )
   const message = messages[reason] ?? messages['signed-out']!
   return (
     <FullPageStatus
