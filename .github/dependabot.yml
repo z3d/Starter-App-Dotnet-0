@@ -17,14 +17,15 @@ updates:
       # init and analyze are separate Dependabot dependencies but the same action: a PR
       # bumping only one fails with "Loaded a configuration file for version X, but
       # running version Y". Group them so they always move in a single commit.
-      codeql-action:
+      # Every action in one pull request a week (codeql-action init and analyze must move together anyway).
+      actions:
         applies-to: version-updates
         patterns:
-          - "github/codeql-action*"
-      codeql-action-security:
+          - "*"
+      actions-security:
         applies-to: security-updates
         patterns:
-          - "github/codeql-action*"
+          - "*"
 
   # Base images in the four Dockerfiles (dotnet sdk/aspnet, azure-functions runtime, node and nginx for the web).
   - package-ecosystem: "docker"
@@ -50,6 +51,11 @@ updates:
       dotnet-images:
         patterns:
           - "*dotnet*"
+      # node and nginx for the web image move together.
+      web-images:
+        patterns:
+          - "node"
+          - "nginx*"
 
   # The web app. Minor and patch bumps come as one grouped PR a week.
   - package-ecosystem: "npm"
@@ -70,3 +76,7 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      # Majors in one pull request too; the product's gate takes it, or it waits.
+      web-major:
+        update-types:
+          - "major"
