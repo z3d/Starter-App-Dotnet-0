@@ -287,6 +287,36 @@ public class HousekeepingConventionTests : ConventionTestBase
     }
 
     [Fact]
+    public void SourceFiles_MustBelongToAProject()
+    {
+        // A merge from another tree can leave a file at that tree's path, in a folder no project compiles: it builds and passes while checking nothing.
+        var strays = new[] { "src", "tests", "dev" }
+            .Select(folder => Path.Combine(TestPaths.RepoRoot, folder))
+            .Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
+            .Where(file => !IsInIgnoredDirectory(file))
+            .Where(file => !HasProjectAbove(Path.GetDirectoryName(file)!))
+            .Select(FormatPath)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(strays.Count == 0,
+            "Every C# file must sit under a folder with a project file; these are compiled by nothing (delete them, or move them into a project):\n" +
+            string.Join("\n", strays));
+
+        static bool HasProjectAbove(string directory)
+        {
+            for (var current = new DirectoryInfo(directory); current is not null && current.FullName.Length >= TestPaths.RepoRoot.Length; current = current.Parent)
+            {
+                if (current.EnumerateFiles("*.csproj").Any())
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    [Fact]
     public void TestSourcesThatReadIl_MustWalkOnInstructionBoundaries()
     {
         // A raw for-loop over GetILAsByteArray() reads operand bytes as opcodes; a false hit skips
