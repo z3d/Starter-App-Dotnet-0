@@ -14,6 +14,9 @@ public sealed class UpstreamServiceException : Exception
 
     public bool IsPermanent { get; }
 
+    public static UpstreamServiceException NotAnswered(string service, Exception innerException) =>
+        new(service, isPermanent: false, $"The outside service '{service}' did not answer within its client's limits.", innerException);
+
     public static UpstreamServiceException Unreachable(string service, Exception innerException) =>
         new(service, isPermanent: false, $"The outside service '{service}' could not be reached after its retries.", innerException);
 }

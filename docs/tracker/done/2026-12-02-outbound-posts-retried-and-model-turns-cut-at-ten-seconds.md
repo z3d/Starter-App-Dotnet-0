@@ -1,0 +1,26 @@
+# Both outbound clients retry POSTs that should not be repeated, and a model turn is cut at ten seconds
+
+- **Found:** 2026-12-02
+- **Who can move it:** an agent
+- **Waits on:** nothing
+- **Done:** 2026-12-02
+
+Neither outbound client configured its own resilience options, so both ran the standard handler's defaults (asserted in `OutboundClientResilienceTests`): a 408, a 429, any 5xx, a connection failure and an attempt timeout are retried, up to four attempts in all, with a ten-second timeout on each attempt and thirty seconds on the whole call; a 429's `Retry-After` is honoured; other 4xx and the caller's own cancellation are not retried. The standard handler retries a POST like a GET, and every call both clients make is a POST.
+
+**The identity provider's token calls.** `IdentityProviderClient` posts the sign-in code exchange, the refresh and the revocation, and each is posted up to four times (`ATokenRefresh_IsPostedFourTimes_WhenTheProviderIsUnavailable`). A code can be exchanged once (RFC 6749 section 4.1.2), and a provider that rotates refresh tokens spends the old one on first use. If a first attempt reaches the provider and its answer is lost or arrives after the ten-second attempt timeout, the retry presents a spent code or token; a provider that answers that with `invalid_grant` turns a slow answer into a failed sign-in, or an ended session (`BrowserSessionMiddleware` ends the session on a refusal). That last step is by reading the code, not run; what a given provider answers to a reused code or refresh token is unconfirmed.
+
+**The assistant's model call.** A model turn is posted up to twelve times (`AModelTurn_IsPostedTwelveTimes_WhenTheModelIsUnavailable`): the model SDK's own two retries (its default `MaxRetries`), each through the whole pipeline of four attempts. Each attempt is cut at ten seconds and the pipeline gives up at thirty (`AModelTurn_IsCutAtTenSeconds_AndFailsAtThirty`), so a turn the model takes longer than ten seconds over never answers, and is paid for on each attempt the service received. How long real turns take under the starter's prompt is unconfirmed: no live call has been recorded (`tests/StarterApp.Tests/Integration/AssistantRecordings/README.md`). What surfaces then is Polly's `TimeoutRejectedException`, not the SDK's exception; `NextAssistantTurnQuery` catches only `AnthropicApiException`, so by reading the code (not run) the turn route answers 500 rather than the assistant's own unavailable answer. The same holds for `RateLimiterRejectedException` and `BrokenCircuitException`, which the SDK also passes through unwrapped (`OutboundClientIsolationTests`).
+
+The 2026-11-21 decision anticipated this: "a client whose service must not be retried on a 429 says so in its own options". Neither did.
+
+## What was wrong
+
+Each client ran the library's defaults, which retry any method, and nothing turned the pipeline's own refusals into the application's upstream failure. Run through the API before the fix, the turn route answered 500 both for a model that did not answer in time and for one that could not be reached (`AnthropicIOException` was not caught either), and a refresh the provider answered 503 to was posted four times.
+
+The choices, assumed for the owner and recorded in `docs/decisions/2026-12-02-outbound-clients-one-per-service-with-their-tests.md` with what reverses each:
+
+- The identity provider's client does not retry an unsafe method (`Retry.DisableForUnsafeHttpMethods()`), so each token call is posted once; its timeouts and breaker are the standard ones.
+- The model's client keeps the SDK's retries (three posts at most, on the model's own signals) and not the pipeline's, and a turn has a budget of 35 seconds (`Assistant:TurnTimeoutSeconds`): the web client's 45 seconds for a write, less ten for the route's own work. The budget is the pipeline's attempt and total timeout and a cancellation around the SDK's whole call.
+- `UpstreamRejectionHandler` turns the pipeline's timeout, open breaker and full limiter into a transient `UpstreamServiceException`; the turn route answers it, and an unreachable model, as "The assistant did not answer" (502); the browser session treats it as a refresh the provider could not serve.
+
+Tests shown failing before the fix and passing after: in `OutboundClientResilienceTests`, 23 cases (a failed POST sent four times, not once; the stalled POST and the stalled turn not ending as an `UpstreamServiceException` at their client's timeout; the token calls posted four times; the model turn posted twelve times, and four when the model said not to retry; a long `Retry-After` ending the call at the pipeline's 30 seconds, not the turn's budget) and the eight isolation cases, whose refusals were Polly's exceptions; `AssistantApiTests.NextTurn_WhenTheModelDoesNotAnswerWithinTheTurnsBudget_Returns502AndSaysNothingChanged` and `NextTurn_WhenTheModelCannotBeReached_Returns502AndSaysNothingChanged` (500); `BrowserSessionTests.ARefreshTheProviderCouldNotServe_IsPostedOnce` and `ARefreshTheOutboundPipelineRefuses_LeavesTheSessionSignedIn` for a timeout (four refreshes). The breaker case of that last test passed before too: a refused breaker was already caught as a failed refresh.

@@ -64,7 +64,7 @@ public class NextAssistantTurnQueryHandler : IRequestHandler<NextAssistantTurnQu
         {
             message = await _model.CreateAsync(parameters, cancellationToken);
         }
-        catch (AnthropicApiException ex)
+        catch (Exception ex) when (ex is AnthropicApiException or AnthropicIOException or Infrastructure.Upstream.UpstreamServiceException)
         {
             _logger.LogWarning(ex, "The assistant's model did not answer");
             throw AssistantUnavailableException.NoAnswer(ex);

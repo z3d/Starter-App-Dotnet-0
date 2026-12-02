@@ -92,6 +92,9 @@ public sealed class OutboundHost : IAsyncDisposable
         _services.GetRequiredService<IHttpClientFactory>().CreateClient(client)
             .PostAsync(address ?? new Uri("https://outbound.test/"), new StringContent("{}"), token ?? Ending);
 
+    public Task<HttpResponseMessage> Get(string client) =>
+        _services.GetRequiredService<IHttpClientFactory>().CreateClient(client).GetAsync(new Uri("https://outbound.test/"), Ending);
+
     public static MessageCreateParams AModelTurn() => new()
     {
         Model = "test-model-id",

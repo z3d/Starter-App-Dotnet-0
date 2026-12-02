@@ -247,6 +247,38 @@ public class BrowserSessionTests
     }
 
     [Fact]
+    public async Task ARefreshTheProviderCouldNotServe_IsPostedOnce()
+    {
+        await using var rig = new Rig(_fixture);
+        await rig.SignInAsync();
+
+        rig.Provider.RefreshAnswer = (HttpStatusCode.ServiceUnavailable, "{}");
+        rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
+        var response = await rig.Client.GetAsync("/api/v1/products");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
+        Assert.Equal(1, rig.Provider.Refreshes);
+    }
+
+    [Theory]
+    [InlineData("timeout")]
+    [InlineData("breaker")]
+    public async Task ARefreshTheOutboundPipelineRefuses_LeavesTheSessionSignedIn(string rejection)
+    {
+        await using var rig = new Rig(_fixture);
+        await rig.SignInAsync();
+
+        rig.Provider.RefreshThrows = rejection == "timeout" ? new Polly.Timeout.TimeoutRejectedException() : new Polly.CircuitBreaker.BrokenCircuitException();
+        rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
+        var response = await rig.Client.GetAsync("/api/v1/products");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
+        Assert.Equal(1, rig.Provider.Refreshes);
+    }
+
+    [Fact]
     public async Task ARefreshThatFails_InAWayThatIsNotAnHttpError_LeavesTheSessionSignedIn()
     {
         await using var rig = new Rig(_fixture);

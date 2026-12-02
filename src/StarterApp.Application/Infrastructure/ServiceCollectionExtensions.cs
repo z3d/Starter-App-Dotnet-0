@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Http.Resilience;
 using Npgsql;
 using StarterApp.Application.Infrastructure.HealthChecks;
 using StarterApp.Application.Infrastructure.Outbox;
@@ -200,7 +201,8 @@ public static class ServiceCollectionExtensions
             Identity.Session.BrowserSessionStore.CreatePostgresCache(provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<Identity.Session.BrowserSessionStore>();
         services.AddSingleton<Identity.Session.IdentityProviderClient>();
-        services.AddOutboundHttpClient(Identity.Session.IdentityProviderClient.HttpClientName, _ => { });
+        // Each token call spends a grant: a code once, a rotated refresh token once.
+        services.AddOutboundHttpClient(Identity.Session.IdentityProviderClient.HttpClientName, options => options.Retry.DisableForUnsafeHttpMethods());
         return services;
     }
 

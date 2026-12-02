@@ -12,7 +12,8 @@ public static class OutboundHttpClientExtensions
             {
                 foreach (var shared in handlers.OfType<ResilienceHandler>().ToList())
                     handlers.Remove(shared);
-            });
+            })
+            .AddHttpMessageHandler(() => new UpstreamRejectionHandler(name));
         builder.AddStandardResilienceHandler(configure);
         return builder;
     }

@@ -206,6 +206,28 @@ public class AssistantApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task NextTurn_WhenTheModelDoesNotAnswerWithinTheTurnsBudget_Returns502AndSaysNothingChanged()
+    {
+        using var client = ClientWith(new UnansweringModel(reachable: true), ("Assistant:TurnTimeoutSeconds", "1"));
+
+        var response = await client.PostAsJsonAsync(TurnsPath, Ask("Cancel Ada's last order"));
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("Nothing was changed", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NextTurn_WhenTheModelCannotBeReached_Returns502AndSaysNothingChanged()
+    {
+        using var client = ClientWith(new UnansweringModel(reachable: false));
+
+        var response = await client.PostAsJsonAsync(TurnsPath, Ask("Cancel Ada's last order"));
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("Nothing was changed", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task NextTurn_WithAnEmptyMisorderedOrOverlongConversation_OrAnUnknownArea_Returns400WithoutCallingTheModel()
     {
         var model = new RecordedModel(FindsResponse);
@@ -311,7 +333,7 @@ public class AssistantApiTests : IAsyncLifetime
     private static string Recording(string name) =>
         File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "tests", "StarterApp.Tests", "Integration", "AssistantRecordings", $"{name}.json"));
 
-    private HttpClient ClientWith(RecordedModel model, params (string Key, string? Value)[] settings)
+    private HttpClient ClientWith(HttpMessageHandler model, params (string Key, string? Value)[] settings)
     {
         var factory = _fixture.WithWebHostBuilder(builder =>
         {
@@ -355,6 +377,17 @@ public class AssistantApiTests : IAsyncLifetime
             var key = request.Headers.TryGetValues("x-api-key", out var keys) ? keys.FirstOrDefault() : request.Headers.Authorization?.Parameter;
             Requests.Add(new ModelRequest(key, JsonDocument.Parse(body)));
             return new HttpResponseMessage(_status) { Content = new StringContent(_response, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    private sealed class UnansweringModel(bool reachable) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (!reachable)
+                throw new HttpRequestException("Connection refused (model.test:443)");
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
         }
     }
 }

@@ -1,55 +1,26 @@
 using Anthropic.Exceptions;
-using Polly.Timeout;
 using StarterApp.Application.Infrastructure.Assistant;
 using StarterApp.Application.Infrastructure.Identity.Session;
+using StarterApp.Application.Infrastructure.Upstream;
 
 namespace StarterApp.Tests.Infrastructure.Outbound;
 
-// Every client is a POST the standard handler retries like a GET (docs/tracker/open/2026-12-02-outbound-posts-retried-and-model-turns-cut-at-ten-seconds.md).
 public class OutboundClientResilienceTests
 {
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
+    private static readonly TimeSpan TurnBudget = TimeSpan.FromSeconds(new AssistantOptions().TurnTimeoutSeconds);
 
     public static TheoryData<string> Clients() => [.. OutboundHost.Clients.Keys];
 
-    public static TheoryData<string, int> RetriedStatuses() => Cross([408, 429, 500, 502, 503, 504]);
+    public static TheoryData<string, int> FailedStatuses() => Cross([400, 401, 403, 404, 408, 409, 422, 429, 500, 502, 503, 504]);
 
-    public static TheoryData<string, int> FinalStatuses() => Cross([400, 401, 403, 404, 409, 422]);
-
-    [Theory]
-    [MemberData(nameof(RetriedStatuses))]
-    public async Task ATransientStatus_IsTriedFourTimes_AndTheLastAnswerReturned(string client, int status)
-    {
-        await using var host = new OutboundHost();
-        var endpoint = host.Endpoint(client);
-        endpoint.Answer = _ => new HttpResponseMessage((HttpStatusCode)status);
-
-        var call = host.Post(client);
-        await DriveRetries(host, endpoint, Standard.Attempts, Standard.Attempts);
-
-        Assert.Equal((HttpStatusCode)status, (await Waits.Finished(call, "the call to give up")).StatusCode);
-        Assert.Equal(Standard.Attempts, endpoint.Count);
-        Assert.All(endpoint.Attempts, attempt => Assert.Equal(HttpMethod.Post, attempt.Method));
-    }
+    // Each client's attempt timeout: the identity provider keeps the standard one, the model's is the turn's budget.
+    private static TimeSpan AttemptTimeout(string client) =>
+        client == ClaudeAssistantModel.HttpClientName ? TurnBudget : Standard.AttemptTimeout;
 
     [Theory]
-    [MemberData(nameof(Clients))]
-    public async Task AConnectionFailure_IsTriedFourTimes(string client)
-    {
-        await using var host = new OutboundHost();
-        var endpoint = host.Endpoint(client);
-        endpoint.Unreachable = true;
-
-        var call = host.Post(client);
-        await DriveRetries(host, endpoint, Standard.Attempts, Standard.Attempts);
-
-        await Assert.ThrowsAsync<HttpRequestException>(() => Waits.Finished(call, "the call to give up"));
-        Assert.Equal(Standard.Attempts, endpoint.Count);
-    }
-
-    [Theory]
-    [MemberData(nameof(FinalStatuses))]
-    public async Task AnyOtherStatus_IsTriedOnce(string client, int status)
+    [MemberData(nameof(FailedStatuses))]
+    public async Task AFailedPost_IsSentOnce_AndItsAnswerReturned(string client, int status)
     {
         await using var host = new OutboundHost();
         var endpoint = host.Endpoint(client);
@@ -64,34 +35,40 @@ public class OutboundClientResilienceTests
 
     [Theory]
     [MemberData(nameof(Clients))]
-    public async Task EachAttempt_IsCutAtTenSeconds_AndTheCallAtThirty(string client)
+    public async Task AFailedGet_IsStillTriedFourTimes(string client)
     {
         await using var host = new OutboundHost();
-        host.Endpoint(client).Stall = true;
+        var endpoint = host.Endpoint(client);
+        endpoint.Answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
 
-        await StallsUntilTheTotalTimeout(host, host.Endpoint(client), host.Post(client));
+        var call = host.Get(client);
+        await DriveRetries(host, endpoint, Standard.Attempts);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Waits.Finished(call, "the call to give up")).StatusCode);
+        Assert.Equal(Standard.Attempts, endpoint.Count);
     }
 
     [Theory]
     [MemberData(nameof(Clients))]
-    public async Task A429_IsRetriedAfterItsRetryAfter(string client)
+    public async Task APostThatCannotConnect_IsSentOnce(string client)
     {
         await using var host = new OutboundHost();
         var endpoint = host.Endpoint(client);
-        endpoint.Answer = attempt => attempt == 1
-            ? new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Headers = { RetryAfter = new(TimeSpan.FromSeconds(20)) } }
-            : new HttpResponseMessage(HttpStatusCode.OK);
+        endpoint.Unreachable = true;
 
-        var call = host.Post(client);
-        var first = await endpoint.AttemptAsync(1);
-        Assert.Equal(TimeSpan.FromSeconds(20), await host.Clock.NextArmedAsync(first.ArmedBefore, Standard.AttemptTimeout, Standard.TotalTimeout));
-
-        host.Clock.Advance(TimeSpan.FromSeconds(20) - Tick);
+        await Assert.ThrowsAsync<HttpRequestException>(() => Waits.Finished(host.Post(client), "the call to fail"));
         Assert.Equal(1, endpoint.Count);
-        host.Clock.Advance(Tick);
+    }
 
-        Assert.Equal(HttpStatusCode.OK, (await Waits.Finished(call, "the retry to answer")).StatusCode);
-        Assert.Equal(TimeSpan.FromSeconds(20), endpoint.Attempts[1].At);
+    [Theory]
+    [MemberData(nameof(Clients))]
+    public async Task APost_IsCutAtItsClientsAttemptTimeout_AsAnUpstreamFailure(string client)
+    {
+        await using var host = new OutboundHost();
+        var endpoint = host.Endpoint(client);
+        endpoint.Stall = true;
+
+        await CutAt(host, endpoint, host.Post(client), AttemptTimeout(client));
     }
 
     [Theory]
@@ -111,80 +88,111 @@ public class OutboundClientResilienceTests
         Assert.Equal(1, endpoint.Count);
     }
 
-    [Fact]
-    public async Task ATokenRefresh_IsPostedFourTimes_WhenTheProviderIsUnavailable()
+    [Theory]
+    [InlineData("refresh")]
+    [InlineData("code")]
+    public async Task ATokenCall_IsPostedOnce_WhenTheProviderIsUnavailable(string grant)
     {
         await using var host = new OutboundHost();
         var endpoint = host.Endpoint(IdentityProviderClient.HttpClientName);
         endpoint.Answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
 
-        var call = host.Send(IdentityProviderClient.HttpClientName);
-        await DriveRetries(host, endpoint, Standard.Attempts, Standard.Attempts);
+        var refused = await Assert.ThrowsAsync<IdentityProviderRefusedException>(() => Waits.Finished(TokenCall(host, grant), "the token call to fail"));
 
-        var refused = await Assert.ThrowsAsync<IdentityProviderRefusedException>(() => Waits.Finished(call, "the refresh to give up"));
         Assert.False(refused.Refused);
-        Assert.Equal(Standard.Attempts, endpoint.Count);
-        Assert.All(endpoint.Attempts, attempt => Assert.Equal(HttpMethod.Post, attempt.Method));
+        Assert.Equal(HttpMethod.Post, endpoint.Attempts.Single().Method);
     }
 
-    // The model SDK retries twice more itself, each time through the whole pipeline, with real waits of about a second.
     [Fact]
-    public async Task AModelTurn_IsPostedTwelveTimes_WhenTheModelIsUnavailable()
+    public async Task ATokenCallTheProviderNeverAnswers_IsCutAtTenSeconds_AsAnUpstreamFailure_NotARefusal()
     {
-        const int sdkTries = 3;
+        await using var host = new OutboundHost();
+        var endpoint = host.Endpoint(IdentityProviderClient.HttpClientName);
+        endpoint.Stall = true;
+
+        var failure = await CutAt(host, endpoint, host.Send(IdentityProviderClient.HttpClientName), Standard.AttemptTimeout);
+
+        Assert.True(IdentityProviderClient.Failed(failure, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AModelTurn_IsPostedThreeTimes_WhenTheModelIsUnavailable()
+    {
         await using var host = new OutboundHost();
         var endpoint = host.Endpoint(ClaudeAssistantModel.HttpClientName);
         endpoint.Answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
 
-        var call = host.Send(ClaudeAssistantModel.HttpClientName);
-        await DriveRetries(host, endpoint, sdkTries * Standard.Attempts, Standard.Attempts);
+        await Assert.ThrowsAsync<AnthropicServiceUnavailableException>(() => Waits.Finished(host.Send(ClaudeAssistantModel.HttpClientName), "the turn to give up"));
 
-        await Assert.ThrowsAsync<AnthropicServiceUnavailableException>(() => Waits.Finished(call, "the model turn to give up"));
-        Assert.Equal(sdkTries * Standard.Attempts, endpoint.Count);
-        Assert.All(endpoint.Attempts, attempt => Assert.Equal(HttpMethod.Post, attempt.Method));
+        Assert.Equal(3, endpoint.Count);
+        Assert.Equal(TimeSpan.Zero, host.Clock.Elapsed);
     }
 
     [Fact]
-    public async Task AModelTurn_IsCutAtTenSeconds_AndFailsAtThirty()
+    public async Task AModelTurn_IsPostedOnce_WhenTheModelSaysNotToRetry()
+    {
+        await using var host = new OutboundHost();
+        var endpoint = host.Endpoint(ClaudeAssistantModel.HttpClientName);
+        endpoint.Answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Headers = { { "x-should-retry", "false" } } };
+
+        await Assert.ThrowsAsync<AnthropicServiceUnavailableException>(() => Waits.Finished(host.Send(ClaudeAssistantModel.HttpClientName), "the turn to give up"));
+
+        Assert.Equal(1, endpoint.Count);
+    }
+
+    [Fact]
+    public async Task AModelTurnTheModelNeverAnswers_IsCutAtTheTurnsBudget()
     {
         await using var host = new OutboundHost();
         var endpoint = host.Endpoint(ClaudeAssistantModel.HttpClientName);
         endpoint.Stall = true;
 
-        await StallsUntilTheTotalTimeout(host, endpoint, host.Send(ClaudeAssistantModel.HttpClientName));
+        await CutAt(host, endpoint, host.Send(ClaudeAssistantModel.HttpClientName), TurnBudget);
     }
 
-    private static async Task StallsUntilTheTotalTimeout(OutboundHost host, ScriptedEndpoint endpoint, Task call)
+    [Fact]
+    public async Task ARetryAfterLongerThanTheTurnsBudget_EndsTheTurnAtTheBudget()
     {
-        var first = await endpoint.AttemptAsync(1);
-        host.Clock.Advance(Standard.AttemptTimeout - Tick);
-        Assert.False(first.Token.IsCancellationRequested);
-        host.Clock.Advance(Tick);
-        Assert.True(first.Token.IsCancellationRequested);
+        await using var host = new OutboundHost();
+        var endpoint = host.Endpoint(ClaudeAssistantModel.HttpClientName);
+        endpoint.Answer = _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Headers = { RetryAfter = new(TimeSpan.FromSeconds(50)) } };
 
-        host.Clock.Advance(await host.Clock.NextArmedAsync(first.ArmedBefore, Standard.AttemptTimeout, Standard.TotalTimeout));
-        var second = await endpoint.AttemptAsync(2);
-        host.Clock.Advance(Standard.AttemptTimeout);
-        Assert.True(second.Token.IsCancellationRequested);
-
-        host.Clock.Advance(await host.Clock.NextArmedAsync(second.ArmedBefore, Standard.AttemptTimeout, Standard.TotalTimeout));
-        var third = await endpoint.AttemptAsync(3);
-        host.Clock.Advance(Standard.TotalTimeout - host.Clock.Elapsed - Tick);
-        Assert.False(third.Token.IsCancellationRequested);
+        var call = host.Send(ClaudeAssistantModel.HttpClientName);
+        await endpoint.AttemptAsync(1);
+        host.Clock.Advance(TurnBudget - Tick);
+        Assert.False(call.IsCompleted);
         host.Clock.Advance(Tick);
 
-        await Assert.ThrowsAsync<TimeoutRejectedException>(() => Waits.Finished(call, "the call to time out"));
-        Assert.Equal(3, endpoint.Count);
-        Assert.Equal(Standard.TotalTimeout, host.Clock.Elapsed);
+        var failure = await Assert.ThrowsAsync<UpstreamServiceException>(() => Waits.Finished(call, "the turn to end at its budget"));
+        Assert.False(failure.IsPermanent);
+        Assert.Equal(1, endpoint.Count);
     }
 
-    private static async Task DriveRetries(OutboundHost host, ScriptedEndpoint endpoint, int attempts, int perPipelineRun)
+    private static Task TokenCall(OutboundHost host, string grant) => grant == "code"
+        ? host.IdentityProviderClient.ExchangeCodeAsync("code", "verifier", new Uri("https://web.test/signed-in"), host.Ending)
+        : host.Send(IdentityProviderClient.HttpClientName);
+
+    private static async Task<UpstreamServiceException> CutAt(OutboundHost host, ScriptedEndpoint endpoint, Task call, TimeSpan timeout)
+    {
+        var attempt = await endpoint.AttemptAsync(1);
+        host.Clock.Advance(timeout - Tick);
+        Assert.False(attempt.Token.IsCancellationRequested);
+        host.Clock.Advance(Tick);
+
+        var failure = await Assert.ThrowsAsync<UpstreamServiceException>(() => Waits.Finished(call, "the call to be cut"));
+        Assert.False(failure.IsPermanent);
+        Assert.Equal(1, endpoint.Count);
+        Assert.Equal(timeout, host.Clock.Elapsed);
+        return failure;
+    }
+
+    private static async Task DriveRetries(OutboundHost host, ScriptedEndpoint endpoint, int attempts)
     {
         for (var number = 1; number <= attempts; number++)
         {
             var attempt = await endpoint.AttemptAsync(number);
-            if (number < attempts && number % perPipelineRun != 0)
-                host.Clock.Advance(await host.Clock.NextArmedAsync(attempt.ArmedBefore, Standard.AttemptTimeout, Standard.TotalTimeout));
+            if (number < attempts)
+                host.Clock.Advance(await host.Clock.NextArmedAsync(attempt.ArmedBefore, Standard.AttemptTimeout, Standard.TotalTimeout, TurnBudget, 2 * TurnBudget));
         }
     }
 

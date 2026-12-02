@@ -1,5 +1,6 @@
 using Polly.CircuitBreaker;
 using Polly.RateLimiting;
+using StarterApp.Application.Infrastructure.Upstream;
 
 namespace StarterApp.Tests.Infrastructure.Outbound;
 
@@ -64,13 +65,9 @@ public class OutboundClientIsolationTests
     private static async Task Refused<TRejection>(Task call)
         where TRejection : Exception
     {
-        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => Waits.Finished(call, "the refused call to end"));
-        for (var exception = thrown; exception is not null; exception = exception.InnerException)
-        {
-            if (exception is TRejection)
-                return;
-        }
-        Assert.Fail($"Expected the call to be refused with {typeof(TRejection).Name}, but it threw {thrown}");
+        var refused = await Assert.ThrowsAsync<UpstreamServiceException>(() => Waits.Finished(call, "the refused call to end"));
+        Assert.False(refused.IsPermanent);
+        Assert.IsType<TRejection>(refused.InnerException);
     }
 
     private static void SameHostWhenAsked(OutboundHost host, string first, string second, bool sameHost)
