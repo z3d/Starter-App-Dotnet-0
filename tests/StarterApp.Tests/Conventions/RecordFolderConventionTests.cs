@@ -4,8 +4,8 @@ public class RecordFolderConventionTests : ConventionTestBase
 {
     private const int FrozenDecisionsHeadings = 48;
     private const int FrozenArchitectureReviewHeadings = 7;
-    private const int FrozenDecisionsCharacters = 122557;
-    private const int FrozenArchitectureReviewCharacters = 28435;
+    private const int FrozenDecisionsLines = 345;
+    private const int FrozenArchitectureReviewLines = 187;
 
     private static readonly Regex EntryFileName = new(@"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md$", RegexOptions.Compiled);
     private static readonly Regex HeaderLine = new(@"^- \*\*(?<key>[^*]+):\*\*(?<value>.*)$", RegexOptions.Compiled);
@@ -106,17 +106,18 @@ public class RecordFolderConventionTests : ConventionTestBase
     }
 
     [Theory]
-    [InlineData("DECISIONS.md", FrozenDecisionsHeadings, FrozenDecisionsCharacters)]
-    [InlineData("ARCHITECTURE_REVIEW.md", FrozenArchitectureReviewHeadings, FrozenArchitectureReviewCharacters)]
-    public void FrozenFiles_MustNotGrow(string name, int frozenHeadings, int frozenCharacters)
+    [InlineData("DECISIONS.md", FrozenDecisionsHeadings, FrozenDecisionsLines)]
+    [InlineData("ARCHITECTURE_REVIEW.md", FrozenArchitectureReviewHeadings, FrozenArchitectureReviewLines)]
+    public void FrozenFiles_MustNotGrow(string name, int frozenHeadings, int frozenLines)
     {
         var lines = File.ReadAllLines(Path.Combine(DocsRoot, name));
         var headings = lines.Count(line => line.StartsWith("## ", StringComparison.Ordinal));
-        var characters = lines.Sum(line => line.Length);
+        // Lines with text, not characters: a new entry of any shape adds a line, and a correction inside an old one does not.
+        var written = lines.Count(line => !string.IsNullOrWhiteSpace(line));
 
-        Assert.True(headings <= frozenHeadings && characters <= frozenCharacters,
-            $"docs/{name} is history as of 2026-12-01 and holds {frozenHeadings} '## ' sections and {frozenCharacters} characters (line ends not counted); " +
-            $"it now has {headings} and {characters}. " +
+        Assert.True(headings <= frozenHeadings && written <= frozenLines,
+            $"docs/{name} is history as of 2026-12-01 and holds {frozenHeadings} '## ' sections and {frozenLines} lines with text; " +
+            $"it now has {headings} and {written}. " +
             "A new decision is a file in docs/decisions/, a new tracker entry a file in docs/tracker/open/ (see their READMEs).");
     }
 
