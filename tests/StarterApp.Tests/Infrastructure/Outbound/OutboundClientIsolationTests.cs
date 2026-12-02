@@ -3,57 +3,81 @@ using Polly.RateLimiting;
 
 namespace StarterApp.Tests.Infrastructure.Outbound;
 
-// Asserts today's shared pipeline (docs/tracker/open/2026-12-02-outbound-clients-share-one-resilience-pipeline.md); once fixed, the other client answers.
 public class OutboundClientIsolationTests
 {
     private const int ConcurrencyLimit = Standard.ConcurrencyLimit;
     private const int BreakerMinimumThroughput = Standard.BreakerMinimumThroughput;
 
-    public static TheoryData<string, string> BothWaysRound()
+    public static TheoryData<string, string, bool> BothWaysRound()
     {
-        var pairs = new TheoryData<string, string>();
-        foreach (var stalled in OutboundHost.Clients.Keys)
+        var cases = new TheoryData<string, string, bool>();
+        foreach (var sameHost in new[] { false, true })
         {
-            foreach (var other in OutboundHost.Clients.Keys.Where(name => name != stalled))
-                pairs.Add(stalled, other);
+            foreach (var stalled in OutboundHost.Clients.Keys)
+            {
+                foreach (var other in OutboundHost.Clients.Keys.Where(name => name != stalled))
+                    cases.Add(stalled, other, sameHost);
+            }
         }
-        return pairs;
+        return cases;
     }
 
     [Theory]
     [MemberData(nameof(BothWaysRound))]
-    public async Task AStalledClient_FillsTheConcurrencyLimit_TheOtherClientShares(string stalled, string other)
+    public async Task AStalledClient_FillsOnlyItsOwnConcurrencyLimit(string stalled, string other, bool sameHost)
     {
-        await using var host = new OutboundHost();
+        await using var host = new OutboundHost(sameHost);
         host.Endpoint(stalled).Stall = true;
 
         var waiting = Enumerable.Range(0, ConcurrencyLimit).Select(_ => host.Send(stalled)).ToList();
         await host.Endpoint(stalled).AttemptAsync(ConcurrencyLimit);
 
-        await Assert.ThrowsAsync<RateLimiterRejectedException>(() => host.Send(stalled));
-        await Assert.ThrowsAsync<RateLimiterRejectedException>(() => host.Send(other));
-        Assert.Equal(0, host.Endpoint(other).Count);
+        await Refused<RateLimiterRejectedException>(host.Send(stalled));
+        await Waits.Finished(host.Send(other), "the other client to answer");
+
+        Assert.Equal(1, host.Endpoint(other).Count);
         Assert.Equal(TimeSpan.Zero, host.Clock.Elapsed);
         Assert.All(waiting, call => Assert.False(call.IsCompleted));
+        SameHostWhenAsked(host, stalled, other, sameHost);
     }
 
     [Theory]
     [MemberData(nameof(BothWaysRound))]
-    public async Task ABreakerOpenedByOneClient_RefusesTheOtherClient(string failing, string other)
+    public async Task ABreakerOpenedByOneClient_DoesNotRefuseTheOther(string failing, string other, bool sameHost)
     {
-        await using var host = new OutboundHost();
+        await using var host = new OutboundHost(sameHost);
         host.Endpoint(failing).Answer = _ => new HttpResponseMessage(HttpStatusCode.InternalServerError);
 
-        var retrying = Enumerable.Range(0, BreakerMinimumThroughput).Select(_ => host.Send(failing)).ToList();
-        await host.Endpoint(failing).AttemptAsync(BreakerMinimumThroughput);
-        await Waits.Until(() => host.Clock.ArmedOtherThan(Standard.AttemptTimeout, Standard.TotalTimeout) >= BreakerMinimumThroughput,
-            "every failed call to have its outcome counted and its retry delay set");
+        var calls = Enumerable.Range(0, BreakerMinimumThroughput).Select(_ => host.Send(failing)).ToList();
+        await Waits.Until(() => host.Endpoint(failing).Count >= BreakerMinimumThroughput
+                && (calls.All(call => call.IsCompleted) || host.Clock.ArmedOtherThan(Standard.AttemptTimeout, Standard.TotalTimeout) >= BreakerMinimumThroughput),
+            "every failed call to have its outcome counted");
 
-        await Assert.ThrowsAsync<BrokenCircuitException>(() => host.Send(failing));
-        await Assert.ThrowsAsync<BrokenCircuitException>(() => host.Send(other));
-        Assert.Equal(BreakerMinimumThroughput, host.Endpoint(failing).Count);
-        Assert.Equal(0, host.Endpoint(other).Count);
+        await Refused<BrokenCircuitException>(host.Send(failing));
+        await Waits.Finished(host.Send(other), "the other client to answer");
+
+        Assert.Equal(1, host.Endpoint(other).Count);
         Assert.Equal(TimeSpan.Zero, host.Clock.Elapsed);
-        Assert.All(retrying, call => Assert.False(call.IsCompleted));
+        SameHostWhenAsked(host, failing, other, sameHost);
+    }
+
+    private static async Task Refused<TRejection>(Task call)
+        where TRejection : Exception
+    {
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => Waits.Finished(call, "the refused call to end"));
+        for (var exception = thrown; exception is not null; exception = exception.InnerException)
+        {
+            if (exception is TRejection)
+                return;
+        }
+        Assert.Fail($"Expected the call to be refused with {typeof(TRejection).Name}, but it threw {thrown}");
+    }
+
+    private static void SameHostWhenAsked(OutboundHost host, string first, string second, bool sameHost)
+    {
+        if (sameHost)
+            Assert.Equal(host.Endpoint(first).Attempts[0].Uri!.Authority, host.Endpoint(second).Attempts[0].Uri!.Authority);
+        else
+            Assert.NotEqual(host.Endpoint(first).Attempts[0].Uri!.Authority, host.Endpoint(second).Attempts[0].Uri!.Authority);
     }
 }

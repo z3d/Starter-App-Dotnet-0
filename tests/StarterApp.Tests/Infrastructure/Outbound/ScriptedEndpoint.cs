@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace StarterApp.Tests.Infrastructure.Outbound;
 
 // Stands in for the outside service: answers each attempt as scripted, or never, and records when each arrived.
-public sealed class ScriptedEndpoint(WatchedClock clock, CancellationToken ending) : HttpMessageHandler
+public sealed class ScriptedEndpoint(WatchedClock clock, string answerBody, CancellationToken ending) : HttpMessageHandler
 {
     private readonly ConcurrentQueue<Attempt> _attempts = new();
 
@@ -25,7 +25,7 @@ public sealed class ScriptedEndpoint(WatchedClock clock, CancellationToken endin
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var attempt = new Attempt(request.Method, clock.Elapsed, clock.ArmedCount, cancellationToken);
+        var attempt = new Attempt(request.Method, request.RequestUri, clock.Elapsed, clock.ArmedCount, cancellationToken);
         _attempts.Enqueue(attempt);
 
         if (Stall)
@@ -37,8 +37,9 @@ public sealed class ScriptedEndpoint(WatchedClock clock, CancellationToken endin
         if (Unreachable)
             throw new HttpRequestException("Connection refused (outbound.test:443)");
 
-        return Answer?.Invoke(_attempts.Count) ?? new HttpResponseMessage(HttpStatusCode.OK);
+        return Answer?.Invoke(_attempts.Count)
+            ?? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answerBody, System.Text.Encoding.UTF8, "application/json") };
     }
 
-    public sealed record Attempt(HttpMethod Method, TimeSpan At, int ArmedBefore, CancellationToken Token);
+    public sealed record Attempt(HttpMethod Method, Uri? Uri, TimeSpan At, int ArmedBefore, CancellationToken Token);
 }

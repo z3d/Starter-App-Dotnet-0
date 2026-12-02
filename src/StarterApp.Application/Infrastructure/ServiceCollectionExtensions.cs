@@ -6,6 +6,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 using StarterApp.Application.Infrastructure.HealthChecks;
 using StarterApp.Application.Infrastructure.Outbox;
+using StarterApp.Application.Infrastructure.Upstream;
 using StarterApp.ServiceDefaults;
 
 namespace StarterApp.Application.Infrastructure;
@@ -199,7 +200,7 @@ public static class ServiceCollectionExtensions
             Identity.Session.BrowserSessionStore.CreatePostgresCache(provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<Identity.Session.BrowserSessionStore>();
         services.AddSingleton<Identity.Session.IdentityProviderClient>();
-        services.AddHttpClient(Identity.Session.IdentityProviderClient.HttpClientName);
+        services.AddOutboundHttpClient(Identity.Session.IdentityProviderClient.HttpClientName, _ => { });
         return services;
     }
 

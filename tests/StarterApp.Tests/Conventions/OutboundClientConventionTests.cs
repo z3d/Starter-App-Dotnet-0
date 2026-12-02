@@ -3,10 +3,14 @@ namespace StarterApp.Tests.Conventions;
 public partial class OutboundClientConventionTests : ConventionTestBase
 {
     private const string NameConstant = "HttpClientName";
+    private const string RegistrationFile = "src/StarterApp.Application/Infrastructure/Upstream/OutboundHttpClientExtensions.cs";
 
     // CreateClient only on something named a factory: PayloadArchiveConfiguration.CreateClient builds a blob client, not an HttpClient.
-    [GeneratedRegex(@"(?:\bAddHttpClient\s*(?<generic><[^>]*>)?|[Ff]actory[<>()\w]*\.CreateClient)\s*\((?<argument>[^)]*)\)")]
+    [GeneratedRegex(@"(?:\bAddOutboundHttpClient\s*\(\s*(?<argument>[^,)]*)|[Ff]actory[<>()\w]*\.CreateClient\s*\((?<argument>[^)]*)\))")]
     private static partial Regex ClientUse();
+
+    [GeneratedRegex(@"\bAddHttpClient\b[^;]*")]
+    private static partial Regex DirectRegistration();
 
     [Fact]
     public void EveryOutboundClient_IsNamedByAConstant_AndNoTwoShareAName()
@@ -19,7 +23,8 @@ public partial class OutboundClientConventionTests : ConventionTestBase
         }
 
         Assert.True(failures.Count == 0,
-            "Each outside service gets its own named HttpClient: AddHttpClient and CreateClient take a type's HttpClientName constant, " +
+            "Each outside service gets its own named HttpClient and pipeline: it is registered through AddOutboundHttpClient, never AddHttpClient, " +
+            "which with CreateClient takes a type's HttpClientName constant, " +
             "and no two constants hold the same name (docs/decisions/2026-12-02-outbound-clients-one-per-service-with-their-tests.md):\n" + string.Join("\n", failures));
     }
 
@@ -41,8 +46,10 @@ public partial class OutboundClientConventionTests : ConventionTestBase
     [Fact]
     public void TheChecks_SeeAnUnnamedClient_AndASharedName()
     {
-        Assert.Empty(UnnamedUses("Good.cs", "services.AddHttpClient(PartnerClient.HttpClientName);\nfactory.CreateClient(HttpClientName);"));
-        Assert.Single(UnnamedUses("Literal.cs", "services.AddHttpClient(\"partner\");"));
+        Assert.Empty(UnnamedUses("Good.cs", "services.AddOutboundHttpClient(PartnerClient.HttpClientName, options => { });\nfactory.CreateClient(HttpClientName);"));
+        Assert.Empty(UnnamedUses(RegistrationFile, "var builder = services.AddHttpClient(name);"));
+        Assert.Single(UnnamedUses("Literal.cs", "services.AddOutboundHttpClient(\"partner\", options => { });"));
+        Assert.Single(UnnamedUses("Direct.cs", "services.AddHttpClient(PartnerClient.HttpClientName);"));
         Assert.Single(UnnamedUses("Typed.cs", "services.AddHttpClient<PartnerClient>();"));
         Assert.Single(UnnamedUses("Default.cs", "_httpClientFactory.CreateClient();"));
         Assert.Single(UnnamedUses("Resolved.cs", "provider.GetRequiredService<IHttpClientFactory>().CreateClient(\"partner\");"));
@@ -51,9 +58,12 @@ public partial class OutboundClientConventionTests : ConventionTestBase
     }
 
     private static IEnumerable<string> UnnamedUses(string path, string text) =>
-        ClientUse().Matches(text)
-            .Where(use => use.Groups["generic"].Success || !use.Groups["argument"].Value.Trim().EndsWith(NameConstant, StringComparison.Ordinal))
-            .Select(use => $"{path}: '{use.Value}' does not name its client by a HttpClientName constant");
+        path.Replace('\\', '/') == RegistrationFile
+            ? []
+            : ClientUse().Matches(text)
+                .Where(use => !use.Groups["argument"].Value.Trim().EndsWith(NameConstant, StringComparison.Ordinal))
+                .Select(use => $"{path}: '{use.Value}' does not name its client by a HttpClientName constant")
+                .Concat(DirectRegistration().Matches(text).Select(use => $"{path}: '{use.Value}' registers a client without its own pipeline; use AddOutboundHttpClient"));
 
     private static IEnumerable<string> DuplicateNames(IEnumerable<DeclaredName> names) =>
         names.GroupBy(name => name.Value, StringComparer.Ordinal)
