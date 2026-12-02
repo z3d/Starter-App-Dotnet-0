@@ -412,6 +412,37 @@ public sealed class HookScriptTests : IDisposable
     }
 
     [Theory]
+    [InlineData("https://github.com/example/repo.git", "github.com/example/repo")]
+    [InlineData("https://git.example.com/example/repo.git", "git.example.com/example/repo")]
+    [InlineData("https://user:token@git.example.com/example/repo", "git.example.com/example/repo")]
+    [InlineData("git@git.example.com:example/repo.git", "git.example.com/example/repo")]
+    [InlineData("ssh://git@git.example.com:22/example/repo.git", "git.example.com/example/repo")]
+    public void CiStatus_AsksTheHostTheRemoteNames(string remote, string expected)
+    {
+        var repo = NewRepository();
+        Git(repo, "remote", "add", "origin", remote);
+        WriteExecutable(Path.Combine(_fakeBin, "gh"), $"#!/usr/bin/env bash\necho \"gh $*\" >> '{ForBash(_toolLog)}'\nexit 0\n");
+
+        var result = Run(Bash, [Path.Combine(HooksDirectory, "ci-status.sh")], repo, "{}", ("CLAUDE_PROJECT_DIR", repo));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains($"gh workflow list -R {expected} ", File.ReadAllText(_toolLog), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CiStatus_IgnoresARemoteThatIsAPath()
+    {
+        var repo = NewRepository();
+        Git(repo, "remote", "add", "origin", "../example/repo");
+        WriteExecutable(Path.Combine(_fakeBin, "gh"), $"#!/usr/bin/env bash\necho \"gh $*\" >> '{ForBash(_toolLog)}'\nexit 0\n");
+
+        var result = Run(Bash, [Path.Combine(HooksDirectory, "ci-status.sh")], repo, "{}", ("CLAUDE_PROJECT_DIR", repo));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.False(File.Exists(_toolLog));
+    }
+
+    [Theory]
     [InlineData("{{.Server.OsArch}}", "linux/arm64")]
     [InlineData("{{.Server.Os}}/{{.Server.Arch}}", "linux/amd64")]
     public void DevIdp_RunsForTheEnginesOwnPlatform(string templateTheEngineAccepts, string platform)
