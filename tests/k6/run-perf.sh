@@ -113,6 +113,11 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
     exit 2
   fi
 
+  # Built before anything starts, with the compiler shown: `dotnet run` would compile silently inside the readiness wait.
+  log "Building the migrator and the API (Release)"
+  dotnet build "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release || { err "dotnet build of src/StarterApp.DbMigrator failed; nothing was started."; exit 1; }
+  dotnet build "$REPO_ROOT/src/StarterApp.Api" -c Release || { err "dotnet build of src/StarterApp.Api failed; nothing was started."; exit 1; }
+
   log "Starting PostgreSQL ($PG_IMAGE) on port $PG_PORT"
   docker run -d --name "$PG_CONTAINER" \
     -e POSTGRES_PASSWORD=postgres \
@@ -149,7 +154,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
 
   log "Running database migrations (DbMigrator)"
   ConnectionStrings__database="$CONN" DatabaseLogins__Api__Name=starterapp_api DatabaseLogins__Api__Password="$APP_DB_PASSWORD" \
-    dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release
+    dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release --no-build
 
   if [[ "$SKIP_SEED" != "1" ]]; then
     log "Bulk-seeding perf data (tests/k6/seed/perf-seed.sql)"
@@ -182,7 +187,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
   Identity__RequireHttpsMetadata=false \
   RateLimiting__PermitLimit=1000000 \
   ${REDIS_ENV[@]+"${REDIS_ENV[@]}"} \
-    dotnet run --project "$REPO_ROOT/src/StarterApp.Api" -c Release --no-launch-profile \
+    dotnet run --project "$REPO_ROOT/src/StarterApp.Api" -c Release --no-build --no-launch-profile \
     >"$API_LOG" 2>&1 &
   API_PID=$!
 

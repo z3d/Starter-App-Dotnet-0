@@ -96,6 +96,13 @@ trap cleanup EXIT INT TERM
 # The browser signs in through the API, which sends it back to the web app's own origin.
 if [[ "$E2E_DEPLOYED" == "1" ]]; then WEB_ORIGIN="http://localhost:${DEPLOYED_PORT}"; else WEB_ORIGIN="http://localhost:${WEB_PORT}"; fi
 
+build_projects() {
+  # Built before anything starts, with the compiler shown: `dotnet run` would compile silently inside the readiness wait.
+  log "Building the migrator and the API (Release)"
+  dotnet build "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release || { err "dotnet build of src/StarterApp.DbMigrator failed; nothing was started."; exit 1; }
+  dotnet build "$REPO_ROOT/src/StarterApp.Api" -c Release || { err "dotnet build of src/StarterApp.Api failed; nothing was started."; exit 1; }
+}
+
 start_api() {
   local bind=127.0.0.1
   [[ "$E2E_DEPLOYED" == "1" && "$CONTAINER_CLI" == "docker" ]] && bind=0.0.0.0
@@ -112,7 +119,7 @@ start_api() {
   Identity__Session__ClientSecret=local-dev-session-secret-not-a-secret \
   Identity__Session__Scope="openid $DEV_IDP_SCOPES" \
   Identity__Session__WebOrigin="$WEB_ORIGIN" \
-    dotnet run --project "$REPO_ROOT/src/StarterApp.Api" -c Release --no-launch-profile >"$API_LOG" 2>&1 &
+    dotnet run --project "$REPO_ROOT/src/StarterApp.Api" -c Release --no-build --no-launch-profile >"$API_LOG" 2>&1 &
   API_PID=$!
   local ready=0 deadline=$((SECONDS + API_WAIT_SECONDS))
   while (( SECONDS < deadline )); do
@@ -128,6 +135,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
   for tool in "$CONTAINER_CLI" dotnet curl npm; do
     command -v "$tool" >/dev/null 2>&1 || { err "Required tool '$tool' not found on PATH."; exit 2; }
   done
+  build_projects
   mkdir -p "$LOG_DIR"
   export API_URL="http://localhost:${API_PORT}"
   export IDP_URL="http://localhost:${IDP_PORT}"
@@ -149,7 +157,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
   idp_start "$IDP_CONTAINER" "$IDP_PORT" "$REPO_ROOT" || { err "Keycloak did not become ready within ${IDP_WAIT_SECONDS:-120}s (IDP_WAIT_SECONDS)."; exit 1; }
 
   log "Running database migrations (DbMigrator)"
-  ConnectionStrings__database="$CONN" DatabaseLogins__Api__Name=starterapp_api DatabaseLogins__Api__Password="$APP_DB_PASSWORD" dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release
+  ConnectionStrings__database="$CONN" DatabaseLogins__Api__Name=starterapp_api DatabaseLogins__Api__Password="$APP_DB_PASSWORD" dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release --no-build
 
   # The specs sign in and write a handful of times; the deployed shape keeps the normal limit.
   if [[ "$E2E_DEPLOYED" == "1" ]]; then PERMIT_LIMIT=100 start_api "the normal rate limit"; else start_api; fi
@@ -214,7 +222,7 @@ if [[ "$MODE" == "walkthrough" || "$MODE" == "present" ]]; then
       kill "$API_PID" 2>/dev/null || true
       wait "$API_PID" 2>/dev/null || true
       "$CONTAINER_CLI" exec "$PG_CONTAINER" psql -q -U postgres -d postgres -c "DROP DATABASE \"$PG_DB\" WITH (FORCE)" -c "CREATE DATABASE \"$PG_DB\""
-      ConnectionStrings__database="$CONN" DatabaseLogins__Api__Name=starterapp_api DatabaseLogins__Api__Password="$APP_DB_PASSWORD" dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release >/dev/null
+      ConnectionStrings__database="$CONN" DatabaseLogins__Api__Name=starterapp_api DatabaseLogins__Api__Password="$APP_DB_PASSWORD" dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release --no-build >/dev/null
       start_api "a fresh process for the recreated database"
     done
   fi

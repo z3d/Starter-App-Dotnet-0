@@ -98,6 +98,11 @@ ZAP_BASE_URL="$(jq -r .scanner <<< "$TARGET_URLS")"
 if [[ "$SKIP_BOOT" != "1" ]]; then
   command -v dotnet >/dev/null 2>&1 || { err "Required tool 'dotnet' not found on PATH."; exit 2; }
 
+  # Built before anything starts, with the compiler shown: `dotnet run` would compile silently inside the readiness wait.
+  log "Building the migrator and the API (Release)"
+  dotnet build "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release || { err "dotnet build of src/StarterApp.DbMigrator failed; nothing was started."; exit 1; }
+  dotnet build "$REPO_ROOT/src/StarterApp.Api" -c Release || { err "dotnet build of src/StarterApp.Api failed; nothing was started."; exit 1; }
+
   log "Starting PostgreSQL ($PG_IMAGE) on port $PG_PORT"
   "$CONTAINER_CLI" run -d --name "$PG_CONTAINER" \
     -e POSTGRES_PASSWORD=postgres \
@@ -117,7 +122,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
 
   log "Running database migrations (DbMigrator)"
   ConnectionStrings__database="$CONN" DatabaseLogins__Api__Name=starterapp_api DatabaseLogins__Api__Password="$APP_DB_PASSWORD" \
-    dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release
+    dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release --no-build
 
   if [[ "$SKIP_SEED" != "1" ]]; then
     # Seed owner-scoped rows for the scanned identity (dast-user-01) plus a
@@ -130,9 +135,6 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
   else
     log "SKIP_SEED=1 — running without the owner-scoped data seed"
   fi
-
-  log "Building the API before timing its readiness"
-  dotnet build "$REPO_ROOT/src/StarterApp.Api" -c Release
 
   # Bind all interfaces (0.0.0.0), not just loopback: ZAP runs inside a Docker
   # container and reaches the API via host.docker.internal (the bridge gateway,
