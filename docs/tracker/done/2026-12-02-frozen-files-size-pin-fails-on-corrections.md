@@ -16,8 +16,10 @@ Read in the test, not seen happen: the pin does not hold the rule it is there fo
 
 ## What was wrong
 
-The test measured the file's size, and the rule in `AGENTS.md` is about entries: nothing new is added to `docs/DECISIONS.md` or `docs/ARCHITECTURE_REVIEW.md`. It now pins the number of lines with text in each file, beside the `## ` headings, as an upper bound. A new entry of any shape (a list item, a table row, a paragraph, a heading) adds a line and fails. A correction inside an existing line passes with no number to move.
+The test measured the file's size, and the rule in `AGENTS.md` is about entries: nothing new is added to `docs/DECISIONS.md` or `docs/ARCHITECTURE_REVIEW.md`. A pinned size has to be moved by hand whenever an old entry is corrected, and no count tells a correction from an entry well enough to be worth that.
 
-What this gives up, on the owner's word of 3 December 2026 that the character pin was too brittle: a sentence added to the end of an existing paragraph adds no line and passes. That was the reason characters were chosen on 2 December.
+The size pin is removed (owner, 3 December 2026). The test again counts only the `## ` headings, as it did before 2 December, so a new section fails and a correction passes with no number to move. Text added under an existing heading passes the test; `AGENTS.md` says not to write it and that a reviewer refuses it. A pin on the lines with text was tried first the same day (`e082a94`) and taken out again as more machinery than the rule needs.
 
-Run: `RecordFolderConventionTests` passes on the files as they are. `FrozenFiles_MustNotGrow` failed for `docs/ARCHITECTURE_REVIEW.md` with one list item added under an existing heading, and passed with a word added to an existing line; both were then removed.
+This reopens what [the entry of 1 December](2026-12-01-frozen-files-test-counts-only-headings.md) closed, on purpose.
+
+Run: `RecordFolderConventionTests` passes on the files as they are. `FrozenFiles_MustNotGrow` failed for `docs/ARCHITECTURE_REVIEW.md` with one `## ` section added and passed with one list item added; both were then removed.

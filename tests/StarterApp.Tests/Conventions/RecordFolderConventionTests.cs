@@ -4,8 +4,6 @@ public class RecordFolderConventionTests : ConventionTestBase
 {
     private const int FrozenDecisionsHeadings = 48;
     private const int FrozenArchitectureReviewHeadings = 7;
-    private const int FrozenDecisionsLines = 345;
-    private const int FrozenArchitectureReviewLines = 187;
 
     private static readonly Regex EntryFileName = new(@"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md$", RegexOptions.Compiled);
     private static readonly Regex HeaderLine = new(@"^- \*\*(?<key>[^*]+):\*\*(?<value>.*)$", RegexOptions.Compiled);
@@ -106,18 +104,14 @@ public class RecordFolderConventionTests : ConventionTestBase
     }
 
     [Theory]
-    [InlineData("DECISIONS.md", FrozenDecisionsHeadings, FrozenDecisionsLines)]
-    [InlineData("ARCHITECTURE_REVIEW.md", FrozenArchitectureReviewHeadings, FrozenArchitectureReviewLines)]
-    public void FrozenFiles_MustNotGrow(string name, int frozenHeadings, int frozenLines)
+    [InlineData("DECISIONS.md", FrozenDecisionsHeadings)]
+    [InlineData("ARCHITECTURE_REVIEW.md", FrozenArchitectureReviewHeadings)]
+    public void FrozenFiles_MustNotGrow(string name, int frozenHeadings)
     {
-        var lines = File.ReadAllLines(Path.Combine(DocsRoot, name));
-        var headings = lines.Count(line => line.StartsWith("## ", StringComparison.Ordinal));
-        // Lines with text, not characters: a new entry of any shape adds a line, and a correction inside an old one does not.
-        var written = lines.Count(line => !string.IsNullOrWhiteSpace(line));
+        var headings = File.ReadLines(Path.Combine(DocsRoot, name)).Count(line => line.StartsWith("## ", StringComparison.Ordinal));
 
-        Assert.True(headings <= frozenHeadings && written <= frozenLines,
-            $"docs/{name} is history as of 2026-12-01 and holds {frozenHeadings} '## ' sections and {frozenLines} lines with text; " +
-            $"it now has {headings} and {written}. " +
+        Assert.True(headings <= frozenHeadings,
+            $"docs/{name} is history as of 2026-12-01 and holds {frozenHeadings} '## ' sections; it now has {headings}. " +
             "A new decision is a file in docs/decisions/, a new tracker entry a file in docs/tracker/open/ (see their READMEs).");
     }
 

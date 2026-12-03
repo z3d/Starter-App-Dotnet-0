@@ -83,7 +83,7 @@ This file is in every session and every subagent, so it holds only what every on
 | Anything under `src/`, `tests/` or `dev/` | `.claude/rules/backend.md`, `.claude/rules/recorded-decisions.md` |
 | `web/` | `.claude/rules/web.md` (the token holder, the generated client) |
 
-A new decision is its own file in `docs/decisions/` and a new finding or piece of open work its own file in `docs/tracker/open/`, named `YYYY-MM-DD-short-topic.md` with the header in that folder's README; the change that fixes a finding `git mv`s it to `docs/tracker/done/`. Never add to `docs/DECISIONS.md` or `docs/ARCHITECTURE_REVIEW.md`: both are frozen history (`RecordFolderConventionTests`), still searched for older entries. `docs/DECISIONS.md` is over 100 KB, about 26,000 tokens: never read it whole. Search for the heading or the term (`grep -n '^## '` lists the headings) and read that section by line range.
+A new decision is its own file in `docs/decisions/` and a new finding or piece of open work its own file in `docs/tracker/open/`, named `YYYY-MM-DD-short-topic.md` with the header in that folder's README; the change that fixes a finding `git mv`s it to `docs/tracker/done/`. Never add to `docs/DECISIONS.md` or `docs/ARCHITECTURE_REVIEW.md`: both are frozen history, still searched for older entries. `RecordFolderConventionTests` fails only on a new `## ` section, so text added under an existing heading is yours not to write and a reviewer's to refuse; correcting an old entry is fine. `docs/DECISIONS.md` is over 100 KB, about 26,000 tokens: never read it whole. Search for the heading or the term (`grep -n '^## '` lists the headings) and read that section by line range.
 
 ## Traps
 
