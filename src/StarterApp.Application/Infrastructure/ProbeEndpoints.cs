@@ -7,25 +7,22 @@ public static class ProbeEndpoints
 {
     public static IEndpointRouteBuilder MapProbeEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapHealthChecks("/health/ready", new HealthCheckOptions
+        app.MapGet("/health/liveness", (TimeProvider timeProvider) => Results.Ok(new
         {
-            Predicate = check => check.Tags.Contains("ready")
-        }).AllowAnonymous().DisableRateLimiting();
-        app.MapHealthChecks("/alive", new HealthCheckOptions
-        {
-            Predicate = check => check.Tags.Contains("live")
-        }).AllowAnonymous().DisableRateLimiting();
+            status = "alive",
+            timestampUtc = timeProvider.GetUtcNow(),
+        })).AllowAnonymous().DisableRateLimiting();
 
-        app.MapHealthChecks("/healthiness", new HealthCheckOptions
+        app.MapHealthChecks("/health/readiness", new HealthCheckOptions
         {
-            Predicate = check => check.Tags.Contains("durable"),
-            ResponseWriter = WriteHealthinessResponseAsync,
+            Predicate = check => check.Tags.Contains("ready") || check.Tags.Contains("durable"),
+            ResponseWriter = WriteReadinessResponseAsync,
         }).AllowAnonymous().DisableRateLimiting();
 
         return app;
     }
 
-    private static Task WriteHealthinessResponseAsync(HttpContext context, HealthReport report)
+    private static Task WriteReadinessResponseAsync(HttpContext context, HealthReport report)
     {
         return context.Response.WriteAsJsonAsync(new
         {

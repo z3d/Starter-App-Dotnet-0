@@ -116,7 +116,7 @@ start_api() {
   API_PID=$!
   local ready=0 deadline=$((SECONDS + API_WAIT_SECONDS))
   while (( SECONDS < deadline )); do
-    if curl -fsS "${API_URL}/health/ready" >/dev/null 2>&1 || curl -fsS "${API_URL}/alive" >/dev/null 2>&1; then ready=1; break; fi
+    if curl -fsS "${API_URL}/health/readiness" >/dev/null 2>&1 || curl -fsS "${API_URL}/health/liveness" >/dev/null 2>&1; then ready=1; break; fi
     if ! kill -0 "$API_PID" 2>/dev/null; then err "API process exited early. Tail of $API_LOG:"; tail -n 40 "$API_LOG" >&2; exit 1; fi
     sleep 2
   done

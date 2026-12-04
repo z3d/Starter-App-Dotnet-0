@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Decided by:** the owner
-- **Status:** Accepted
+- **Status:** Superseded by 2026-12-04-health-liveness-and-readiness.md
 
 The API answers three health addresses, one for each thing a caller does with the answer:
 

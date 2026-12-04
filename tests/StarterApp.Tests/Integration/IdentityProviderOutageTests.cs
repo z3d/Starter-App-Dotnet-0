@@ -37,7 +37,7 @@ public class IdentityProviderOutageTests
         Assert.Contains("identity provider could not be reached", problem!.Detail, StringComparison.Ordinal);
         Assert.False(response.Headers.Contains("WWW-Authenticate"));
 
-        var alive = await client.GetAsync("/alive");
+        var alive = await client.GetAsync("/health/liveness");
         Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
     }
 

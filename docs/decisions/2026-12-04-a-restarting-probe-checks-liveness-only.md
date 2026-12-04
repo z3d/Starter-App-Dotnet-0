@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Decided by:** the owner
-- **Status:** Accepted
+- **Status:** Superseded by 2026-12-04-health-liveness-and-readiness.md
 
 The worker now answers `GET /api/alive` (`AliveFunction`, no sign-in) with 200 and checks nothing. A probe that restarts or replaces an instance when it fails, such as an Azure App Service health check, is pointed at the liveness addresses: the API's `/alive` and the worker's `/api/alive`. The readiness addresses (the API's `/health/ready` and the worker's `/api/health`) are for the probe before traffic (a slot swap's warm-up path, the deployment runbook's step 4) and for alerts.
 

@@ -76,30 +76,23 @@ public class WorkerHealthTests
 
     // The worker does no work for an HTTP caller: a change is made through the API's routes or the worker's own triggers.
     [Fact]
-    public void TheWorkersOnlyHttpAddresses_AreItsHealthAndLivenessChecks()
+    public void TheWorkersOnlyHttpAddresses_AreItsProbes()
     {
         var http = Functions.GetTypes()
             .SelectMany(type => type.GetMethods())
             .SelectMany(method => method.GetParameters().Select(parameter => (Method: method, Trigger: parameter.GetCustomAttribute<HttpTriggerAttribute>())))
             .Where(pair => pair.Trigger is not null)
-            .OrderBy(pair => pair.Trigger!.Route, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal([(typeof(AliveFunction), AliveFunction.Route), (typeof(HealthFunction), HealthFunction.Route)],
-            http.Select(pair => (pair.Method.DeclaringType, pair.Trigger!.Route)).ToList());
+        Assert.Equal(
+            [HealthFunction.LivenessRoute, HealthFunction.Route],
+            http.Select(pair => pair.Trigger!.Route).Order(StringComparer.Ordinal));
         Assert.All(http, pair =>
         {
+            Assert.Equal(typeof(HealthFunction), pair.Method.DeclaringType);
             Assert.Equal(["get"], pair.Trigger!.Methods ?? []);
             Assert.Equal(AuthorizationLevel.Anonymous, pair.Trigger.AuthLevel);
         });
-    }
-
-    [Fact]
-    public void TheLivenessCheck_TakesNothingThatCouldFail()
-    {
-        Assert.Empty(typeof(AliveFunction).GetConstructors().SelectMany(constructor => constructor.GetParameters()));
-        Assert.All(typeof(AliveFunction).GetMethod(nameof(AliveFunction.Run))!.GetParameters(),
-            parameter => Assert.NotNull(parameter.GetCustomAttribute<HttpTriggerAttribute>()));
     }
 
     [Fact]
@@ -110,6 +103,6 @@ public class WorkerHealthTests
 
         Assert.Contains($".WithHttpHealthCheck(\"/api/{HealthFunction.Route}\")", appHost);
         Assert.Contains($"\"/api/{HealthFunction.Route}\", \"functions\"", fixture);
-        Assert.Contains($"\"/api/{AliveFunction.Route}\", \"functions\"", fixture);
+        Assert.Contains($"\"/api/{HealthFunction.LivenessRoute}\", \"functions\"", fixture);
     }
 }

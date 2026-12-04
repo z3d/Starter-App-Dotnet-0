@@ -2,7 +2,7 @@
 @Keycloak_Authority = http://localhost:8080/realms/starterapp
 
 ### Public liveness smoke test (no token required)
-GET {{StarterApp_Api_HostAddress}}/alive
+GET {{StarterApp_Api_HostAddress}}/health/liveness
 Accept: application/json
 
 ###

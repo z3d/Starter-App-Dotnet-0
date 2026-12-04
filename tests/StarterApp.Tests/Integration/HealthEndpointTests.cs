@@ -18,8 +18,8 @@ public class HealthEndpointTests : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Theory]
-    [InlineData("/health/ready")]
-    [InlineData("/alive")]
+    [InlineData("/health/liveness")]
+    [InlineData("/health/readiness")]
     public async Task HealthEndpoints_ShouldReturnSuccess(string path)
     {
         var response = await _fixture.Client.GetAsync(path);
@@ -28,9 +28,20 @@ public class HealthEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Healthiness_DeepProbesTheDurableResources()
+    public async Task Liveness_AnswersFromTheProcessAloneWithoutEvaluatingDependencies()
     {
-        var response = await _fixture.Client.GetAsync("/healthiness");
+        var response = await _fixture.Client.GetAsync("/health/liveness");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("alive", body.RootElement.GetProperty("status").GetString());
+        Assert.True(body.RootElement.TryGetProperty("timestampUtc", out _));
+    }
+
+    [Fact]
+    public async Task Readiness_RunsTheReadyAndDurableChecks()
+    {
+        var response = await _fixture.Client.GetAsync("/health/readiness");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -42,5 +53,6 @@ public class HealthEndpointTests : IAsyncLifetime
         // The database is always in the durable set; Redis (distributed-cache), Service Bus and the
         // payload archive join only when configured (this fixture runs without them, like standalone dev).
         Assert.Equal("Healthy", checks["database"]);
+        Assert.Equal("Healthy", checks["database-schema"]);
     }
 }

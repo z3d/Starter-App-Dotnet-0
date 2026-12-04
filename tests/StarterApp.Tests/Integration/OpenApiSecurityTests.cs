@@ -15,6 +15,7 @@ public class OpenApiSecurityTests
     }
 
     [Theory]
+    [InlineData("/health/liveness", "get")]
     [InlineData("/api/v1/client-events", "post")]
     public async Task AnAnonymousRoute_DeclaresAnEmptySecurityRequirement(string path, string verb)
     {

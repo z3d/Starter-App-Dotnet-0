@@ -34,7 +34,6 @@ dast_render_plan() {
     | {"__ZAP_BASE_URL__": $base,
        "__ZAP_API_REGEX__": ("^" + $regex + "/api/.*$"),
        "__ZAP_HEALTH_REGEX__": ("^" + $regex + "/health.*$"),
-       "__ZAP_ALIVE_REGEX__": ("^" + $regex + "/alive$"),
        "__ZAP_SCALAR_REGEX__": ("^" + $regex + "/scalar.*$"),
        "__ZAP_OPENAPI_REGEX__": ("^" + $regex + "/openapi.*$"),
        "__ZAP_PAGINATION_REGEX__": ("^" + $regex + "/api/v1/(products|customers|orders/customer/[^/?]+|orders/status/[^/?]+)/?(\\?.*)?$"),

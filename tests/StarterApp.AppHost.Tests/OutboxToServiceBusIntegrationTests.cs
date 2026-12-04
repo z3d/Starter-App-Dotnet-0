@@ -27,7 +27,7 @@ public class OutboxToServiceBusIntegrationTests
         var httpClient = _fixture.CreateApiClient();
 
         // Wait for API to be ready
-        await PollForHealthyAsync(httpClient, "/health/ready");
+        await PollForHealthyAsync(httpClient, "/health/readiness");
 
         // Create a customer
         var customerResponse = await httpClient.PostAsJsonAsync("/api/v1/customers", new
@@ -84,13 +84,13 @@ public class OutboxToServiceBusIntegrationTests
         var httpClient = _fixture.CreateAnonymousApiClient();
 
         // Wait for full readiness before checking all endpoints
-        await PollForHealthyAsync(httpClient, "/health/ready");
+        await PollForHealthyAsync(httpClient, "/health/readiness");
 
         // Act & Assert — all health endpoints should respond
-        var aliveResponse = await httpClient.GetAsync("/alive");
+        var aliveResponse = await httpClient.GetAsync("/health/liveness");
         Assert.Equal(HttpStatusCode.OK, aliveResponse.StatusCode);
 
-        var readyResponse = await httpClient.GetAsync("/health/ready");
+        var readyResponse = await httpClient.GetAsync("/health/readiness");
         Assert.Equal(HttpStatusCode.OK, readyResponse.StatusCode);
     }
 
@@ -100,7 +100,7 @@ public class OutboxToServiceBusIntegrationTests
         // Arrange
         var app = _fixture.App;
         var httpClient = _fixture.CreateApiClient();
-        await PollForHealthyAsync(httpClient, "/health/ready");
+        await PollForHealthyAsync(httpClient, "/health/readiness");
 
         // Create a customer
         var customerResponse = await httpClient.PostAsJsonAsync("/api/v1/customers", new
@@ -220,7 +220,7 @@ public class OutboxToServiceBusIntegrationTests
         // Arrange
         var app = _fixture.App;
         var httpClient = _fixture.CreateApiClient();
-        await PollForHealthyAsync(httpClient, "/health/ready");
+        await PollForHealthyAsync(httpClient, "/health/readiness");
 
         var correlationId = $"aspire-{Guid.NewGuid():N}";
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/customers")

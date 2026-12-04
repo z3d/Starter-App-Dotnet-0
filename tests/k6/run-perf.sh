@@ -191,10 +191,10 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
     >"$API_LOG" 2>&1 &
   API_PID=$!
 
-  log "Waiting for API readiness at ${TARGET_URL}/health/ready"
+  log "Waiting for API readiness at ${TARGET_URL}/health/readiness"
   ready=0
   for _ in $(seq 1 60); do
-    if curl -fsS "${TARGET_URL}/health/ready" >/dev/null 2>&1; then ready=1; break; fi
+    if curl -fsS "${TARGET_URL}/health/readiness" >/dev/null 2>&1; then ready=1; break; fi
     if ! kill -0 "$API_PID" 2>/dev/null; then err "API process exited early. Tail of $API_LOG:"; tail -n 40 "$API_LOG" >&2; exit 1; fi
     sleep 2
   done

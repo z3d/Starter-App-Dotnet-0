@@ -86,7 +86,7 @@ public class ApiConventionTests : ConventionTestBase
     // The probes, the browser's error and event intake, and the browser session's sign-in and sign-out, which all work before sign-in.
     private static readonly HashSet<string> AnonymousProbePaths = new(StringComparer.Ordinal)
     {
-        "/health/ready", "/alive", "/healthiness",
+        "/health/liveness", "/health/readiness",
         StarterApp.Application.Infrastructure.ClientEvents.ClientEventIntake.Path,
         StarterApp.Application.Infrastructure.Identity.Session.BrowserSessionEndpoints.LoginPath,
         StarterApp.Application.Infrastructure.Identity.Session.BrowserSessionEndpoints.CallbackPath,

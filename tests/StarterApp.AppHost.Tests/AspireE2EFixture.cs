@@ -41,7 +41,7 @@ public sealed class AspireE2EFixture : IAsyncLifetime
         await App.StartAsync();
 
         using var apiClient = CreateAnonymousApiClient();
-        await WaitForHttpOkAsync(apiClient, "/health/ready", "api", ApiBootTimeout);
+        await WaitForHttpOkAsync(apiClient, "/health/readiness", "api", ApiBootTimeout);
     }
 
     // Lazy and cached: only the facts that depend on the subscriber container pay for its
@@ -51,8 +51,8 @@ public sealed class AspireE2EFixture : IAsyncLifetime
     private async Task WaitForFunctionsAsync()
     {
         using var functionsClient = App.CreateHttpClient("functions");
-        await WaitForHttpOkAsync(functionsClient, "/api/health", "functions", FunctionsBootTimeout);
-        await WaitForHttpOkAsync(functionsClient, "/api/alive", "functions", FunctionsBootTimeout);
+        await WaitForHttpOkAsync(functionsClient, "/api/health/readiness", "functions", FunctionsBootTimeout);
+        await WaitForHttpOkAsync(functionsClient, "/api/health/liveness", "functions", FunctionsBootTimeout);
     }
 
     private async Task WaitForHttpOkAsync(HttpClient client, string path, string resourceName, TimeSpan timeout)

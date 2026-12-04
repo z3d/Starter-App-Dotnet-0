@@ -159,10 +159,10 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
       >"$API_LOG" 2>&1 &
     API_PID=$!
 
-    log "Waiting for API readiness at ${TARGET_URL}/health/ready"
+    log "Waiting for API readiness at ${TARGET_URL}/health/readiness"
     local ready=0
     for _ in $(seq 1 60); do
-      if curl -fsS "${TARGET_URL}/health/ready" >/dev/null 2>&1 || curl -fsS "${TARGET_URL}/alive" >/dev/null 2>&1; then
+      if curl -fsS "${TARGET_URL}/health/readiness" >/dev/null 2>&1 || curl -fsS "${TARGET_URL}/health/liveness" >/dev/null 2>&1; then
         ready=1; break
       fi
       if ! kill -0 "$API_PID" 2>/dev/null; then err "API process exited early. Tail of $API_LOG:"; tail -n 40 "$API_LOG" >&2; exit 1; fi
@@ -176,7 +176,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
     wait "$API_PID" 2>/dev/null || true
     API_PID=""
     for _ in $(seq 1 30); do
-      curl -fsS "${TARGET_URL}/alive" >/dev/null 2>&1 || return 0
+      curl -fsS "${TARGET_URL}/health/liveness" >/dev/null 2>&1 || return 0
       sleep 1
     done
     err "Something still answers on ${TARGET_URL} after the API stopped."; exit 1
@@ -205,8 +205,8 @@ else
 fi
 
 # Every route the API serves must sit under a path the plan's context includes, or
-# the scan skips it and still passes. The context includes /api/, /health, /alive and /healthiness.
-unscanned=$(jq -r '.paths // {} | keys[] | select(test("^/(api/|health|alive$)") | not)' "$OPENAPI_DOC") \
+# the scan skips it and still passes. The context includes /api/ and /health.
+unscanned=$(jq -r '.paths // {} | keys[] | select(test("^/(api/|health)") | not)' "$OPENAPI_DOC") \
   || { err "$OPENAPI_DOC is not an OpenAPI document."; exit 1; }
 if [[ -n "$unscanned" ]]; then
   err "These routes are outside the scan's include paths, so ZAP would not reach them:"

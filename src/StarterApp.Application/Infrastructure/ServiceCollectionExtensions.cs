@@ -303,7 +303,7 @@ public static class ServiceCollectionExtensions
             environment.EnvironmentName == "Testing";
     }
 
-    // The /healthiness probe runs the checks tagged "durable". Service Bus and the archive are added only when they are configured.
+    // The /health/readiness probe runs the checks tagged "durable". Service Bus and the archive are added only when they are configured.
     public static IServiceCollection AddApiHealthChecks(this IServiceCollection services, IConfiguration configuration)
     {
         var healthChecks = services.AddHealthChecks()

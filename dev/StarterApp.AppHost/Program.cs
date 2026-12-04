@@ -170,7 +170,7 @@ if (builder.ExecutionContext.IsRunMode)
         .WithEnvironment("KC_HEALTH_ENABLED", "true")
         .WithBindMount("Realms", "/opt/keycloak/data/import", isReadOnly: true)
         .WithArgs("start-dev", "--import-realm")
-        .WithHttpHealthCheck("/health/ready", endpointName: "management")
+        .WithHttpHealthCheck("/health/readiness", endpointName: "management")
         .WithLifetime(ContainerLifetime.Persistent);
 }
 else
@@ -298,11 +298,11 @@ api.WithEnvironment("Identity__Session__ClientId", builder.Configuration["Identi
 // The Service Bus subscribers run in the Functions base image locally too, so they behave the same
 // as the deployed worker.
 var functions = builder.AddDockerfile("functions", repoRoot, "src/StarterApp.Functions/Dockerfile")
-       // The worker answers /api/health on port 8080 once it can read each of its subscriptions and reach the
+       // The worker answers /api/health/readiness on port 8080 once it can read each of its subscriptions and reach the
        // database. Exposing it lets the end-to-end tests and the dashboard see that the slowest resource is
        // really ready. The API's readiness probe says nothing about this container.
        .WithHttpEndpoint(targetPort: 8080)
-       .WithHttpHealthCheck("/api/health")
+       .WithHttpHealthCheck("/api/health/readiness")
        .WithReference(payloadArchive)
        // The worker runs the application's handlers, so it shares the cache they invalidate (docs/DECISIONS.md).
        .WithReference(redis)

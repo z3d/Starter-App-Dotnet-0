@@ -4,7 +4,7 @@
 
 The three Dockerfiles (`src/StarterApp.Api`, `src/StarterApp.DbMigrator`, `src/StarterApp.Functions`) pull the SDK and runtime from **digest-pinned `mcr.microsoft.com` images** — `dotnet/sdk:10.0@sha256:…` for build, `dotnet/aspnet:10.0-noble-chiseled@sha256:…` (API), `dotnet/runtime:10.0-noble-chiseled@sha256:…` (DbMigrator) or `azure-functions/dotnet-isolated:…@sha256:…` (Functions) for the final stage. The chiseled images have no shell or package manager and already run as UID 1654. They also have no tzdata and no ICU (`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true`): a derived app that calls `TimeZoneInfo.FindSystemTimeZoneById` or formats for a culture must use the `-extra` variant (`10.0-noble-chiseled-extra`) or it throws `TimeZoneNotFoundException` at runtime. Neither chiseled image carries `libgssapi_krb5.so.2`, so `DatabaseAuthentication` turns Npgsql's GSS encryption off (an explicit `GSS Encryption Mode=Require` is kept); without that, every new connection prints the missing library to stderr.
 
-There is **no** Microsoft apt repo, GPG key import (`gpg --dearmor` / `signed-by=`), or `prod.list` to maintain, and no apt step at all in the final stage: there is no Dockerfile `HEALTHCHECK` (Azure Container Apps ignores it and runs its own probes against `/health/ready` and `/alive`), so `curl` is not installed. Do not introduce a package-repo block — the runtime comes from the base image.
+There is **no** Microsoft apt repo, GPG key import (`gpg --dearmor` / `signed-by=`), or `prod.list` to maintain, and no apt step at all in the final stage: there is no Dockerfile `HEALTHCHECK` (Azure Container Apps ignores it and runs its own probes against `/health/readiness` and `/health/liveness`), so `curl` is not installed. Do not introduce a package-repo block — the runtime comes from the base image.
 
 Resolve a new digest with:
 
@@ -21,7 +21,7 @@ Build stages COPY `Directory.Build.props`, `Directory.Packages.props`, `.editorc
 Aspire is the supported local orchestration path, but every path must also work without it:
 
 - **Connection strings** standardize on the `database` key. Aspire injects it for local orchestration; real container deployments must provide it explicitly.
-- **Health checks** — the probes (`/alive`, `/health/ready`, `/healthiness`, in `ProbeEndpoints`) are mapped unconditionally, because container platforms probe readiness and liveness outside Development.
+- **Health checks** — the probes (`/health/liveness`, `/health/readiness`, in `ProbeEndpoints`) are mapped unconditionally, because container platforms probe readiness and liveness outside Development.
 - **Service registration** — all DI registrations must work with no Aspire service discovery present. Use conditional checks or fallback defaults; Service Bus and Redis both no-op without their connection strings for exactly this reason.
 - **Image validation** — CI builds the API, DbMigrator, and Functions images with direct `docker build -f … .` commands, so those paths must stay buildable outside Aspire.
 

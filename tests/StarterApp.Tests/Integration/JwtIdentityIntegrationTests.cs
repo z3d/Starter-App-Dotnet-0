@@ -160,7 +160,7 @@ public class JwtIdentityIntegrationTests : IAsyncLifetime
     public async Task HealthProbes_StayAnonymous()
     {
         using var client = _fixture.CreateUnauthenticatedClient();
-        var response = await client.GetAsync("/alive");
+        var response = await client.GetAsync("/health/liveness");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 

@@ -18,7 +18,6 @@ env:
       includePaths:
         - __ZAP_API_REGEX__
         - __ZAP_HEALTH_REGEX__
-        - __ZAP_ALIVE_REGEX__
       excludePaths:
         # Static docs surfaces — no value in actively scanning them.
         - __ZAP_SCALAR_REGEX__
