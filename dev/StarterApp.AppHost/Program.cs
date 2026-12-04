@@ -139,8 +139,10 @@ domainEventsTopic.AddServiceBusSubscription(ServiceBusTopology.InventoryReservat
             });
     });
 
+// The emulator exits for good when its SQL container is not listening yet, and Aspire gives it no wait; the restart retries until it is.
 serviceBus.RunAsEmulator(emulator => emulator
-    .WithLifetime(ContainerLifetime.Persistent));
+    .WithLifetime(ContainerLifetime.Persistent)
+    .WithContainerRuntimeArgs("--restart", "on-failure"));
 
 // The dev identity provider is Keycloak with the committed starterapp realm (RS256, JWKS
 // published), so every environment goes through the same discovery, JWKS and verify path. The realm
