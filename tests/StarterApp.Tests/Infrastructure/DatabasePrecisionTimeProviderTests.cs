@@ -142,7 +142,7 @@ public sealed class DatabasePrecisionTimeProviderTests
     [Fact]
     public void TheApiHost_ResolvesTheMicrosecondClock()
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production, Args = ["--hostBuilder:reloadConfigOnChange=false"] });
         builder.Configuration.AddInMemoryCollection(HostSettings);
 
         builder.AddServiceDefaults();
@@ -177,6 +177,8 @@ public sealed class DatabasePrecisionTimeProviderTests
         builder.AddWorkerOperations();
         builder.AddWorkerHealth();
 
+        // FunctionsApplication.CreateBuilder watches its settings files whatever its args say, until their file provider is disposed.
+        using var settingsFiles = ((IConfigurationBuilder)builder.Configuration).GetFileProvider() as IDisposable;
         using var provider = builder.Services.BuildServiceProvider();
         Assert.Same(DatabasePrecisionTimeProvider.Instance, provider.GetRequiredService<TimeProvider>());
     }

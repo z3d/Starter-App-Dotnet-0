@@ -74,7 +74,7 @@ public class PayloadLogFieldConventionTests : ConventionTestBase
 
     private static IEnumerable<Type> EndpointPayloadTypes()
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing", Args = ["--hostBuilder:reloadConfigOnChange=false"] });
         builder.Services.AddSingleton<IMediator, NoMediator>();
         builder.Services.AddSingleton(TimeProvider.System);
         var app = builder.Build();

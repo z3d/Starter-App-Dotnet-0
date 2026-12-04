@@ -40,7 +40,7 @@ public sealed class OutboundHost : IAsyncDisposable
 
     public OutboundHost(bool sameHost = false)
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing", Args = ["--hostBuilder:reloadConfigOnChange=false"] });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:database"] = "Host=localhost;Database=outbound;Username=postgres;Password=postgres",
@@ -74,9 +74,12 @@ public sealed class OutboundHost : IAsyncDisposable
                 new OpenIdConnectConfiguration { TokenEndpoint = (sameHost ? TokenEndpointOnTheModelsHost : TokenEndpoint).ToString() }));
 
         _services = builder.Services.BuildServiceProvider();
+        Configuration = builder.Configuration;
     }
 
     public WatchedClock Clock { get; } = new();
+
+    public ConfigurationManager Configuration { get; }
 
     public CancellationToken Ending => _ending.Token;
 
@@ -116,6 +119,7 @@ public sealed class OutboundHost : IAsyncDisposable
         if (!disposed.IsCompleted)
             throw new TimeoutException($"The outbound host's services were not disposed within {Waits.Real} in real time.");
         await disposed;
+        Configuration.Dispose();
         _ending.Dispose();
     }
 }

@@ -113,7 +113,7 @@ public partial class WorkerConventionTests
     [Fact]
     public void AHostThatIsNotTheApi_BuildsEveryRegistration()
     {
-        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Development", ContentRootPath = FunctionsOutput });
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Development", ContentRootPath = FunctionsOutput, Args = ["--hostBuilder:reloadConfigOnChange=false"] });
         builder.Configuration.AddJsonFile(Path.Combine(FunctionsOutput, "appsettings.json"), optional: false);
         builder.Configuration["ConnectionStrings:database"] = "Host=localhost;Database=none;Username=none;Password=none";
         builder.AddWorkerOperations();
