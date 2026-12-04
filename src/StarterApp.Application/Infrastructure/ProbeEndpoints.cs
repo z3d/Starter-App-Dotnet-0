@@ -15,7 +15,7 @@ public static class ProbeEndpoints
 
         app.MapHealthChecks("/health/readiness", new HealthCheckOptions
         {
-            Predicate = check => check.Tags.Contains("ready") || check.Tags.Contains("durable"),
+            Predicate = check => check.Tags.Contains("ready"),
             ResponseWriter = WriteReadinessResponseAsync,
         }).AllowAnonymous().DisableRateLimiting();
 

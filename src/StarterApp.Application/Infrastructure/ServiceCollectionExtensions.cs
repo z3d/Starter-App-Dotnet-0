@@ -303,28 +303,28 @@ public static class ServiceCollectionExtensions
             environment.EnvironmentName == "Testing";
     }
 
-    // The /health/readiness probe runs the checks tagged "durable". Service Bus and the archive are added only when they are configured.
+    // /health/readiness runs the checks tagged "ready". Service Bus and the archive are added only when they are configured.
     public static IServiceCollection AddApiHealthChecks(this IServiceCollection services, IConfiguration configuration)
     {
         var healthChecks = services.AddHealthChecks()
-            .AddCheck<DatabaseReadinessHealthCheck>("database", tags: ["ready", "durable"]);
+            .AddCheck<DatabaseReadinessHealthCheck>("database", tags: ["ready"]);
 
         services.AddSingleton<DatabaseSchemaHealthCheck>();
         healthChecks.AddCheck<DatabaseSchemaHealthCheck>("database-schema", tags: ["ready"]);
-        healthChecks.AddCheck<BrowserSessionCleanupHealthCheck>("browser-session-cleanup", failureStatus: HealthStatus.Degraded, tags: ["durable"]);
+        healthChecks.AddCheck<BrowserSessionCleanupHealthCheck>("browser-session-cleanup", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 
-        // The in-memory cache is per process. Tagging it durable would hide a missing Redis.
+        // The in-memory cache is per process. Checking it would hide a missing Redis.
         if (!string.IsNullOrEmpty(configuration.GetConnectionString("redis")))
-            healthChecks.AddCheck<DistributedCacheHealthCheck>("distributed-cache", failureStatus: HealthStatus.Degraded, tags: ["durable"]);
+            healthChecks.AddCheck<DistributedCacheHealthCheck>("distributed-cache", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 
         if (!string.IsNullOrEmpty(configuration.GetConnectionString("servicebus")))
-            healthChecks.AddCheck<ServiceBusHealthCheck>("servicebus", tags: ["durable"]);
+            healthChecks.AddCheck<ServiceBusHealthCheck>("servicebus", tags: ["ready"]);
 
         if (StarterApp.ServiceDefaults.Payloads.PayloadArchiveConfiguration.IsConfigured(configuration))
         {
             // AddCheck<T> on its own creates a new instance on every run. Registering the type makes HealthCheckService reuse one.
             services.AddSingleton<PayloadArchiveHealthCheck>();
-            healthChecks.AddCheck<PayloadArchiveHealthCheck>("payload-archive", tags: ["durable"]);
+            healthChecks.AddCheck<PayloadArchiveHealthCheck>("payload-archive", tags: ["ready"]);
         }
 
         return services;

@@ -20,7 +20,7 @@ public class DistributedCacheHealthCheckRegistrationTests
         var registration = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value
             .Registrations.Single(r => r.Name == "distributed-cache");
         Assert.Equal(HealthStatus.Degraded, registration.FailureStatus);
-        Assert.Contains("durable", registration.Tags);
+        Assert.Contains("ready", registration.Tags);
     }
 
     [Fact]
@@ -33,6 +33,6 @@ public class DistributedCacheHealthCheckRegistrationTests
         var registration = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value
             .Registrations.Single(r => r.Name == "browser-session-cleanup");
         Assert.Equal(HealthStatus.Degraded, registration.FailureStatus);
-        Assert.Contains("durable", registration.Tags);
+        Assert.Contains("ready", registration.Tags);
     }
 }

@@ -50,8 +50,7 @@ public class HealthEndpointTests : IAsyncLifetime
         var checks = body.RootElement.GetProperty("checks").EnumerateArray()
             .ToDictionary(check => check.GetProperty("name").GetString()!, check => check.GetProperty("status").GetString());
 
-        // The database is always in the durable set; Redis (distributed-cache), Service Bus and the
-        // payload archive join only when configured (this fixture runs without them, like standalone dev).
+        // Redis, Service Bus and the payload archive join only when configured; this fixture runs without them.
         Assert.Equal("Healthy", checks["database"]);
         Assert.Equal("Healthy", checks["database-schema"]);
     }
