@@ -30,11 +30,8 @@ public sealed class PayloadCaptureMiddleware
     // Hardcoded on purpose. Only the probes and the web app's pages and files are skipped, and a setting would let a business route opt out of the audit trail.
     internal static readonly IReadOnlySet<string> ProbeSkipRoutes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "/health",
         "/health/ready",
-        "/health/live",
         "/alive",
-        "/liveness",
         "/healthiness"
     };
 

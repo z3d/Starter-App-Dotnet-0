@@ -205,8 +205,8 @@ else
 fi
 
 # Every route the API serves must sit under a path the plan's context includes, or
-# the scan skips it and still passes. The context includes /api/, /health, /alive and /liveness.
-unscanned=$(jq -r '.paths // {} | keys[] | select(test("^/(api/|health|alive$|liveness$)") | not)' "$OPENAPI_DOC") \
+# the scan skips it and still passes. The context includes /api/, /health, /alive and /healthiness.
+unscanned=$(jq -r '.paths // {} | keys[] | select(test("^/(api/|health|alive$)") | not)' "$OPENAPI_DOC") \
   || { err "$OPENAPI_DOC is not an OpenAPI document."; exit 1; }
 if [[ -n "$unscanned" ]]; then
   err "These routes are outside the scan's include paths, so ZAP would not reach them:"

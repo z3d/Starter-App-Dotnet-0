@@ -7,25 +7,14 @@ public static class ProbeEndpoints
 {
     public static IEndpointRouteBuilder MapProbeEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapHealthChecks("/health").AllowAnonymous().DisableRateLimiting();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains("ready")
-        }).AllowAnonymous().DisableRateLimiting();
-        app.MapHealthChecks("/health/live", new HealthCheckOptions
-        {
-            Predicate = check => check.Tags.Contains("live")
         }).AllowAnonymous().DisableRateLimiting();
         app.MapHealthChecks("/alive", new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains("live")
         }).AllowAnonymous().DisableRateLimiting();
-
-        app.MapGet("/liveness", (TimeProvider timeProvider) => Results.Ok(new
-        {
-            status = "alive",
-            timestampUtc = timeProvider.GetUtcNow(),
-        })).AllowAnonymous().DisableRateLimiting();
 
         app.MapHealthChecks("/healthiness", new HealthCheckOptions
         {

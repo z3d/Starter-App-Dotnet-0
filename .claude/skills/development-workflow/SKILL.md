@@ -14,7 +14,7 @@ Aspire is the supported local orchestration path. Docker is still required for A
 - **Never assign the 24h TTL constants to emulator topology.** The emulator crash-loops above 1 hour; run mode clamps via `ServiceBusTopology.ClampForEmulator`, publish mode keeps the deployed posture.
 - **Every DI registration must work with no Aspire service discovery present.** Use conditional registration or fallback defaults — CI builds all three images with plain `docker build`, and integration tests run without Service Bus.
 - **Connection strings standardize on the `database` key.** Aspire injects it locally; container deployments must supply it.
-- **`MapHealthChecks("/health")` is mapped unconditionally** — container platforms probe outside Development.
+- **The probes (`/alive`, `/health/ready`, `/healthiness`) are mapped unconditionally** — container platforms probe outside Development.
 - **Never introduce a Microsoft apt repo or GPG key import into a Dockerfile.** The runtime comes from digest-pinned `mcr.microsoft.com` base images. Resolve a new digest with `docker buildx imagetools inspect <image>`; a mutable tag defeats both the pin and the Dependabot updater.
 - **Never override `PATH` in `.act.env`.** The catthehacker runner image already has the right Node on `PATH`, and pinning a patch version breaks on every image bump.
 

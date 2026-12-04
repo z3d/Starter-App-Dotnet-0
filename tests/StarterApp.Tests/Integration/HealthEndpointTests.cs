@@ -18,26 +18,13 @@ public class HealthEndpointTests : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Theory]
-    [InlineData("/health")]
     [InlineData("/health/ready")]
-    [InlineData("/health/live")]
     [InlineData("/alive")]
     public async Task HealthEndpoints_ShouldReturnSuccess(string path)
     {
         var response = await _fixture.Client.GetAsync(path);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Liveness_AnswersFromTheProcessAloneWithoutEvaluatingDependencies()
-    {
-        var response = await _fixture.Client.GetAsync("/liveness");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("alive", body.RootElement.GetProperty("status").GetString());
-        Assert.True(body.RootElement.TryGetProperty("timestampUtc", out _));
     }
 
     [Fact]

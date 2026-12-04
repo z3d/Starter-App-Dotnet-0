@@ -16,7 +16,7 @@ static convention/security tests in `StarterApp.Tests`.
    probe — so by-id/list endpoints return real rows instead of empty results.
 4. Starts the API once in `Development` only to export its OpenAPI document
    (`reports/openapi.json`), checks every route in it sits under the scan's include
-   paths (`/api/`, `/health`, `/alive`, `/liveness`), then starts it again as
+   paths (`/api/`, `/health`, `/alive`), then starts it again as
    `Testing` for the scan: tokens validated against a throwaway dev Keycloak, the
    per-identity rate limit lifted (`RateLimiting__PermitLimit=1000000`).
 5. Runs the ZAP Automation Framework plan (`automation.yaml`): inject a bearer token

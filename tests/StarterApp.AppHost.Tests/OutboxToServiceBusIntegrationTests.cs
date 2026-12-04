@@ -87,9 +87,6 @@ public class OutboxToServiceBusIntegrationTests
         await PollForHealthyAsync(httpClient, "/health/ready");
 
         // Act & Assert — all health endpoints should respond
-        var liveResponse = await httpClient.GetAsync("/health/live");
-        Assert.Equal(HttpStatusCode.OK, liveResponse.StatusCode);
-
         var aliveResponse = await httpClient.GetAsync("/alive");
         Assert.Equal(HttpStatusCode.OK, aliveResponse.StatusCode);
 

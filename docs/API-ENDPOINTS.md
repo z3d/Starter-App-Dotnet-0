@@ -151,10 +151,9 @@ Valid statuses are `Pending`, `Confirmed`, `Processing`, `Shipped`, `Delivered`,
 
 | Method | Endpoint | Description | Response |
 |--------|----------|-------------|----------|
-| `GET` | `/health` | Aggregate health status | `200 OK` or `503 Service Unavailable` |
-| `GET` | `/health/ready` | Readiness probe including database connectivity | `200 OK` or `503 Service Unavailable` |
-| `GET` | `/health/live` | Liveness probe for container restarts | `200 OK` |
-| `GET` | `/alive` | Liveness alias | `200 OK` |
+| `GET` | `/alive` | Liveness: the process answers, nothing else is checked. For a probe that restarts an instance | `200 OK` |
+| `GET` | `/health/ready` | Readiness: the database answers and holds this build's schema. For the probe before traffic | `200 OK` or `503 Service Unavailable` |
+| `GET` | `/healthiness` | Every dependency (database, Service Bus, payload archive), each with its time. For alerts | `200 OK` or `503 Service Unavailable` |
 
 In Development, OpenAPI and Scalar are exposed through `MapOpenApi()` and `MapScalarApiReference()`.
 

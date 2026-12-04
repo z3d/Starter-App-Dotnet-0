@@ -43,7 +43,7 @@ export default function () {
   let customerId, productId, orderId;
 
   group('Health Checks', () => {
-    const endpoints = ['/health', '/health/ready', '/health/live', '/alive'];
+    const endpoints = ['/health/ready', '/alive', '/healthiness'];
     for (const ep of endpoints) {
       const res = http.get(`${BASE_URL}${ep}`);
       check(res, { [`${ep}: status 200`]: (r) => r.status === 200 });

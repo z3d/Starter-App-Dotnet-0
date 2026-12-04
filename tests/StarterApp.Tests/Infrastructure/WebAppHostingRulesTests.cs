@@ -21,6 +21,8 @@ public class WebAppHostingRulesTests
     [InlineData("GET", "/API/v1/products", false)]
     [InlineData("GET", "/health/ready", false)]
     [InlineData("GET", "/alive", false)]
+    [InlineData("GET", "/liveness", false)]
+    [InlineData("GET", "/health/live", false)]
     [InlineData("GET", "/openapi/v1.json", false)]
     public void ARequestIsTheWebApps_OnlyWhenItReadsAPathTheApiDoesNotAnswer(string method, string path, bool expected) =>
         Assert.Equal(expected, StarterApp.Application.Infrastructure.WebApp.WebAppHosting.IsWebAppRequest(Request(method, path)));

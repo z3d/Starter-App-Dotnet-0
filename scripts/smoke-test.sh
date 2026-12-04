@@ -156,12 +156,12 @@ echo ""
 echo "Health"
 # Health check may return 503 under Aspire (service discovery probes) — warn but don't fail
 health_opts="-s$(tls_insecure_for "$BASE_URL")"
-HEALTH_STATUS=$(curl $health_opts -o /dev/null -w "%{http_code}" "$BASE_URL/health" 2>/dev/null || echo "000")
+HEALTH_STATUS=$(curl $health_opts -o /dev/null -w "%{http_code}" "$BASE_URL/health/ready" 2>/dev/null || echo "000")
 if [ "$HEALTH_STATUS" = "200" ]; then
-    echo "  PASS  GET /health ($HEALTH_STATUS)"
+    echo "  PASS  GET /health/ready ($HEALTH_STATUS)"
     PASS=$((PASS + 1))
 else
-    echo "  WARN  GET /health ($HEALTH_STATUS) — health check unhealthy, continuing with API tests"
+    echo "  WARN  GET /health/ready ($HEALTH_STATUS) — health check unhealthy, continuing with API tests"
 fi
 
 # --- Products ---
