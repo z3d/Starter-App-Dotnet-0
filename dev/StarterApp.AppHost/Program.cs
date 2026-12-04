@@ -170,7 +170,7 @@ if (builder.ExecutionContext.IsRunMode)
         .WithEnvironment("KC_HEALTH_ENABLED", "true")
         .WithBindMount("Realms", "/opt/keycloak/data/import", isReadOnly: true)
         .WithArgs("start-dev", "--import-realm")
-        .WithHttpHealthCheck("/health/readiness", endpointName: "management")
+        .WithHttpHealthCheck("/health/ready", endpointName: "management")
         .WithLifetime(ContainerLifetime.Persistent);
 }
 else

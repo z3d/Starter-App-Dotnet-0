@@ -22,8 +22,11 @@ public static class ProbeEndpoints
         return app;
     }
 
+    public const string BuildHeader = "X-Build";
+
     private static Task WriteReadinessResponseAsync(HttpContext context, HealthReport report)
     {
+        context.Response.Headers[BuildHeader] = context.RequestServices.GetRequiredService<IConfiguration>()["BUILD"] ?? "dev";
         return context.Response.WriteAsJsonAsync(new
         {
             status = report.Status.ToString(),

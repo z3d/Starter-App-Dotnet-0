@@ -47,4 +47,7 @@ COPY --from=build /app/publish .
 # Non-root like the API and migrator: the base image already gives $APP_UID /home and a world-writable
 # Secrets directory, so the one change is listening above 1024.
 ENV ASPNETCORE_URLS=http://+:8080
+# Readiness names it (X-Build), so a deploy can tell the new container from the one it replaces.
+ARG BUILD=dev
+ENV BUILD=$BUILD
 USER $APP_UID

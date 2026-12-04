@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace StarterApp.Functions;
@@ -13,12 +14,14 @@ public sealed class HealthFunction
 
     private readonly WorkerHealth _health;
     private readonly TimeProvider _timeProvider;
+    private readonly string _build;
     private readonly ILogger<HealthFunction> _logger;
 
-    public HealthFunction(WorkerHealth health, TimeProvider timeProvider, ILogger<HealthFunction> logger)
+    public HealthFunction(WorkerHealth health, TimeProvider timeProvider, IConfiguration configuration, ILogger<HealthFunction> logger)
     {
         _health = health;
         _timeProvider = timeProvider;
+        _build = configuration["BUILD"] ?? "dev";
         _logger = logger;
     }
 
@@ -47,6 +50,7 @@ public sealed class HealthFunction
             _logger.LogError("Worker health check failed: {Checks}", string.Join("; ", checks.Select(check => $"{check.Key}: {check.Value}")));
 
         var response = request.CreateResponse();
+        response.Headers.Add("X-Build", _build);
         await response.WriteAsJsonAsync(checks, cancellationToken);
         // WriteAsJsonAsync sets 200, so the status goes on afterwards.
         response.StatusCode = healthy ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable;

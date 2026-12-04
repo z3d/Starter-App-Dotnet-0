@@ -61,6 +61,9 @@ COPY --from=web /src/dist ./wwwroot
 
 # Set environment variables
 ENV ASPNETCORE_URLS=http://+:8080
+# Readiness names it (X-Build), so a deploy can tell the new container from the one it replaces.
+ARG BUILD=dev
+ENV BUILD=$BUILD
 
 EXPOSE 8080
 
