@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace StarterApp.Functions;
 
-// The worker's one HTTP address, for a readiness probe: 200 when every check passes, 503 otherwise, each check listed by name. It does no work for a caller.
+// Readiness, for a probe before traffic and for alerts, never for a probe that restarts the worker: that one is AliveFunction.
 public sealed class HealthFunction
 {
     public const string Route = "health";
