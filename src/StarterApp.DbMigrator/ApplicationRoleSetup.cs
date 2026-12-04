@@ -120,6 +120,8 @@ public static class ApplicationRoleSetup
     {
         ArgumentNullException.ThrowIfNull(logins);
 
+        await CreateEntraPrincipalsAsync(connectionString, logins, cancellationToken);
+
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -157,5 +159,24 @@ public static class ApplicationRoleSetup
         }
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    // Azure installs the pgaadauth functions only in the postgres database; the roles they make are server-wide.
+    private static async Task CreateEntraPrincipalsAsync(string connectionString, IReadOnlyList<ApplicationLogin> logins, CancellationToken cancellationToken)
+    {
+        var entraLogins = logins.Where(login => login.PrincipalId is not null).ToList();
+        if (entraLogins.Count == 0)
+            return;
+
+        await using var dataSource = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres" }.ConnectionString);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        foreach (var login in entraLogins)
+        {
+            await using var create = new NpgsqlCommand(
+                "SELECT pgaadauth_create_principal_with_oid(@name, @principal_id, 'service', false, false) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = @name)", connection);
+            create.Parameters.AddWithValue("name", login.Name);
+            create.Parameters.AddWithValue("principal_id", login.PrincipalId!);
+            await create.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 }

@@ -25,7 +25,7 @@ Moving traffic back to the build before does not work here: that build binds no 
 
 ## What has not been proven
 
-Against Azure Database for PostgreSQL: that the migrator's Entra administrator may call `pgaadauth_create_principal_with_oid` and grant the roles, and that a token for each identity signs in as the principal it makes. The first deployment checks both.
+Against Azure Database for PostgreSQL: that the migrator's Entra administrator may call `pgaadauth_create_principal_with_oid` and grant the roles, and that a token for each identity signs in as the principal it makes. The first deployment checks both. A derived project's first deployment on Azure found the function missing from the application's database (`42883: function pgaadauth_create_principal_with_oid(...) does not exist`), so `ApplicationRoleSetup` now creates the Entra principals over a connection to the `postgres` database before it grants; that Azure installs the function only in `postgres` is that project's reading, not a documented fact.
 
 ## Owner tools
 
