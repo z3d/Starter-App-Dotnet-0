@@ -39,7 +39,6 @@ public static class WebAppHosting
             return app;
 
         var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(root);
-        // "/" is the shell; the client-route fallback's constraint never sees an empty path.
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -49,30 +48,31 @@ public static class WebAppHosting
         return app;
     }
 
-    // Mapped last, for reads outside the server paths only: an unknown /api route or a write meets routing and authorization as before.
-    public static WebApplication MapWebAppFallback(this WebApplication app)
+    // Between UseRouting and authorization. Never a route: routing's method check runs before route constraints, so a write to an unknown /api path would get 405, not 404.
+    public static WebApplication UseWebAppFallback(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
         if (ResolveRoot(app.Configuration, app.Environment.ContentRootPath) is not { } root)
             return app;
 
         var index = Path.Combine(root, IndexFile);
-        app.MapMethods(ClientRoutePattern, [HttpMethods.Get, HttpMethods.Head], async context =>
+        var shell = new Endpoint(
+            async context =>
             {
                 MarkServed(context, IndexFile);
                 context.Response.ContentType = "text/html; charset=utf-8";
                 await context.Response.SendFileAsync(index, context.RequestAborted);
-            })
-            .WithOrder(int.MaxValue)
-            .AllowAnonymous()
-            .DisableRateLimiting()
-            .ExcludeFromDescription();
+            },
+            new EndpointMetadataCollection(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute(), new Microsoft.AspNetCore.RateLimiting.DisableRateLimitingAttribute()),
+            "Web app shell");
+        app.Use((context, next) =>
+        {
+            if (context.GetEndpoint() is null && IsWebAppRequest(context))
+                context.SetEndpoint(shell);
+            return next(context);
+        });
         return app;
     }
-
-    // Any path but a server path; the routing's regex constraint ignores case, as IsServerPath does.
-    public static string ClientRoutePattern =>
-        $"{{*path:regex(^(?!({string.Join('|', ServerPathPrefixes.Select(prefix => prefix.TrimStart('/')))})(/|$)).*$)}}";
 
     private static void MarkServed(HttpContext context, string fileName)
     {

@@ -51,12 +51,37 @@ public class WebAppHostingTests
         Assert.DoesNotContain(WebAppTestFiles.ShellMarker, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("POST", "/api/v1/no-such-route")]
+    [InlineData("PUT", "/api/v1/no-such-route/1")]
+    [InlineData("PATCH", "/api/v1/no-such-route/1")]
+    [InlineData("DELETE", "/api/v1/no-such-route/1")]
+    [InlineData("POST", "/api")]
+    [InlineData("POST", "/health/no-such-probe")]
+    [InlineData("DELETE", "/openapi/no-such-document")]
+    public async Task ASignedInWriteToAnUnknownServerPath_IsTold404_AsIfTheShellWereNotThere(string method, string path)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        using var response = await _fixture.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AWrongMethodOnAKnownApiRoute_IsStillTold405()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/settings/appearance") { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        using var response = await _fixture.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+    }
+
     [Fact]
     public async Task AWriteToAClientRoute_IsNotTheShell()
     {
         using var response = await _fixture.Client.PostAsync("/products/42", new StringContent("{}", Encoding.UTF8, "application/json"));
 
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.DoesNotContain(WebAppTestFiles.ShellMarker, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 

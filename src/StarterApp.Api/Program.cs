@@ -60,6 +60,7 @@ try
     app.UseWebApp();
     app.UseCors();
     app.UseRouting();
+    app.UseWebAppFallback();
     app.UseJwtIdentity();
     app.UseRateLimiter();
 
@@ -68,7 +69,6 @@ try
     app.MapProbeEndpoints();
     app.MapClientEventIntake();
     app.MapBrowserSessionEndpoints();
-    app.MapWebAppFallback();
 
     app.Run();
 }
