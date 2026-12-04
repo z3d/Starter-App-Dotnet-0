@@ -27,13 +27,12 @@ updates:
         patterns:
           - "*"
 
-  # Base images in the four Dockerfiles (dotnet sdk/aspnet, azure-functions runtime, node and nginx for the web).
+  # Base images in the three Dockerfiles (dotnet sdk/aspnet, azure-functions runtime, and node for the web app the API image builds).
   - package-ecosystem: "docker"
     directories:
       - "/src/StarterApp.Api"
       - "/src/StarterApp.DbMigrator"
       - "/src/StarterApp.Functions"
-      - "/web"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
@@ -51,11 +50,10 @@ updates:
       dotnet-images:
         patterns:
           - "*dotnet*"
-      # node and nginx for the web image move together.
+      # node builds the web app inside the API image.
       web-images:
         patterns:
           - "node"
-          - "nginx*"
 
   # The web app. Minor and patch bumps come as one grouped PR a week.
   - package-ecosystem: "npm"

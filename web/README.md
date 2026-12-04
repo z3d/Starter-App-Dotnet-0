@@ -21,7 +21,7 @@ npm test                                   # unit and component tests (Vitest, j
 npm run e2e                                # browser tests (Playwright) against the rig on :7286 / :8090 / :5183 (BASE_URL, API_URL, IDP_URL override)
 e2e/run-e2e.sh                             # the same tests against a stack the script boots: PostgreSQL, the dev Keycloak, the migrator, the API, the dev server
 e2e/run-e2e.sh --grep "sign"               # arguments go to `playwright test`
-E2E_DEPLOYED=1 e2e/run-e2e.sh              # the nginx image (Dockerfile) in front of the same stack, and the e2e/deployed project
+E2E_DEPLOYED=1 e2e/run-e2e.sh              # the built site served by the API itself, as deployed, and the e2e/deployed project
 IDP_WAIT_SECONDS=360 API_WAIT_SECONDS=300 e2e/run-e2e.sh  # wait longer than two minutes each for Keycloak and the API (a busy Docker host)
 npx playwright install chromium            # once, for the browser
 ```

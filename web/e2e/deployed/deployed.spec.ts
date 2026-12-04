@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { deleteProductsNamed, result, signInAtKeycloak, users } from '../lib/fixtures'
 
-// The nginx image: the app is served as static files, /api is proxied to the API on the same origin,
-// and sign-in runs through the API, so the image knows no identity provider.
-test('signing in goes through the identity provider and a write goes through nginx to the API', async ({ page }) => {
+// The deployed shape: the API serves the built site and /api on one origin, and sign-in runs through the API,
+// so the site knows no identity provider.
+test('signing in goes through the identity provider and a write goes to the API on the same origin', async ({
+  page,
+}) => {
   await page.goto('/')
   // Polled, not waitForURL: the app leaves for the sign-in as the page loads, and a navigation that one replaces fails the wait.
   await expect(page).toHaveURL(/\/realms\/starterapp\/protocol\/openid-connect\/auth/)
@@ -20,7 +22,7 @@ test('signing in goes through the identity provider and a write goes through ngi
   }
 })
 
-// Under the image's content security policy (form-action 'self', connect-src 'self'), which the dev server does not send.
+// Under the site's content security policy (form-action 'self', connect-src 'self'), which the dev server does not send.
 test('signing out ends the session here and at the identity provider', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/openid-connect\/auth/)
@@ -43,4 +45,18 @@ test('the shell and client routes carry the security headers', async ({ request 
     expect(headers['content-security-policy'], path).toContain("frame-ancestors 'none'")
     expect(headers['content-security-policy'], path).toContain("script-src 'self'")
   }
+})
+
+test('the hashed assets are cached hard, the shell never, and an unknown API path is never the shell', async ({
+  request,
+}) => {
+  const shell = await request.get('/')
+  expect(shell.headers()['cache-control']).toBe('no-store')
+  const asset = (await shell.text()).match(/\/assets\/[^"]+\.js/)?.[0]
+  expect(asset, 'the shell names a hashed script').toBeTruthy()
+  expect((await request.get(asset!)).headers()['cache-control']).toBe('public, max-age=31536000, immutable')
+  // Without a session the API refuses it as unauthenticated, as it always did; what matters is that it is not the shell.
+  const unknown = await request.get('/api/v1/no-such-route')
+  expect([401, 404]).toContain(unknown.status())
+  expect(unknown.headers()['content-type'] ?? '').not.toContain('text/html')
 })

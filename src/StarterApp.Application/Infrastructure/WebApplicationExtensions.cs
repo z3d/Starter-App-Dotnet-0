@@ -31,6 +31,13 @@ public static class WebApplicationExtensions
         headers["X-XSS-Protection"] = "0";
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
 
+        // The web app's own policy, in every environment: in development the API serves the site only when a built one is given.
+        if (context.Items.ContainsKey(WebApp.WebAppHosting.ServedItemKey))
+        {
+            headers["Content-Security-Policy"] = WebApp.WebAppHosting.ContentSecurityPolicy;
+            return;
+        }
+
         if (isDevelopment)
             return;
 

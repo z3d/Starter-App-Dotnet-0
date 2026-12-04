@@ -276,7 +276,7 @@ else
 
 // The web app (web/) runs as the Vite dev server in run mode, with the API and identity provider
 // addresses passed in as VITE_* variables; vite.config.ts proxies /api to the API so the browser
-// stays on one origin. Publish mode builds web/Dockerfile instead (publish-images.yml). Keycloak
+// stays on one origin. Published, the API image builds the web app and serves it itself. Keycloak
 // allows no port wildcard in a redirect URI, so the dev server's port is pinned to 5173.
 var web = builder.AddViteApp("web", "../../web")
        .WithEndpoint("http", endpoint => endpoint.Port = 5173)
@@ -285,7 +285,7 @@ var web = builder.AddViteApp("web", "../../web")
        .WithEnvironment("VITE_API_URL", api.GetEndpoint("https"))
        .WaitFor(api);
 
-// Published, the web app is built and hosted from web/Dockerfile outside this AppHost, so its address is a parameter.
+// Published, the web app is the API's own origin, outside this AppHost, so its address is a parameter.
 var webOrigin = builder.ExecutionContext.IsPublishMode
     ? ReferenceExpression.Create($"{builder.AddParameter("web-origin")}")
     : ReferenceExpression.Create($"{web.GetEndpoint("http")}");

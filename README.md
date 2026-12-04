@@ -98,4 +98,4 @@ CI runs locally with [act](https://github.com/nektos/act): plain `act` uses the 
 - **[Derivation pruning](docs/DERIVATION-PRUNING.md)**: turning this template into a project
 - **[Architecture review](docs/ARCHITECTURE_REVIEW.md)**: open findings and accepted limitations, with dated records under `docs/reviews/`
 - **[Runbooks](docs/runbooks/)**: replaying an event, a scheduled job that failed or did not run
-- **[The web app](web/README.md)**: the workspace, the generated client, the browser tests and the web image
+- **[The web app](web/README.md)**: the workspace, the generated client and the browser tests; deployed, the API serves it

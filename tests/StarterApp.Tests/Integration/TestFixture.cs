@@ -192,6 +192,7 @@ public class ApiTestFixture : WebApplicationFactory<IApiMarker>, IAsyncLifetime
             configuration.AddInMemoryCollection(TestJwtIdentity.Configuration);
             // Every test calls as one subject, so the per-subject limit would queue the suite a window at a time.
             configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:PermitLimit"] = "1000000" });
+            configuration.AddInMemoryCollection(new Dictionary<string, string?> { [StarterApp.Application.Infrastructure.WebApp.WebAppHosting.RootSettingName] = WebAppTestFiles.Root });
         });
 
         builder.ConfigureLogging(logging =>

@@ -135,7 +135,8 @@ once per collection. They are `[AspireFact]`s: skipped, and reported as skipped,
 ## Container images
 
 Aspire uses the Functions Dockerfile directly; the other images exist for deployment and are
-validated in CI. To build them locally from the repo root:
+validated in CI. The API image also builds the web app and serves it on its own origin
+(`docs/decisions/2026-12-04-the-api-serves-the-web-app.md`). To build them locally from the repo root:
 
 ```bash
 docker build -f src/StarterApp.Api/Dockerfile .

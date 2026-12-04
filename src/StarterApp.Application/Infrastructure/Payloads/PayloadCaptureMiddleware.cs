@@ -27,7 +27,7 @@ public sealed class PayloadCaptureMiddleware
         _logger = logger;
     }
 
-    // Hardcoded on purpose. Only the probes are skipped, and a setting would let a business route opt out of the audit trail.
+    // Hardcoded on purpose. Only the probes and the web app's pages and files are skipped, and a setting would let a business route opt out of the audit trail.
     internal static readonly IReadOnlySet<string> ProbeSkipRoutes = new HashSet<string>(StringComparer.Ordinal)
     {
         "/health",
@@ -40,7 +40,7 @@ public sealed class PayloadCaptureMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Path.Value is { } path && ProbeSkipRoutes.Contains(path))
+        if ((context.Request.Path.Value is { } path && ProbeSkipRoutes.Contains(path)) || WebApp.WebAppHosting.IsWebAppRequest(context))
         {
             await _next(context);
             return;

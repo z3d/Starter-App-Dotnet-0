@@ -103,7 +103,7 @@ jobs:
 
   # The web app in a browser against a stack of its own: PostgreSQL, the dev Keycloak with the
   # committed realm, the migrator and the API (web/e2e/run-e2e.sh), the same way the DAST and k6
-  # harnesses boot theirs; then once more with the nginx image in front. The script also fails
+  # harnesses boot theirs; then once more with the built site served by the API itself. The script also fails
   # when the committed generated client is not what the API serves.
   web-e2e:
     runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
@@ -151,7 +151,7 @@ jobs:
         CI: "true"
       run: web/e2e/run-e2e.sh
 
-    - name: Browser tests against the web image
+    - name: Browser tests against the site the API serves
       env:
         CI: "true"
         E2E_DEPLOYED: "1"
@@ -269,13 +269,3 @@ jobs:
         ignore-unfixed: true
         exit-code: 1
 
-    - name: Build web image
-      run: docker build -t starterapp/web:ci -f web/Dockerfile .
-
-    - name: Scan web image
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      with:
-        image-ref: starterapp/web:ci
-        severity: CRITICAL,HIGH
-        ignore-unfixed: true
-        exit-code: 1

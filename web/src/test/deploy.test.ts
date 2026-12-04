@@ -6,13 +6,16 @@ import { expect, it } from 'vitest'
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url))
 const read = (relative: string) => readFileSync(path(relative), 'utf8')
 
-// Sign-in runs through the API, so the image carries no identity provider and the page talks only to its own origin.
+// Sign-in runs through the API, which also serves the built site, so the site carries no identity provider and talks only to its own origin.
 it('serves a page that knows no identity provider and connects only to its own origin', () => {
   expect(read('../../index.html')).not.toContain('config.js')
-  expect(existsSync(path('../../deploy/config.js.template'))).toBe(false)
-  expect(read('../../Dockerfile')).not.toMatch(/OIDC_|config\.js/)
-  const policy = /Content-Security-Policy "([^"]+)"/.exec(read('../../deploy/security-headers.conf'))![1]!
+  expect(existsSync(path('../../deploy'))).toBe(false)
+  expect(read('../../../src/StarterApp.Api/Dockerfile')).not.toMatch(/OIDC_|config\.js/)
+  const policy = /ContentSecurityPolicy =\s*"([^"]+)"/.exec(
+    read('../../../src/StarterApp.Application/Infrastructure/WebApp/WebAppHosting.cs'),
+  )![1]!
   expect(policy).toContain("connect-src 'self';")
+  expect(policy).toContain("frame-ancestors 'none'")
 })
 
 // A derived project replaces the sample's scopes in auth.ts; the session the API opens must ask for the same ones,

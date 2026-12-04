@@ -1,4 +1,14 @@
 # Use the .NET SDK image to build the application
+# The web app's bundle, which the API serves on its own origin (docs/decisions/2026-12-04-the-api-serves-the-web-app.md).
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web
+WORKDIR /src
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+# The commit the image is built from; the bundle sends it on every call, so the API can tell a stale tab to reload.
+ARG BUILD=dev
+RUN VITE_BUILD="$BUILD" npm run build
+
 FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
 WORKDIR /src
 
@@ -47,6 +57,7 @@ WORKDIR /app
 
 # Copy published app
 COPY --from=build /app/publish .
+COPY --from=web /src/dist ./wwwroot
 
 # Set environment variables
 ENV ASPNETCORE_URLS=http://+:8080

@@ -9,7 +9,7 @@
 #
 #   web/e2e/run-e2e.sh                       # boot, test, tear down
 #   web/e2e/run-e2e.sh --grep "sign"         # arguments after the script go to playwright test
-#   E2E_DEPLOYED=1 web/e2e/run-e2e.sh        # the same stack, but the nginx image (web/Dockerfile) in front, and e2e/deployed
+#   E2E_DEPLOYED=1 web/e2e/run-e2e.sh        # the same stack, with the built site served by the API itself, and e2e/deployed
 #   web/e2e/run-e2e.sh --walkthrough         # boot the same stack and record web/e2e/walkthrough.mjs on it
 #   web/e2e/run-e2e.sh --present             # boot the same stack and present the walkthrough live (e2e/lib/presenter.mjs)
 #   SKIP_BOOT=1 BASE_URL=http://localhost:5173 API_URL=https://localhost:7286 IDP_URL=http://localhost:8090 web/e2e/run-e2e.sh
@@ -40,8 +40,6 @@ export STEP_UP_ACR="${STEP_UP_ACR:-urn:starterapp-dev:loa:mfa}"
 RUN_ID="e2e-$$"
 PG_CONTAINER="${RUN_ID}-pg"
 IDP_CONTAINER="${RUN_ID}-idp"
-WEB_CONTAINER="${RUN_ID}-web"
-WEB_IMAGE="starterapp-web:${RUN_ID}"
 API_PID=""
 WEB_PID=""
 # Not test-results: Playwright empties that folder when it starts, and a log written there is lost.
@@ -75,7 +73,7 @@ cleanup() {
   # A failed or cancelled run keeps the containers' logs beside the API's before they are removed.
   if [[ "$code" != 0 ]]; then
     mkdir -p "$LOG_DIR"
-    for container in "$PG_CONTAINER" "$IDP_CONTAINER" "$WEB_CONTAINER"; do
+    for container in "$PG_CONTAINER" "$IDP_CONTAINER"; do
       "$CONTAINER_CLI" logs "$container" >"$LOG_DIR/$container.log" 2>&1 || rm -f "$LOG_DIR/$container.log"
     done
   fi
@@ -83,18 +81,13 @@ cleanup() {
     log "Removing the PostgreSQL and Keycloak containers"
     "$CONTAINER_CLI" rm -f "$PG_CONTAINER" "$IDP_CONTAINER" >/dev/null 2>&1 || true
   fi
-  if [[ "$E2E_DEPLOYED" == "1" ]]; then
-    "$CONTAINER_CLI" rm -f "$WEB_CONTAINER" >/dev/null 2>&1 || true
-    "$CONTAINER_CLI" rmi "$WEB_IMAGE" >/dev/null 2>&1 || true
-  fi
   exit "$code"
 }
 trap cleanup EXIT INT TERM
 
-# The web image reaches the API on the host: Docker on Linux through the host gateway, so the API
-# listens beyond loopback; Podman's host.containers.internal arrives on loopback.
-# The browser signs in through the API, which sends it back to the web app's own origin.
-if [[ "$E2E_DEPLOYED" == "1" ]]; then WEB_ORIGIN="http://localhost:${DEPLOYED_PORT}"; else WEB_ORIGIN="http://localhost:${WEB_PORT}"; fi
+# The browser signs in through the API, which sends it back to the web app's own origin: in the deployed shape the API's own.
+if [[ "$E2E_DEPLOYED" == "1" ]]; then API_PORT="$DEPLOYED_PORT"; WEB_ORIGIN="http://localhost:${DEPLOYED_PORT}"; else WEB_ORIGIN="http://localhost:${WEB_PORT}"; fi
+WEB_APP_ROOT=""
 
 build_projects() {
   # Built before anything starts, with the compiler shown: `dotnet run` would compile silently inside the readiness wait.
@@ -105,7 +98,6 @@ build_projects() {
 
 start_api() {
   local bind=127.0.0.1
-  [[ "$E2E_DEPLOYED" == "1" && "$CONTAINER_CLI" == "docker" ]] && bind=0.0.0.0
   log "Starting API on port $API_PORT (Development, validating tokens from the dev Keycloak${1:+, $1})"
   : > "$API_LOG"
   ASPNETCORE_ENVIRONMENT=Development \
@@ -119,6 +111,7 @@ start_api() {
   Identity__Session__ClientSecret=local-dev-session-secret-not-a-secret \
   Identity__Session__Scope="openid $DEV_IDP_SCOPES" \
   Identity__Session__WebOrigin="$WEB_ORIGIN" \
+  WebApp__Root="$WEB_APP_ROOT" \
     dotnet run --project "$REPO_ROOT/src/StarterApp.Api" -c Release --no-build --no-launch-profile >"$API_LOG" 2>&1 &
   API_PID=$!
   local ready=0 deadline=$((SECONDS + API_WAIT_SECONDS))
@@ -159,8 +152,15 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
   log "Running database migrations (DbMigrator)"
   ConnectionStrings__database="$CONN" DatabaseLogins__Api__Name=starterapp_api DatabaseLogins__Api__Password="$APP_DB_PASSWORD" dotnet run --project "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release --no-build
 
-  # The specs sign in and write a handful of times; the deployed shape keeps the normal limit.
-  if [[ "$E2E_DEPLOYED" == "1" ]]; then PERMIT_LIMIT=100 start_api "the normal rate limit"; else start_api; fi
+  # The specs sign in and write a handful of times; the deployed shape keeps the normal limit, and the API serves the built site.
+  if [[ "$E2E_DEPLOYED" == "1" ]]; then
+    log "Building the web app (npm run build) for the API to serve"
+    (cd "$WEB_DIR" && VITE_BUILD="$RUN_ID" npm run --silent build) || { err "npm run build failed; the API was not started."; exit 1; }
+    WEB_APP_ROOT="$WEB_DIR/dist"
+    PERMIT_LIMIT=100 start_api "the normal rate limit, serving the built site"
+  else
+    start_api
+  fi
 
   if [[ "$MODE" == "tests" ]]; then
     log "Regenerating the API client from ${API_URL}/openapi/v1.json"
@@ -175,18 +175,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
     fi
   fi
 
-  if [[ "$E2E_DEPLOYED" == "1" ]]; then
-    log "Building the web image (web/Dockerfile)"
-    "$CONTAINER_CLI" build -q -f "$WEB_DIR/Dockerfile" -t "$WEB_IMAGE" "$REPO_ROOT" >/dev/null
-    if [[ "$CONTAINER_CLI" == "docker" ]]; then upstream_host=host.docker.internal; add_host=(--add-host=host.docker.internal:host-gateway); else upstream_host=host.containers.internal; add_host=(); fi
-    log "Starting the web image on port $DEPLOYED_PORT (nginx, the API at http://${upstream_host}:${API_PORT})"
-    "$CONTAINER_CLI" run -d --name "$WEB_CONTAINER" ${add_host[@]+"${add_host[@]}"} -p "${DEPLOYED_PORT}:8080" \
-      -e API_UPSTREAM="http://${upstream_host}:${API_PORT}" \
-      "$WEB_IMAGE" >/dev/null
-    for _ in $(seq 1 30); do curl -fsS "http://localhost:${DEPLOYED_PORT}/healthz" >/dev/null 2>&1 && break; sleep 1; done
-    curl -fsS "http://localhost:${DEPLOYED_PORT}/healthz" >/dev/null || { err "The web image did not answer. Its log:"; "$CONTAINER_CLI" logs "$WEB_CONTAINER" >&2; exit 1; }
-    export BASE_URL="http://localhost:${DEPLOYED_PORT}"
-  fi
+  [[ "$E2E_DEPLOYED" == "1" ]] && export BASE_URL="$WEB_ORIGIN"
 else
   log "SKIP_BOOT=1: testing the rig at ${BASE_URL:-http://localhost:5184} with the API at ${API_URL:-https://localhost:7286}"
 fi
@@ -227,7 +216,7 @@ if [[ "$MODE" == "walkthrough" || "$MODE" == "present" ]]; then
     done
   fi
 elif [[ "$E2E_DEPLOYED" == "1" ]]; then
-  log "Running the browser tests against the web image"
+  log "Running the browser tests against the site the API serves"
   npx playwright test --project=deployed "$@"
 else
   log "Running the browser tests"

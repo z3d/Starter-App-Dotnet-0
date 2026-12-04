@@ -57,6 +57,7 @@ try
     app.UseSecurityHeaders();
     app.UseMiddleware<ClientBuildMiddleware>();
     app.UseHttpsRedirection();
+    app.UseWebApp();
     app.UseCors();
     app.UseRouting();
     app.UseJwtIdentity();
@@ -67,6 +68,7 @@ try
     app.MapProbeEndpoints();
     app.MapClientEventIntake();
     app.MapBrowserSessionEndpoints();
+    app.MapWebAppFallback();
 
     app.Run();
 }

@@ -70,6 +70,19 @@ public class ApiConventionTests : ConventionTestBase
             "Every route is either an authorized API endpoint or a listed anonymous probe:\n" + string.Join("\n", failures));
     }
 
+    [Fact]
+    public void EveryRoute_IsUnderAPathTheApiAnswersItself_SoTheWebAppNeverTakesIt()
+    {
+        using var app = BuildEndpointMetadataApp(includeProbes: true);
+        var failures = GetAllRouteEndpoints(app)
+            .Where(endpoint => !StarterApp.Application.Infrastructure.WebApp.WebAppHosting.IsServerPath(new PathString("/" + (endpoint.RoutePattern.RawText ?? string.Empty).TrimStart('/'))))
+            .Select(FormatEndpoint)
+            .ToList();
+
+        Assert.True(failures.Count == 0,
+            "A route outside WebAppHosting.ServerPathPrefixes would be skipped by payload capture and shadowed by the web app's shell; add its prefix there:\n" + string.Join("\n", failures));
+    }
+
     // The probes, the browser's error and event intake, and the browser session's sign-in and sign-out, which all work before sign-in.
     private static readonly HashSet<string> AnonymousProbePaths = new(StringComparer.Ordinal)
     {

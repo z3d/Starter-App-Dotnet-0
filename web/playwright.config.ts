@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 // The browser tests (`npm run e2e`): the web app against a live API and the dev Keycloak, the way
 // a person uses it. web/e2e/run-e2e.sh boots that stack on its own ports and runs them; against a
 // running local rig, point BASE_URL, API_URL and IDP_URL at it. The `deployed` project drives the
-// nginx image instead of the dev server (E2E_DEPLOYED=1 in run-e2e.sh).
+// built site the API serves instead of the dev server (E2E_DEPLOYED=1 in run-e2e.sh).
 //
 // The dev server is started here, on WEB_PORT, unless BASE_URL names one already running.
 const baseURL = process.env.BASE_URL ?? `http://localhost:${process.env.WEB_PORT ?? '5183'}`

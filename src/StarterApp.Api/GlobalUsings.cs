@@ -9,6 +9,7 @@ global using StarterApp.Application.Infrastructure.Assistant;
 global using StarterApp.Application.Infrastructure.Identity;
 global using StarterApp.Application.Infrastructure.Mediator;
 global using StarterApp.Application.Infrastructure.Payloads;
+global using StarterApp.Application.Infrastructure.WebApp;
 global using StarterApp.Application.Queries;
 global using StarterApp.Application.ReadModels;
 global using StarterApp.Domain.Enums;
