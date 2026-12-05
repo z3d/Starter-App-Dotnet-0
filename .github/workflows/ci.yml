@@ -267,45 +267,34 @@ jobs:
           tests/StarterApp.AppHost.Tests/TestResults
         retention-days: 7
 
+  # One image a job, so each builds and is scanned within the limit and one failing leaves the others' results.
   docker-build:
+    name: docker-build (${{ matrix.image }})
     runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
     # Not run for Dependabot where RUNS_ON is set: the hosted minutes go to the build, the web checks and the integration tests.
     if: ${{ !(vars.RUNS_ON && github.actor == 'dependabot[bot]') }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: dbmigrator
+            dockerfile: src/StarterApp.DbMigrator/Dockerfile
+          - image: api
+            dockerfile: src/StarterApp.Api/Dockerfile
+          - image: functions
+            dockerfile: src/StarterApp.Functions/Dockerfile
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - name: Build migrator image
-      run: docker build -t starterapp/dbmigrator:ci -f src/StarterApp.DbMigrator/Dockerfile .
+    - name: Build the image
+      run: docker build -t starterapp/${{ matrix.image }}:ci -f ${{ matrix.dockerfile }} .
 
-    - name: Scan migrator image
+    - name: Scan the image
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
-        image-ref: starterapp/dbmigrator:ci
+        image-ref: starterapp/${{ matrix.image }}:ci
         severity: CRITICAL,HIGH
         ignore-unfixed: true
         exit-code: 1
-
-    - name: Build api image
-      run: docker build -t starterapp/api:ci -f src/StarterApp.Api/Dockerfile .
-
-    - name: Scan api image
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      with:
-        image-ref: starterapp/api:ci
-        severity: CRITICAL,HIGH
-        ignore-unfixed: true
-        exit-code: 1
-
-    - name: Build functions image
-      run: docker build -t starterapp/functions:ci -f src/StarterApp.Functions/Dockerfile .
-
-    - name: Scan functions image
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      with:
-        image-ref: starterapp/functions:ci
-        severity: CRITICAL,HIGH
-        ignore-unfixed: true
-        exit-code: 1
-
