@@ -27,7 +27,8 @@ idp_engine_platform() {
 
 # idp_start <container-name> <host-port> <repo-root>
 # Boots Keycloak with the committed realm imported and waits for the realm
-# endpoint to answer. Honors the caller's CONTAINER_CLI (run-dast.sh selects
+# endpoint to answer; if it does not, prints the container's state and the end
+# of its log, so slow can be told from stopped. Honors the caller's CONTAINER_CLI (run-dast.sh selects
 # docker or podman; run-perf.sh is docker-only), defaulting to docker. Caller
 # owns container cleanup ($CONTAINER_CLI rm -f <name>).
 # The platform is passed because the pin covers several: building the published image for another one
@@ -42,7 +43,11 @@ idp_start() {
     -v "${repo_root}/dev/StarterApp.AppHost/Realms:/opt/keycloak/data/import:ro" \
     -p "${port}:8080" \
     "$DEV_IDP_IMAGE" start-dev --import-realm >/dev/null
-  idp_wait "http://localhost:${port}"
+  idp_wait "http://localhost:${port}" && return 0
+  echo "Keycloak ($container) did not answer within ${IDP_WAIT_SECONDS:-120}s; its state and the end of its log:" >&2
+  "${CONTAINER_CLI:-docker}" ps -a --filter "name=^${container}$" --format '{{.Status}}' >&2 || true
+  "${CONTAINER_CLI:-docker}" logs --tail 40 "$container" >&2 || true
+  return 1
 }
 
 # idp_wait <idp-base-url>

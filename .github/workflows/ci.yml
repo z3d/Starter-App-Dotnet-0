@@ -164,6 +164,7 @@ jobs:
       env:
         CI: "true"
         E2E_BUILT: ${{ steps.build.outputs.taken == 'true' && '1' || '0' }}
+        IDP_WAIT_SECONDS: "360"
       run: web/e2e/run-e2e.sh
 
     - name: Browser tests against the site the API serves
@@ -171,6 +172,7 @@ jobs:
         CI: "true"
         E2E_DEPLOYED: "1"
         E2E_BUILT: ${{ steps.build.outputs.taken == 'true' && '1' || '0' }}
+        IDP_WAIT_SECONDS: "360"
       run: web/e2e/run-e2e.sh
 
     - name: Upload the report on failure or cancellation
