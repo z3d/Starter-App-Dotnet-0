@@ -136,7 +136,8 @@ A test class on the shared database and web host (`ApiTestFixture` or `TestDatab
 `[Trait("Category", "Integration")]` whatever its namespace, so the fast filter leaves it out;
 `TestSplitConventionTests` fails a class that uses the fixture without it.
 
-In CI the build job builds the solution once and runs the fast tests. On a self-hosted runner it hands
+In CI the build job builds the solution once and runs the fast tests, and a `format` job beside it runs
+`dotnet format --verify-no-changes` over the whole solution, the pre-push gate's check. On a self-hosted runner it hands
 its Release output to the `integration` shards and the browser job, which take it instead of compiling
 again (`.github/actions/build-output`); a shard runs the test DLL with its filter. A job that finds no
 output for its commit, and every job on a GitHub-hosted runner, builds for itself, and its log says

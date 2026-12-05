@@ -87,7 +87,7 @@ Copy the repository, rename the solution, then follow [docs/DERIVATION-PRUNING.m
 
 Every change is formatted, built and tested before it is committed, and every agent commit carries `Harness:` and `Model:` trailers, enforced by `.githooks/commit-msg`. Several agents may share one checkout, so work happens in a worktree that ends merged or abandoned; the hooks under `.claude/hooks/` say when one is parked. [AGENTS.md](AGENTS.md) has the commands and the rules.
 
-CI builds once: on a self-hosted runner the build job hands its Release output to the integration shards and the browser tests, which do not compile again; on a GitHub-hosted runner each job builds for itself ([docs/runbooks/ci-test-split.md](docs/runbooks/ci-test-split.md)). CI runs locally with [act](https://github.com/nektos/act): plain `act` uses the flags in `.actrc`; run a targeted job when the local engine cannot carry the whole workflow.
+CI checks formatting in a `format` job beside the build, and builds once: on a self-hosted runner the build job hands its Release output to the integration shards and the browser tests, which do not compile again; on a GitHub-hosted runner each job builds for itself ([docs/runbooks/ci-test-split.md](docs/runbooks/ci-test-split.md)). CI runs locally with [act](https://github.com/nektos/act): plain `act` uses the flags in `.actrc`; run a targeted job when the local engine cannot carry the whole workflow.
 
 ## Documentation
 
