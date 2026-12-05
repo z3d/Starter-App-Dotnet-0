@@ -1,8 +1,7 @@
 namespace StarterApp.ServiceDefaults;
 
 // PostgreSQL keeps microseconds; a finer tick (Linux's clock has them) would read back as another time.
-// The wall clock can step backwards when the host corrects it (WSL2 and VMs do, many times an hour under load), and a change
-// dated before the one it follows is refused, so this clock never goes back: through a step it holds the latest time it gave.
+// The wall clock steps back when the host corrects it (WSL2, VMs), so each call returns a later microsecond than any before it in this process.
 public sealed class DatabasePrecisionTimeProvider : TimeProvider
 {
     private readonly TimeProvider _source;
@@ -21,10 +20,9 @@ public sealed class DatabasePrecisionTimeProvider : TimeProvider
         while (true)
         {
             var latest = Interlocked.Read(ref _latestTicks);
-            if (now <= latest)
-                return new DateTimeOffset(latest, TimeSpan.Zero);
-            if (Interlocked.CompareExchange(ref _latestTicks, now, latest) == latest)
-                return new DateTimeOffset(now, TimeSpan.Zero);
+            var next = now > latest ? now : latest + TimeSpan.TicksPerMicrosecond;
+            if (Interlocked.CompareExchange(ref _latestTicks, next, latest) == latest)
+                return new DateTimeOffset(next, TimeSpan.Zero);
         }
     }
 

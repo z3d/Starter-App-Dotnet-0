@@ -32,7 +32,7 @@ public sealed class DatabasePrecisionTimeProviderTests
     }
 
     [Fact]
-    public void GetUtcNow_NeverGoesBack_WhenTheWallClockStepsBackwards()
+    public void GetUtcNow_ThroughABackwardStep_GivesEachCallALaterMicrosecond()
     {
         var wall = new SteppedClock(Nine.AddTicks(1_234_567));
         var clock = new DatabasePrecisionTimeProvider(wall);
@@ -40,35 +40,52 @@ public sealed class DatabasePrecisionTimeProviderTests
         var first = clock.GetUtcNow();
         wall.Now = Nine.AddMilliseconds(-250);
         var duringTheStep = clock.GetUtcNow();
+        var laterInTheStep = clock.GetUtcNow();
         wall.Now = Nine.AddSeconds(1);
         var after = clock.GetUtcNow();
 
         Assert.Equal(Nine.AddTicks(1_234_560), first);
-        Assert.Equal(first, duringTheStep);
+        Assert.Equal(first.AddMicroseconds(1), duringTheStep);
+        Assert.Equal(first.AddMicroseconds(2), laterInTheStep);
         Assert.Equal(Nine.AddSeconds(1), after);
         Assert.Equal(TimeSpan.Zero, duringTheStep.Offset);
     }
 
     [Fact]
-    public void GetUtcNow_RepeatsTheLatestThroughAStep_AndMovesOnOnceTheWallClockPassesIt()
+    public void GetUtcNow_WithinOneMicrosecondOfItsSource_StillGivesDistinctTimes()
     {
         var wall = new SteppedClock(Nine);
         var clock = new DatabasePrecisionTimeProvider(wall);
 
-        var latest = clock.GetUtcNow();
+        var first = clock.GetUtcNow();
         var sameMicrosecond = clock.GetUtcNow();
-        wall.Now = Nine.AddMilliseconds(-100);
-        var stepped = clock.GetUtcNow();
         wall.Now = Nine.AddTicks(5);
-        var stillWithinTheLatestMicrosecond = clock.GetUtcNow();
-        wall.Now = Nine.AddMicroseconds(1);
-        var past = clock.GetUtcNow();
+        var stillWithinIt = clock.GetUtcNow();
 
-        Assert.Equal(Nine, latest);
-        Assert.Equal(latest, sameMicrosecond);
-        Assert.Equal(latest, stepped);
-        Assert.Equal(latest, stillWithinTheLatestMicrosecond);
-        Assert.Equal(Nine.AddMicroseconds(1), past);
+        Assert.Equal(Nine, first);
+        Assert.Equal(Nine.AddMicroseconds(1), sameMicrosecond);
+        Assert.Equal(Nine.AddMicroseconds(2), stillWithinIt);
+    }
+
+    [Fact]
+    public void GetUtcNow_ReturnsToItsSourcesTime_OnceTheSourcePassesWhatItGave()
+    {
+        var wall = new SteppedClock(Nine);
+        var clock = new DatabasePrecisionTimeProvider(wall);
+
+        clock.GetUtcNow();
+        wall.Now = Nine.AddMilliseconds(-100);
+        for (var call = 0; call < 10; call++)
+            clock.GetUtcNow();
+        var ahead = clock.GetUtcNow();
+        wall.Now = Nine.AddMicroseconds(5);
+        var stillAhead = clock.GetUtcNow();
+        wall.Now = Nine.AddMicroseconds(50).AddTicks(7);
+        var caughtUp = clock.GetUtcNow();
+
+        Assert.Equal(Nine.AddMicroseconds(11), ahead);
+        Assert.Equal(Nine.AddMicroseconds(12), stillAhead);
+        Assert.Equal(Nine.AddMicroseconds(50), caughtUp);
     }
 
     [Fact]
@@ -83,7 +100,7 @@ public sealed class DatabasePrecisionTimeProviderTests
     }
 
     [Fact]
-    public void GetUtcNow_CalledConcurrently_NeverReturnsLessThanATimeAlreadyReturned()
+    public void GetUtcNow_CalledConcurrentlyThroughSteps_GivesEveryCallerADistinctLaterTime()
     {
         const int Threads = 8;
         const int CallsEach = 5_000;
@@ -102,12 +119,25 @@ public sealed class DatabasePrecisionTimeProviderTests
         foreach (var seen in returned)
         {
             for (var call = 1; call < seen.Length; call++)
-                Assert.True(seen[call] >= seen[call - 1], $"{seen[call]:O} came after {seen[call - 1]:O}");
+                Assert.True(seen[call] > seen[call - 1], $"{seen[call]:O} did not come after {seen[call - 1]:O}");
             Assert.All(seen, at => Assert.Equal(0, at.Ticks % TimeSpan.TicksPerMicrosecond));
         }
 
-        var highest = returned.SelectMany(seen => seen).Max();
-        Assert.True(clock.GetUtcNow() >= highest);
+        var all = returned.SelectMany(seen => seen).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
+        Assert.True(clock.GetUtcNow() > all.Max());
+    }
+
+    [Fact]
+    public void TheSystemClock_GivesNoTwoCallsTheSameTime()
+    {
+        var clock = new DatabasePrecisionTimeProvider(TimeProvider.System);
+        var seen = new DateTimeOffset[10_000];
+        for (var call = 0; call < seen.Length; call++)
+            seen[call] = clock.GetUtcNow();
+
+        for (var call = 1; call < seen.Length; call++)
+            Assert.True(seen[call] > seen[call - 1], $"{seen[call]:O} did not come after {seen[call - 1]:O}");
     }
 
     private sealed class SteppedClock(DateTimeOffset now) : TimeProvider
