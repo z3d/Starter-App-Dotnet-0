@@ -298,9 +298,21 @@ jobs:
     - name: Build the image
       run: docker build -t starterapp/${{ matrix.image }}:ci -f ${{ matrix.dockerfile }} .
 
+    # In this runner's temp folder: trivy-action's own set-up installs into $HOME, which runners sharing a home overwrite under each other's scans.
+    - name: Install Trivy
+      uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+      with:
+        version: v0.70.0
+        path: ${{ runner.temp }}/trivy
+        cache: true
+
+    - name: Check the scan runs this runner's Trivy
+      run: test "$(command -v trivy)" = "$RUNNER_TEMP/trivy/trivy-bin/trivy" && trivy --version
+
     - name: Scan the image
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
+        skip-setup-trivy: true
         image-ref: starterapp/${{ matrix.image }}:ci
         severity: CRITICAL,HIGH
         ignore-unfixed: true

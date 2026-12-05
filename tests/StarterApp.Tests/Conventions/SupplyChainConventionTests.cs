@@ -92,6 +92,63 @@ public class SupplyChainConventionTests : ConventionTestBase
             "codeql.yml must analyse every language the repository ships; missing: " + string.Join(", ", missing));
     }
 
+    [Fact]
+    public void TrivyScans_RunABinaryInstalledInTheRunnersOwnTempFolder()
+    {
+        var failures = new List<string>();
+        var scans = 0;
+
+        foreach (var (file, unit, steps) in WorkflowUnits())
+        {
+            var installedHere = false;
+            foreach (var step in steps)
+            {
+                if (step.Contains("uses: aquasecurity/setup-trivy@", StringComparison.Ordinal))
+                {
+                    var perRunner = Regex.IsMatch(step, @"uses: aquasecurity/setup-trivy@[0-9a-f]{40}\b")
+                        && step.Contains("path: ${{ runner.temp }}/", StringComparison.Ordinal)
+                        && Regex.IsMatch(step, @"(?m)^\s*version: v\d+\.\d+\.\d+\s*$");
+                    if (!perRunner)
+                        failures.Add($"{file} {unit}: setup-trivy must be pinned by commit, take `path: ${{{{ runner.temp }}}}/...` and a fixed `version: vX.Y.Z`.");
+                    installedHere |= perRunner;
+                }
+
+                if (!step.Contains("uses: aquasecurity/trivy-action@", StringComparison.Ordinal))
+                    continue;
+
+                scans++;
+                if (!Regex.IsMatch(step, @"(?m)^\s*skip-setup-trivy: true\s*$"))
+                    failures.Add($"{file} {unit}: a trivy-action step without `skip-setup-trivy: true` installs Trivy into $HOME/.local/bin/trivy-bin, which runners sharing a home folder overwrite while another job runs it (\"Text file busy\").");
+                if (!installedHere)
+                    failures.Add($"{file} {unit}: a trivy-action step with no aquasecurity/setup-trivy step before it in the same job installing into ${{{{ runner.temp }}}}.");
+            }
+        }
+
+        Assert.True(scans > 0, "No workflow uses aquasecurity/trivy-action; the check would pass on nothing.");
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    private static IEnumerable<(string File, string Unit, List<string> Steps)> WorkflowUnits()
+    {
+        var github = Path.Combine(TestPaths.RepoRoot, ".github");
+        var workflows = Directory.EnumerateFiles(Path.Combine(github, "workflows"))
+            .Where(file => file.EndsWith(".yml", StringComparison.Ordinal) || file.EndsWith(".yaml", StringComparison.Ordinal));
+        foreach (var workflow in workflows)
+        {
+            var text = File.ReadAllText(workflow).Replace("\r\n", "\n", StringComparison.Ordinal);
+            var jobsAt = text.IndexOf("\njobs:\n", StringComparison.Ordinal);
+            if (jobsAt < 0)
+                continue;
+            foreach (var job in Regex.Split(text[jobsAt..], @"^  (?=[A-Za-z0-9_-]+:\s*$)", RegexOptions.Multiline).Skip(1))
+                yield return (FormatPath(workflow), "job " + job[..job.IndexOf(':', StringComparison.Ordinal)], Steps(job));
+        }
+
+        foreach (var action in Directory.EnumerateFiles(Path.Combine(github, "actions"), "action.y*ml", SearchOption.AllDirectories))
+            yield return (FormatPath(action), "composite action", Steps(File.ReadAllText(action).Replace("\r\n", "\n", StringComparison.Ordinal)));
+
+        static List<string> Steps(string block) => Regex.Split(block, @"^(?=\s*- )", RegexOptions.Multiline).ToList();
+    }
+
     private static string? ParseFromImageReference(string fromLine)
     {
         var tokens = fromLine.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
