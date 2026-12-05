@@ -48,6 +48,11 @@ jobs:
 
     - uses: ./.github/actions/dotnet-build
 
+    # Before the unit tests, so coverage's instrumentation never reaches what is handed over.
+    - uses: ./.github/actions/build-output
+      with:
+        mode: hand-over
+
     - name: Verify formatting
       run: dotnet format --verify-no-changes --verbosity minimal --no-restore
 
@@ -119,7 +124,12 @@ jobs:
 
     - uses: ./.github/actions/runner-facts
 
-    - uses: ./.github/actions/dotnet-build
+    # run-e2e.sh builds the migrator and the API itself when nothing was taken.
+    - id: build
+      uses: ./.github/actions/build-output
+      with:
+        mode: take
+        build-if-not-taken: 'false'
 
     - uses: ./.github/actions/pull-postgres
 
@@ -153,12 +163,14 @@ jobs:
     - name: Browser tests against a booted stack
       env:
         CI: "true"
+        E2E_BUILT: ${{ steps.build.outputs.taken == 'true' && '1' || '0' }}
       run: web/e2e/run-e2e.sh
 
     - name: Browser tests against the site the API serves
       env:
         CI: "true"
         E2E_DEPLOYED: "1"
+        E2E_BUILT: ${{ steps.build.outputs.taken == 'true' && '1' || '0' }}
       run: web/e2e/run-e2e.sh
 
     - name: Upload the report on failure or cancellation
@@ -190,12 +202,15 @@ jobs:
 
     - uses: ./.github/actions/runner-facts
 
-    - uses: ./.github/actions/dotnet-build
+    - uses: ./.github/actions/build-output
+      with:
+        mode: take
 
     - uses: ./.github/actions/pull-postgres
 
+    # The DLL, not the project: a taken build has no obj/, and `dotnet test <csproj> --no-build` then runs no test and passes.
     - name: Integration tests
-      run: dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --configuration Release --verbosity normal --filter "${{ matrix.filter }}"
+      run: dotnet test tests/StarterApp.Tests/bin/Release/net10.0/StarterApp.Tests.dll --logger "console;verbosity=normal" --filter "${{ matrix.filter }}"
 
     - name: Runner facts at the end
       if: always()
@@ -213,7 +228,10 @@ jobs:
 
     - uses: ./.github/actions/runner-facts
 
+    # Built here, not taken: the AppHost compiles each project's absolute path into its assembly and runs it from there.
     - uses: ./.github/actions/dotnet-build
+      with:
+        project: tests/StarterApp.AppHost.Tests
 
     - name: Trust ASP.NET Core dev cert
       run: |

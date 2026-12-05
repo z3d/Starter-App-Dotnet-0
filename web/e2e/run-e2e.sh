@@ -16,6 +16,7 @@
 #                                            # against a rig already running (no client regeneration)
 #   IDP_WAIT_SECONDS=360 API_WAIT_SECONDS=300 web/e2e/run-e2e.sh
 #                                            # wait longer than the default two minutes each for Keycloak and the API
+#   E2E_BUILT=1 web/e2e/run-e2e.sh           # the migrator and the API are already built in Release (CI hands them over)
 #
 # Requirements: Docker or Podman, .NET 10 SDK, Node 26 and npm, curl. The Playwright browser
 # comes from `npx playwright install chromium` (once).
@@ -90,6 +91,13 @@ if [[ "$E2E_DEPLOYED" == "1" ]]; then API_PORT="$DEPLOYED_PORT"; WEB_ORIGIN="htt
 WEB_APP_ROOT=""
 
 build_projects() {
+  if [[ "${E2E_BUILT:-0}" == "1" ]]; then
+    for project in StarterApp.DbMigrator StarterApp.Api; do
+      [[ -f "$REPO_ROOT/src/$project/bin/Release/net10.0/$project.dll" ]] || { err "E2E_BUILT=1 but src/$project has no Release build; nothing was started."; exit 1; }
+    done
+    log "E2E_BUILT=1: the migrator and the API are already built (Release); not building them"
+    return
+  fi
   # Built before anything starts, with the compiler shown: `dotnet run` would compile silently inside the readiness wait.
   log "Building the migrator and the API (Release)"
   dotnet build "$REPO_ROOT/src/StarterApp.DbMigrator" -c Release || { err "dotnet build of src/StarterApp.DbMigrator failed; nothing was started."; exit 1; }

@@ -59,7 +59,8 @@ public partial class TestSplitConventionTests
         var ci = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "workflows", "ci.yml"));
         var filters = FastFilters();
 
-        Assert.Contains("dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --configuration Release --verbosity normal --filter \"${{ matrix.filter }}\"", ci, StringComparison.Ordinal);
+        Assert.Contains("dotnet test tests/StarterApp.Tests/bin/Release/net10.0/StarterApp.Tests.dll --logger \"console;verbosity=normal\" --filter \"${{ matrix.filter }}\"", ci, StringComparison.Ordinal);
+        Assert.Contains("tests/StarterApp.Tests/bin/Release/net10.0 ", File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "actions", "build-output", "build-output.sh")), StringComparison.Ordinal);
         Assert.Equal(filters[0].Filter, filters[1].Filter);
         Assert.Equal(Shards().Count, Shards().Select(shard => shard.Name).Distinct().Count());
     }

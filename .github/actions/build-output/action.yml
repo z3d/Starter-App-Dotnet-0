@@ -1,0 +1,40 @@
+name: Hand over or take the build
+description: >-
+  On the self-hosted runners, which share one machine and one filesystem, the build job hands its
+  Release output (the test project's, the API's and the migrator's bin) to a folder keyed by
+  repository, commit and run, and a later job of the same run copies it into its own checkout
+  instead of compiling the solution again. A job that finds nothing, finds another commit, or runs
+  on a GitHub-hosted runner builds as before; the log says which path it took (build-output.sh).
+
+inputs:
+  mode:
+    description: "hand-over (the build job, after it builds) or take (a later job, after checkout)"
+    required: true
+  build-if-not-taken:
+    description: "take: run ./.github/actions/dotnet-build when nothing was taken; 'false' leaves the build to the caller"
+    default: 'true'
+
+outputs:
+  taken:
+    description: "'true' when this job took the handed-over build"
+    value: ${{ steps.output.outputs.taken }}
+
+runs:
+  using: composite
+  steps:
+    - id: output
+      shell: bash
+      env:
+        RUNNER_KIND: ${{ runner.environment }}
+        MODE: ${{ inputs.mode }}
+      run: bash "$GITHUB_ACTION_PATH/build-output.sh" "$MODE"
+
+    - name: Setup .NET
+      if: inputs.mode == 'take' && (steps.output.outputs.taken == 'true' || inputs.build-if-not-taken != 'true')
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: '10.0.x'
+
+    - name: Build, since nothing was taken
+      if: inputs.mode == 'take' && steps.output.outputs.taken != 'true' && inputs.build-if-not-taken == 'true'
+      uses: ./.github/actions/dotnet-build
