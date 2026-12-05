@@ -1,6 +1,7 @@
 name: Restore and build
 description: >-
-  Shared .NET setup: SDK, locked-mode restore, Release build of the solution or of one project.
+  Shared .NET setup: SDK, locked-mode restore, and a Release build of the solution or of one project
+  unless build is 'false'.
   Checkout stays in the caller so job-specific steps can run before the SDK is installed. The NuGet
   cache is used only on GitHub-hosted runners: each self-hosted runner keeps its own NUGET_PACKAGES
   folder, and there the cache only cost a tar and upload of the whole package folder after the job.
@@ -9,6 +10,9 @@ inputs:
   project:
     description: "A project to build instead of the whole solution"
     default: ''
+  build:
+    description: "'false' stops after the restore"
+    default: 'true'
 
 runs:
   using: composite
@@ -27,6 +31,7 @@ runs:
       run: dotnet restore $PROJECT --locked-mode
 
     - name: Build
+      if: inputs.build == 'true'
       shell: bash
       env:
         PROJECT: ${{ inputs.project }}

@@ -245,6 +245,25 @@ public sealed class HookScriptTests : IDisposable
     }
 
     [Fact]
+    public void Ci_VerifiesFormattingAsThePrePushGateDoes_InAJobBesideTheBuild()
+    {
+        var ci = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "workflows", "ci.yml"));
+        var gate = Regex.Match(File.ReadAllText(Path.Combine(GitHooksDirectory, "pre-push")), @"^(dotnet format [^|\n]*?) \|\|", RegexOptions.Multiline);
+        var jobs = Regex.Split(ci[ci.IndexOf("\njobs:\n", StringComparison.Ordinal)..], @"^  (?=[A-Za-z0-9_-]+:\s*$)", RegexOptions.Multiline)
+            .Skip(1)
+            .ToDictionary(block => block[..block.IndexOf(':', StringComparison.Ordinal)], block => block);
+        var formatting = jobs.Where(job => job.Value.Contains("run: dotnet format", StringComparison.Ordinal)).ToList();
+
+        Assert.True(gate.Success, ".githooks/pre-push runs no dotnet format.");
+        Assert.True(formatting.Count == 1, "ci.yml should run dotnet format in one job; it runs it in: " + string.Join(", ", formatting.Select(job => job.Key)));
+        var (name, steps) = formatting[0];
+        Assert.True(name != "build", "ci.yml's build job runs dotnet format; it belongs in a job of its own, so the build's limit does not carry it.");
+        Assert.True(!steps.Contains("needs:", StringComparison.Ordinal), $"ci.yml's {name} job waits on another job, which can skip it.");
+        Assert.True(steps.Contains("./.github/actions/dotnet-build", StringComparison.Ordinal), $"ci.yml's {name} job does not restore; dotnet format on an unrestored tree reports every using as unnecessary.");
+        Assert.True(steps.Contains("run: " + gate.Groups[1].Value + "\n", StringComparison.Ordinal), $"ci.yml's {name} job should run the pre-push gate's check, `{gate.Groups[1].Value}`, over the whole solution.");
+    }
+
+    [Fact]
     public void PreCommit_ChecksTheWhitespaceOfTheCSharpFilesTheCommitChanges()
     {
         var repo = NewRestoredRepository();
