@@ -1,6 +1,7 @@
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class OrderApiTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

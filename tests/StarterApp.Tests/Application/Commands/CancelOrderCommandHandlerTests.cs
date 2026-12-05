@@ -2,6 +2,7 @@
 namespace StarterApp.Tests.Application.Commands;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class CancelOrderCommandHandlerTests : PostgresCommandHandlerTestBase
 {
     public CancelOrderCommandHandlerTests(ApiTestFixture fixture)

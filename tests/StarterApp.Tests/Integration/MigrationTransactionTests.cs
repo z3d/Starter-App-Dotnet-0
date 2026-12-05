@@ -3,6 +3,7 @@ using DbUp.Engine;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class MigrationTransactionTests
 {
     private static readonly MigrationSessionOptions ShortTimeouts = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));

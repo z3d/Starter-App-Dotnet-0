@@ -5,6 +5,7 @@ using static StarterApp.Tests.Conventions.TenantRowSecurityRules;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class TenantRowSecurityTests : IAsyncLifetime
 {
     private const string TenantA = "rls-tenant-a";

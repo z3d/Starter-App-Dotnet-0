@@ -7,6 +7,7 @@ namespace StarterApp.Tests.Integration;
 // (1) retry idempotency on a commit-unknown transient failover, and (2) no oversell under concurrent
 // reservation of the last unit (the atomic UPDATE ... WHERE Stock >= qty).
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class CreateOrderConcurrencyIntegrationTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

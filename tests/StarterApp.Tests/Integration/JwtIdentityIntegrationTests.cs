@@ -6,6 +6,7 @@ namespace StarterApp.Tests.Integration;
 // JwtBearer handler: token absence, expiry, audience/issuer mismatch, and signature failure all
 // end in 401 before any handler runs; scope and amr gaps end in 403 at the endpoint filters.
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class JwtIdentityIntegrationTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

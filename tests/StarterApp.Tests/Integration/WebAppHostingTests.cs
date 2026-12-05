@@ -3,6 +3,7 @@ using System.Text;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class WebAppHostingTests
 {
     private readonly ApiTestFixture _fixture;

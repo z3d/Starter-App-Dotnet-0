@@ -7,6 +7,7 @@ using StarterApp.Application.Queries;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class AssistantApiTests : IAsyncLifetime
 {
     // AssistantRecordings/README.md says what these are and what they are not.

@@ -1,6 +1,7 @@
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class OutboxReplayTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class JobRunRecorderTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

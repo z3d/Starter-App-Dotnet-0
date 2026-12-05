@@ -4,6 +4,7 @@ using StarterApp.Application.Infrastructure.HealthChecks;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class DatabaseSchemaHealthCheckTests
 {
     private static readonly string[] Expected = ["0001_Expand_First.sql", "0002_Expand_Second.sql"];

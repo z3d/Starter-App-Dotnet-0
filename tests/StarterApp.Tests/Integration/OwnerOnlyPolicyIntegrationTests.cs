@@ -1,6 +1,7 @@
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class OwnerOnlyPolicyIntegrationTests : IAsyncLifetime
 {
     private const string OtherSubject = "other-user-01";

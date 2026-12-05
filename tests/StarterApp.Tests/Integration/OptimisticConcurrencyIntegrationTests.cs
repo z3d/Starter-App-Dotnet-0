@@ -5,6 +5,7 @@ namespace StarterApp.Tests.Integration;
 // against real PostgreSQL: two contexts load the same row, the first write wins, the second write
 // carries a stale xmin and must surface DbUpdateConcurrencyException — which the API maps to 409.
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class OptimisticConcurrencyIntegrationTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

@@ -11,6 +11,7 @@ namespace StarterApp.Tests.Integration;
 // The bearer handler fetches the provider's discovery document and keys through a real ConfigurationManager here,
 // so a provider that cannot be reached is told apart from a token that is wrong.
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class IdentityProviderOutageTests
 {
     private readonly ApiTestFixture _fixture;

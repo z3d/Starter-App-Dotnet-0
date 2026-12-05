@@ -256,7 +256,7 @@ public sealed class HookScriptTests : IDisposable
 
         Assert.True(result.ExitCode == 0, result.Error);
         Assert.Equal(
-            ["dotnet format whitespace --folder --verify-no-changes --verbosity minimal --include src/Code.cs src/Untracked.cs", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration"],
+            ["dotnet format whitespace --folder --verify-no-changes --verbosity minimal --include src/Code.cs src/Untracked.cs", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration"],
             DotnetCommands());
     }
 
@@ -270,7 +270,7 @@ public sealed class HookScriptTests : IDisposable
         var result = RunPreCommit(repo, "git commit -am 'Web only'");
 
         Assert.True(result.ExitCode == 0, result.Error);
-        Assert.Equal(["dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration"], DotnetCommands());
+        Assert.Equal(["dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration"], DotnetCommands());
     }
 
     [Theory]
@@ -308,7 +308,7 @@ public sealed class HookScriptTests : IDisposable
         Assert.True(first.ExitCode == 0, first.Error);
         Assert.True(second.ExitCode == 0, second.Error);
         Assert.Contains("restoring first", first.Error, StringComparison.Ordinal);
-        Assert.Equal(["dotnet restore", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter FullyQualifiedName!~Integration"], DotnetCommands());
+        Assert.Equal(["dotnet restore", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration"], DotnetCommands());
     }
 
     [Fact]

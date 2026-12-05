@@ -1,6 +1,7 @@
 namespace StarterApp.Tests.Application.Commands;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class CreateCustomerCommandHandlerTests : PostgresCommandHandlerTestBase
 {
     public CreateCustomerCommandHandlerTests(ApiTestFixture fixture)

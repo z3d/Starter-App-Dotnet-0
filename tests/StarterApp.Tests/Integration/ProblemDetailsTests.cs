@@ -2,6 +2,7 @@
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class ProblemDetailsTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

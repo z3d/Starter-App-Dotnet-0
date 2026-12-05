@@ -3,6 +3,7 @@ using DbUp.Helpers;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class PerfSeedScriptTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

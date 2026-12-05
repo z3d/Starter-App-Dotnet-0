@@ -44,19 +44,21 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+    - uses: ./.github/actions/runner-facts
+
     - uses: ./.github/actions/dotnet-build
 
     - name: Verify formatting
       run: dotnet format --verify-no-changes --verbosity minimal --no-restore
 
-    # DB-backed command/query handler tests share a Testcontainers PostgreSQL fixture even
-    # though they are not named *Integration*, so the unit step also needs the image.
-    - uses: ./.github/actions/pull-postgres
-
     - name: Unit tests
-      # Aspire facts are [AspireFact] and skip themselves unless STARTERAPP_ASPIRE_TESTS is set,
-      # so no filter is needed to keep the distributed rig out of this job.
-      run: dotnet test --no-build --configuration Release --verbosity normal --filter "FullyQualifiedName!~Integration" --collect:"XPlat Code Coverage" --results-directory TestResults
+      # Everything off the shared PostgreSQL and web host; a class on it carries [Trait("Category", "Integration")] (TestSplitConventionTests).
+      # Aspire facts are [AspireFact] and skip themselves unless STARTERAPP_ASPIRE_TESTS is set.
+      run: dotnet test --no-build --configuration Release --verbosity normal --filter "Category!=Integration" --collect:"XPlat Code Coverage" --results-directory TestResults
+
+    - name: Runner facts at the end
+      if: always()
+      uses: ./.github/actions/runner-facts
 
     - name: Upload coverage
       if: always() && !env.ACT
@@ -115,6 +117,8 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+    - uses: ./.github/actions/runner-facts
+
     - uses: ./.github/actions/dotnet-build
 
     - uses: ./.github/actions/pull-postgres
@@ -168,20 +172,34 @@ jobs:
           web/e2e-logs
         retention-days: 7
 
+  # One shard here; a product lists more, and the last takes every test no other names (TestSplitConventionTests checks each runs once).
   integration:
+    name: integration (${{ matrix.shard }})
     runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: all
+            filter: "Category=Integration"
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/runner-facts
 
     - uses: ./.github/actions/dotnet-build
 
     - uses: ./.github/actions/pull-postgres
 
     - name: Integration tests
-      run: dotnet test --no-build --configuration Release --verbosity normal --filter "FullyQualifiedName~Integration"
+      run: dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --configuration Release --verbosity normal --filter "${{ matrix.filter }}"
+
+    - name: Runner facts at the end
+      if: always()
+      uses: ./.github/actions/runner-facts
 
   aspire:
     runs-on: ${{ fromJSON(vars.RUNS_ON && github.actor != 'dependabot[bot]' && vars.RUNS_ON || '"ubuntu-latest"') }}
@@ -192,6 +210,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/runner-facts
 
     - uses: ./.github/actions/dotnet-build
 

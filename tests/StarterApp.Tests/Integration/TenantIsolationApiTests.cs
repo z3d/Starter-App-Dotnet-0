@@ -4,6 +4,7 @@ namespace StarterApp.Tests.Integration;
 
 // Another tenant's row answers exactly as a row that does not exist, through every route, so a caller cannot tell which ids are taken.
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class TenantIsolationApiTests : IAsyncLifetime
 {
     private const string OtherTenant = "other-tenant-02";

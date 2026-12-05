@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class SettingsApiTests : IAsyncLifetime
 {
     private const string Path = "/api/v1/settings/appearance";

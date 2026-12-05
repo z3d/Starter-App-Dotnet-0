@@ -4,6 +4,7 @@ namespace StarterApp.Tests.Integration;
 
 // Every /api/v1 route, through the real host. The convention tests check the metadata; this checks what a caller gets.
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class RouteRefusalTests : IAsyncLifetime
 {
     private readonly ApiTestFixture _fixture;

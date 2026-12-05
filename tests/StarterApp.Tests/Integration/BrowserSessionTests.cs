@@ -11,6 +11,7 @@ using StarterApp.Application.Infrastructure.Identity.Session;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class BrowserSessionTests
 {
     private const string WebOrigin = "https://web.example.test";

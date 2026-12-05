@@ -2,6 +2,7 @@
 namespace StarterApp.Tests.Application.Commands;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class UpdateOrderStatusCommandHandlerTests : PostgresCommandHandlerTestBase
 {
     public UpdateOrderStatusCommandHandlerTests(ApiTestFixture fixture)

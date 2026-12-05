@@ -138,5 +138,5 @@ if [ "$restore" = 1 ]; then
   done < <(git ls-files '*.csproj')
 fi
 dotnet build --no-restore \
-  && dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter "FullyQualifiedName!~Integration" \
+  && dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter "Category!=Integration" \
   || exit 2

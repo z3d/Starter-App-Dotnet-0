@@ -5,6 +5,7 @@ using Microsoft.OpenApi;
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public class OpenApiSecurityTests
 {
     private readonly ApiTestFixture _fixture;
