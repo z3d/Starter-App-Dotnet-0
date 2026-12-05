@@ -19,7 +19,7 @@ With only `DOCKER_HOST` set, every test fails creating Ryuk, and the containers 
 dotnet run --project dev/StarterApp.AppHost        # the full stack; the dashboard opens at https://localhost:17113
 cd web && npm install && npm run dev               # the web app alone at http://localhost:5173 (the AppHost starts it too)
 dotnet test                                        # everything; integration and Aspire tests need the container engine
-dotnet test --filter "FullyQualifiedName!~Integration"   # unit, convention and fuzz tests only
+dotnet test --filter "Category!=Integration"             # unit, convention and fuzz tests only; no container engine
 ```
 
 The AppHost boots a dev Keycloak with the committed `starterapp` realm and points the API's `Identity:Authority` at it, so local development exercises the exact production path: OIDC discovery, a JWKS fetch and RS256 verification inside the API. There is no unsigned or bypass mode in any environment. The web app signs you in with the authorization code flow and PKCE, shows the claims the API will verify, then drives product, customer and order through the generated client. Sign in again without `orders:write` to watch the API refuse the order from the token's scopes alone, or as `password-only` to watch a write answer the step-up challenge and send you back for the second factor. The dev users and the `starterapp-dev` client are committed, well-known credentials under `dev/StarterApp.AppHost/Realms/`.
@@ -50,7 +50,7 @@ The sample domain is owner-scoped end to end: products, customers and orders bel
 
 **Operations.** Liveness and readiness probes plus durable dependency checks for the database, cache, Service Bus and archive store; distributed tracing, metrics and structured logging through Aspire's service defaults; feature toggles that fail closed; a smoke test for a live deployment; read-only support SQL under `scripts/reporting/`; recurring async-failure patterns under `docs/investigations/`.
 
-**Security and supply chain.** Chiseled, digest-pinned, non-root container images for the API, migrator, Functions and web app, built and Trivy-scanned in CI and published to GHCR after a green run; CodeQL; full-history secret scanning with a pinned gitleaks; an OWASP ZAP DAST run with a cross-owner IDOR probe; a nightly k6 gate against a seeded volume; locked-mode restore with central package versions, a restricted feed and a pinned SDK; pinned GitHub Actions. When published, every dependency is reached with a managed identity and nothing is given a key.
+**Security and supply chain.** Chiseled, digest-pinned, non-root container images for the API (which serves the web app), the migrator and Functions, each built and Trivy-scanned in its own CI job and published to GHCR after a green run; CodeQL; full-history secret scanning with a pinned gitleaks; an OWASP ZAP DAST run with a cross-owner IDOR probe; a nightly k6 gate against a seeded volume; locked-mode restore with central package versions, a restricted feed and a pinned SDK; pinned GitHub Actions. When published, every dependency is reached with a managed identity and nothing is given a key.
 
 **Testing.** Unit, convention, property-based (FsCheck), fuzz and Testcontainers integration tests in one project; Aspire end-to-end tests opted into with `STARTERAPP_ASPIRE_TESTS=true`; Vitest for the web helpers and Playwright against a stack `web/e2e/run-e2e.sh` boots itself.
 
@@ -87,7 +87,7 @@ Copy the repository, rename the solution, then follow [docs/DERIVATION-PRUNING.m
 
 Every change is formatted, built and tested before it is committed, and every agent commit carries `Harness:` and `Model:` trailers, enforced by `.githooks/commit-msg`. Several agents may share one checkout, so work happens in a worktree that ends merged or abandoned; the hooks under `.claude/hooks/` say when one is parked. [AGENTS.md](AGENTS.md) has the commands and the rules.
 
-CI runs locally with [act](https://github.com/nektos/act): plain `act` uses the flags in `.actrc`; run a targeted job when the local engine cannot carry the whole workflow.
+CI builds once: on a self-hosted runner the build job hands its Release output to the integration shards and the browser tests, which do not compile again; on a GitHub-hosted runner each job builds for itself ([docs/runbooks/ci-test-split.md](docs/runbooks/ci-test-split.md)). CI runs locally with [act](https://github.com/nektos/act): plain `act` uses the flags in `.actrc`; run a targeted job when the local engine cannot carry the whole workflow.
 
 ## Documentation
 

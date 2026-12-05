@@ -10,7 +10,7 @@ This codebase is maintained by AI agents, so it favours **mechanical rules over 
 dotnet format
 dotnet build
 dotnet test
-dotnet test --filter "FullyQualifiedName!~Integration"                  # fast: unit + convention + fuzz (its DB-backed handler tests need Docker)
+dotnet test --filter "Category!=Integration"                             # fast: unit + convention + fuzz; no container engine needed
 STARTERAPP_ASPIRE_TESTS=true dotnet test tests/StarterApp.AppHost.Tests  # Aspire end-to-end; skipped unless opted in
 dotnet restore                                                            # locked mode is the default
 dotnet restore --force-evaluate                                           # only after an intentional dependency change
@@ -115,6 +115,7 @@ Each of these cost a session, and none shows up in a diff. The traps that bite o
 | Replaying a stuck or dead-lettered event | `docs/runbooks/event-replay.md` |
 | A scheduled job failed or didn't run; the alert queries | `docs/runbooks/scheduled-jobs.md` |
 | A derived project taking the in-process worker: what moves, the three quiet breaks, removing a worker that calls the API | `docs/runbooks/worker-in-process.md` |
+| A derived project taking the CI test split, the build hand-over and the longer waits: what it must tag, size and set | `docs/runbooks/ci-test-split.md` |
 | A deployment that forces a tenant policy or moves the API and worker to their own logins (not a rolling one) | `docs/runbooks/deployment.md` |
 | Recurring async-failure patterns and known defects | `docs/investigations/README.md` |
 | Perf gate, security scan | `tests/k6/README.md`, `dast/README.md` |
@@ -124,6 +125,6 @@ Each of these cost a session, and none shows up in a diff. The traps that bite o
 | Read-only support SQL | `scripts/reporting/` |
 | Reviewer subagents and the branch-review workflow | `.claude/agents/`, `.claude/workflows/architect-review.js` |
 
-`.githooks/pre-push` runs the full gate before any push, for every harness and for a person. `.claude/hooks/pre-commit.sh` checks the whitespace of the C# files the commit changes (`dotnet format whitespace`, about a second), builds, and runs the fast tests (everything but `Integration`) before any command that runs `git commit` (also after `cd <dir> &&` or as `git -C <dir> commit`), in the tree the commit lands in. `permissions.deny` in `.claude/settings.json` refuses reading or editing `.env*`, `appsettings.Development.json`, `secrets/**` and key material, and editing a lock file; the harness enforces it for its file tools, not for a shell command that writes the file. Neither is a substitute for care, and nothing prompts before a destructive command.
+`.githooks/pre-push` runs the full gate before any push, for every harness and for a person. `.claude/hooks/pre-commit.sh` checks the whitespace of the C# files the commit changes (`dotnet format whitespace`, about a second), builds, and runs the fast tests (`Category!=Integration`: a class on the shared database fixture carries that trait, `TestSplitConventionTests`) before any command that runs `git commit` (also after `cd <dir> &&` or as `git -C <dir> commit`), in the tree the commit lands in. `permissions.deny` in `.claude/settings.json` refuses reading or editing `.env*`, `appsettings.Development.json`, `secrets/**` and key material, and editing a lock file; the harness enforces it for its file tools, not for a shell command that writes the file. Neither is a substitute for care, and nothing prompts before a destructive command.
 
 This file is the one set of instructions for every agent harness. Claude Code (v2.1.277 and later) reads `AGENTS.md` by itself only when no `CLAUDE.md` or `CLAUDE.local.md` sits in the working directory or above it; the one-line `@AGENTS.md` import in `CLAUDE.md` makes it read this file whichever of those exist, and in a session that cannot read `AGENTS.md` directly, and the import never loads it twice. There is no mirror to keep in step; edit this file, `.claude/rules/` and `.claude/skills/` only.

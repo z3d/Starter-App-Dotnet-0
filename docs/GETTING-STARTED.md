@@ -123,7 +123,7 @@ through a product, a customer and an order, and shows the token's claims and the
 
 ```bash
 dotnet test                                                                # everything; needs Docker
-dotnet test --filter "FullyQualifiedName!~Integration"                  # unit + convention + fuzz; its DB-backed handler tests still need Docker
+dotnet test --filter "Category!=Integration"                             # unit + convention + fuzz; no container engine needed
 STARTERAPP_ASPIRE_TESTS=true dotnet test tests/StarterApp.AppHost.Tests  # Aspire end-to-end
 ```
 
@@ -132,10 +132,21 @@ once per collection. They are `[AspireFact]`s: skipped, and reported as skipped,
 `STARTERAPP_ASPIRE_TESTS=true` is set. Which project a new test belongs in is covered by
 `.claude/skills/testing-strategy/SKILL.md`.
 
+A test class on the shared database and web host (`ApiTestFixture` or `TestDatabaseFixture`) carries
+`[Trait("Category", "Integration")]` whatever its namespace, so the fast filter leaves it out;
+`TestSplitConventionTests` fails a class that uses the fixture without it.
+
+In CI the build job builds the solution once and runs the fast tests. On a self-hosted runner it hands
+its Release output to the `integration` shards and the browser job, which take it instead of compiling
+again (`.github/actions/build-output`); a shard runs the test DLL with its filter. A job that finds no
+output for its commit, and every job on a GitHub-hosted runner, builds for itself, and its log says
+which it did. The Aspire job always builds its own test project. How a derived project tags its tests,
+sizes its shards and picks its runners is in `docs/runbooks/ci-test-split.md`.
+
 ## Container images
 
 Aspire uses the Functions Dockerfile directly; the other images exist for deployment and are
-validated in CI. The API image also builds the web app and serves it on its own origin
+validated in CI, each built and Trivy-scanned in its own `docker-build` job. The API image also builds the web app and serves it on its own origin
 (`docs/decisions/2026-12-04-the-api-serves-the-web-app.md`). To build them locally from the repo root:
 
 ```bash

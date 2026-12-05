@@ -23,7 +23,7 @@ Aspire is the supported local orchestration path, but every path must also work 
 - **Connection strings** standardize on the `database` key. Aspire injects it for local orchestration; real container deployments must provide it explicitly.
 - **Health checks** — the probes (`/health/liveness`, `/health/readiness`, in `ProbeEndpoints`) are mapped unconditionally, because container platforms probe readiness and liveness outside Development.
 - **Service registration** — all DI registrations must work with no Aspire service discovery present. Use conditional checks or fallback defaults; Service Bus and Redis both no-op without their connection strings for exactly this reason.
-- **Image validation** — CI builds the API, DbMigrator, and Functions images with direct `docker build -f … .` commands, so those paths must stay buildable outside Aspire.
+- **Image validation** — CI builds the API, DbMigrator, and Functions images with direct `docker build -f … .` commands, one `docker-build` matrix job per image, so those paths must stay buildable outside Aspire.
 
 ## Local CI with act
 

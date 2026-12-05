@@ -8,7 +8,7 @@ Agents write every test in this repo, and a generated test costs nothing to writ
 2. **Would anyone notice if it were gone?** Name the bug it would catch. If you can't, it isn't a test yet.
 3. **Is it a copy?** Extend the existing test or add a case to its data before adding a twin under another name.
 4. **Does it protect something that hurts in production?** Money, a regulator's rule, a person's privacy, another tenant's data, a record that must not change. Those are kept even when they are slow.
-5. **How long does it take?** An agent reruns the fast set many times in one change. Anything that needs a container, a browser or a clock belongs outside it (`dotnet test --filter "FullyQualifiedName!~Integration"` is the fast set).
+5. **How long does it take?** An agent reruns the fast set many times in one change. Anything that needs a container, a browser or a clock belongs outside it (`dotnet test --filter "Category!=Integration"` is the fast set; a class on the shared database fixture carries that trait, whatever its namespace).
 
 ## It must be able to fail
 
