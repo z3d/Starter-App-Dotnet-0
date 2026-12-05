@@ -23,6 +23,7 @@ public sealed class AspireE2EFixture : IAsyncLifetime
     // of that gate: its image is rebuilt in-container whenever the source changes, which can
     // dwarf every other boot cost, and most facts never touch it. Facts that do consume the
     // subscriber container must await EnsureFunctionsReadyAsync() instead.
+    private static readonly TimeSpan BootTimeout = TimeSpan.FromMinutes(12);
     private static readonly TimeSpan ApiBootTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan FunctionsBootTimeout = TimeSpan.FromMinutes(10);
 
@@ -38,8 +39,22 @@ public sealed class AspireE2EFixture : IAsyncLifetime
         var appHost = await DistributedApplicationTestingBuilder
             .CreateAsync<Projects.StarterApp_AppHost>(["--EndToEnd:TimersOff=true"]);
         App = await appHost.BuildAsync();
-        await App.StartAsync();
 
+        var boot = BootAsync();
+        try
+        {
+            await boot.WaitAsync(BootTimeout);
+        }
+        catch (TimeoutException) when (!boot.IsCompleted)
+        {
+            // A resource that never starts can hold StartAsync itself, which has no limit of its own.
+            throw new TimeoutException($"The distributed app did not start and answer on the API's readiness probe within {BootTimeout}.\nEvery resource in the stack:\n" + DescribeResources());
+        }
+    }
+
+    private async Task BootAsync()
+    {
+        await App.StartAsync();
         using var apiClient = CreateAnonymousApiClient();
         await WaitForHttpOkAsync(apiClient, "/health/readiness", "api", ApiBootTimeout);
     }
