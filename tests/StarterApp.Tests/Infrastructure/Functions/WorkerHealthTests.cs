@@ -82,17 +82,29 @@ public class WorkerHealthTests
             .SelectMany(type => type.GetMethods())
             .SelectMany(method => method.GetParameters().Select(parameter => (Method: method, Trigger: parameter.GetCustomAttribute<HttpTriggerAttribute>())))
             .Where(pair => pair.Trigger is not null)
+            .OrderBy(pair => pair.Trigger!.Route, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(
-            [HealthFunction.LivenessRoute, HealthFunction.Route],
-            http.Select(pair => pair.Trigger!.Route).Order(StringComparer.Ordinal));
+        Assert.Equal([(typeof(LivenessFunction), LivenessFunction.Route), (typeof(HealthFunction), HealthFunction.Route)],
+            http.Select(pair => (pair.Method.DeclaringType, pair.Trigger!.Route)).ToList());
         Assert.All(http, pair =>
         {
-            Assert.Equal(typeof(HealthFunction), pair.Method.DeclaringType);
             Assert.Equal(["get"], pair.Trigger!.Methods ?? []);
             Assert.Equal(AuthorizationLevel.Anonymous, pair.Trigger.AuthLevel);
         });
+    }
+
+    // A constructor's parameter that cannot be built fails every call to the class, and this is the probe that restarts the worker.
+    [Fact]
+    public void TheLivenessCheck_TakesNothingThatCouldFail()
+    {
+        var run = typeof(LivenessFunction).GetMethod(nameof(LivenessFunction.RunAsync))!;
+
+        Assert.True(run.IsStatic);
+        Assert.Empty(typeof(LivenessFunction).GetConstructors().SelectMany(constructor => constructor.GetParameters()));
+        Assert.DoesNotContain(typeof(LivenessFunction).GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic), field => !field.IsLiteral);
+        Assert.All(run.GetParameters(), parameter =>
+            Assert.True(parameter.ParameterType == typeof(CancellationToken) || parameter.GetCustomAttribute<HttpTriggerAttribute>() is not null, parameter.Name));
     }
 
     [Fact]
@@ -103,6 +115,6 @@ public class WorkerHealthTests
 
         Assert.Contains($".WithHttpHealthCheck(\"/api/{HealthFunction.Route}\")", appHost);
         Assert.Contains($"\"/api/{HealthFunction.Route}\", \"functions\"", fixture);
-        Assert.Contains($"\"/api/{HealthFunction.LivenessRoute}\", \"functions\"", fixture);
+        Assert.Contains($"\"/api/{LivenessFunction.Route}\", \"functions\"", fixture);
     }
 }

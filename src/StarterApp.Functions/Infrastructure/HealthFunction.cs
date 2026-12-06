@@ -6,35 +6,20 @@ using Microsoft.Extensions.Logging;
 
 namespace StarterApp.Functions;
 
-// The worker's only HTTP addresses, both probes. Liveness checks nothing, so a Service Bus fault never restarts a running worker.
+// Readiness, for a probe before traffic and for alerts, never for a probe that restarts the worker: that one is LivenessFunction.
 public sealed class HealthFunction
 {
     public const string Route = "health/readiness";
-    public const string LivenessRoute = "health/liveness";
 
     private readonly WorkerHealth _health;
-    private readonly TimeProvider _timeProvider;
     private readonly string _build;
     private readonly ILogger<HealthFunction> _logger;
 
-    public HealthFunction(WorkerHealth health, TimeProvider timeProvider, IConfiguration configuration, ILogger<HealthFunction> logger)
+    public HealthFunction(WorkerHealth health, IConfiguration configuration, ILogger<HealthFunction> logger)
     {
         _health = health;
-        _timeProvider = timeProvider;
         _build = configuration["BUILD"] ?? "dev";
         _logger = logger;
-    }
-
-    [Function("LivenessFunction")]
-    public async Task<HttpResponseData> LivenessAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = LivenessRoute)] HttpRequestData request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var response = request.CreateResponse();
-        await response.WriteAsJsonAsync(new { status = "alive", timestampUtc = _timeProvider.GetUtcNow() }, cancellationToken);
-        return response;
     }
 
     [Function(nameof(HealthFunction))]
