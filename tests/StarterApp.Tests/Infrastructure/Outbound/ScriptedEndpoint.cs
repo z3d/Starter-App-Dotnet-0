@@ -6,6 +6,8 @@ namespace StarterApp.Tests.Infrastructure.Outbound;
 public sealed class ScriptedEndpoint(WatchedClock clock, string answerBody, CancellationToken ending) : HttpMessageHandler
 {
     private readonly ConcurrentQueue<Attempt> _attempts = new();
+    private readonly Lock _gate = new();
+    private readonly List<(int Number, TaskCompletionSource Arrived)> _awaited = [];
 
     public Func<int, HttpResponseMessage>? Answer { get; set; }
 
@@ -19,14 +21,30 @@ public sealed class ScriptedEndpoint(WatchedClock clock, string answerBody, Canc
 
     public async Task<Attempt> AttemptAsync(int number)
     {
-        await Waits.Until(() => _attempts.Count >= number, $"attempt {number} to arrive (seen {_attempts.Count})");
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            if (_attempts.Count >= number)
+                arrived.SetResult();
+            else
+                _awaited.Add((number, arrived));
+        }
+        await Waits.For(arrived.Task, () => $"attempt {number} to arrive (seen {_attempts.Count})");
         return Attempts[number - 1];
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var attempt = new Attempt(request.Method, request.RequestUri, clock.Elapsed, clock.ArmedCount, cancellationToken);
-        _attempts.Enqueue(attempt);
+        lock (_gate)
+        {
+            _attempts.Enqueue(attempt);
+            foreach (var awaited in _awaited.Where(awaited => awaited.Number <= _attempts.Count).ToList())
+            {
+                awaited.Arrived.SetResult();
+                _awaited.Remove(awaited);
+            }
+        }
 
         if (Stall)
         {

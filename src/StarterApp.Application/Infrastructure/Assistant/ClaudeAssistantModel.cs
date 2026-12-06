@@ -19,6 +19,8 @@ public sealed class ClaudeAssistantModel : IAssistantModel, IDisposable
         {
             ApiKey = options.Value.ApiKey,
             HttpClient = httpClientFactory.CreateClient(HttpClientName),
+            // The SDK's own per-attempt limit runs on the wall clock; the pipeline's attempt timeout and the turn budget run on TimeProvider.
+            Timeout = Timeout.InfiniteTimeSpan,
         };
         _budget = TimeSpan.FromSeconds(options.Value.TurnTimeoutSeconds);
         _time = time;

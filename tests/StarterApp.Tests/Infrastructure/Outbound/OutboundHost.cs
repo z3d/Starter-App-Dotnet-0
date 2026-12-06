@@ -1,6 +1,7 @@
 using Anthropic.Models.Messages;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using StarterApp.Application.Infrastructure.Assistant;
@@ -56,6 +57,8 @@ public sealed class OutboundHost : IAsyncDisposable
             ["Services:outbound-target:https:0"] = ResolvedAddress.ToString(),
         });
 
+        builder.Logging.ClearProviders();
+
         // The calls in src/StarterApp.Api/Program.cs that register outbound clients and their handlers, in its order.
         builder.AddServiceDefaults();
         builder.AddApplication(builder.Configuration.GetConnectionString("database")!);
@@ -110,14 +113,14 @@ public sealed class OutboundHost : IAsyncDisposable
         await _ending.CancelAsync();
         // Polly waits for a pipeline's unfinished calls on its own clock before disposing it, so the fake clock has to move.
         var disposed = _services.DisposeAsync().AsTask();
-        var deadline = DateTime.UtcNow + Waits.Real;
+        var deadline = DateTime.UtcNow + Waits.Hung;
         while (!disposed.IsCompleted && DateTime.UtcNow < deadline)
         {
             Clock.Advance(TimeSpan.FromSeconds(1));
             await Task.Delay(1);
         }
         if (!disposed.IsCompleted)
-            throw new TimeoutException($"The outbound host's services were not disposed within {Waits.Real} in real time.");
+            throw new TimeoutException($"The outbound host's services were not disposed within {Waits.Hung} in real time.");
         await disposed;
         Configuration.Dispose();
         _ending.Dispose();

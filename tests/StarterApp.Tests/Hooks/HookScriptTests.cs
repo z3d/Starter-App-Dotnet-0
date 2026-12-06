@@ -330,6 +330,26 @@ public sealed class HookScriptTests : IDisposable
         Assert.Equal(["dotnet restore", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration"], DotnetCommands());
     }
 
+    [Theory]
+    [InlineData("tests/StarterApp.Tests/packages.lock.json")]
+    [InlineData("Directory.Packages.props")]
+    public void PreCommit_RestoresOnce_WhenTheClockIsBehindWhatTheRestoreWasMadeFrom(string input)
+    {
+        var repo = NewRestoredRepository();
+        File.WriteAllText(Path.Combine(repo, input), "{}\n");
+        Commit(repo, "Dependencies");
+        File.SetLastWriteTimeUtc(Path.Combine(repo, input), DateTime.UtcNow.AddMinutes(10));
+        File.SetLastWriteTimeUtc(Path.Combine(repo, "tests", "StarterApp.Tests", "obj", "project.assets.json"), DateTime.UtcNow.AddDays(-30));
+        File.WriteAllText(Path.Combine(repo, "web", "package.json"), "{ }\n");
+
+        var first = RunPreCommit(repo, "git commit -am 'Change'");
+        var second = RunPreCommit(repo, "git commit -am 'Change'");
+
+        Assert.True(first.ExitCode == 0, first.Error);
+        Assert.True(second.ExitCode == 0, second.Error);
+        Assert.Equal(["dotnet restore", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration", "dotnet build --no-restore", "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --no-build --filter Category!=Integration"], DotnetCommands());
+    }
+
     [Fact]
     public void PrePush_RunsTheFullGateForACodeChange()
     {

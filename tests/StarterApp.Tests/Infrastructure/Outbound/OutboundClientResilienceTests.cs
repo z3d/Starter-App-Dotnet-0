@@ -129,6 +129,17 @@ public class OutboundClientResilienceTests
     }
 
     [Fact]
+    public async Task TheModelSdk_KeepsNoTimeLimitOfItsOwn()
+    {
+        await using var host = new OutboundHost();
+        var client = (Anthropic.AnthropicClient)typeof(ClaudeAssistantModel)
+            .GetField("_client", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(host.Assistant)!;
+
+        Assert.Equal(Timeout.InfiniteTimeSpan, client.Timeout);
+    }
+
+    [Fact]
     public async Task AModelTurn_IsPostedOnce_WhenTheModelSaysNotToRetry()
     {
         await using var host = new OutboundHost();

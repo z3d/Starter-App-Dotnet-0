@@ -131,10 +131,15 @@ while IFS= read -r proj; do
 done < <(git ls-files '*.csproj')
 if [ "$restore" = 1 ]; then
   dotnet restore || exit 2
-  # A restore with nothing to do leaves the file's date alone, and the next commit would restore again.
+  # A restore with nothing to do leaves the file's date alone, and a clock behind an input's date would stamp it older.
   while IFS= read -r proj; do
-    assets="$(dirname "$proj")/obj/project.assets.json"
-    [ -f "$assets" ] && touch "$assets"
+    dir=$(dirname "$proj")
+    assets="$dir/obj/project.assets.json"
+    [ -f "$assets" ] || continue
+    touch "$assets"
+    for input in "$proj" "$dir/packages.lock.json" Directory.Packages.props; do
+      [ -f "$input" ] && [ "$assets" -ot "$input" ] && touch -r "$input" "$assets"
+    done
   done < <(git ls-files '*.csproj')
 fi
 dotnet build --no-restore \
