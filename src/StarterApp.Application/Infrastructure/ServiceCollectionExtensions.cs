@@ -303,7 +303,7 @@ public static class ServiceCollectionExtensions
             environment.EnvironmentName == "Testing";
     }
 
-    // /health/readiness runs the checks tagged "ready". Service Bus and the archive are added only when they are configured.
+    // /health/readiness runs the checks tagged "ready". Only the database and its schema fail it: the API serves through the others being down, so they degrade.
     public static IServiceCollection AddApiHealthChecks(this IServiceCollection services, IConfiguration configuration)
     {
         var healthChecks = services.AddHealthChecks()
@@ -318,13 +318,13 @@ public static class ServiceCollectionExtensions
             healthChecks.AddCheck<DistributedCacheHealthCheck>("distributed-cache", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 
         if (!string.IsNullOrEmpty(configuration.GetConnectionString("servicebus")))
-            healthChecks.AddCheck<ServiceBusHealthCheck>("servicebus", tags: ["ready"]);
+            healthChecks.AddCheck<ServiceBusHealthCheck>("servicebus", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 
         if (StarterApp.ServiceDefaults.Payloads.PayloadArchiveConfiguration.IsConfigured(configuration))
         {
             // AddCheck<T> on its own creates a new instance on every run. Registering the type makes HealthCheckService reuse one.
             services.AddSingleton<PayloadArchiveHealthCheck>();
-            healthChecks.AddCheck<PayloadArchiveHealthCheck>("payload-archive", tags: ["ready"]);
+            healthChecks.AddCheck<PayloadArchiveHealthCheck>("payload-archive", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
         }
 
         return services;

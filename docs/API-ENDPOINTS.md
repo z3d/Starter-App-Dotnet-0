@@ -152,7 +152,7 @@ Valid statuses are `Pending`, `Confirmed`, `Processing`, `Shipped`, `Delivered`,
 | Method | Endpoint | Description | Response |
 |--------|----------|-------------|----------|
 | `GET` | `/health/liveness` | Liveness: the process answers with the time, nothing else is checked. For a probe that restarts an instance | `200 OK` |
-| `GET` | `/health/readiness` | Readiness: the database answers and holds this build's schema, and every configured dependency (Redis, Service Bus, payload archive) answers, each listed with its time. For the probe before traffic and for alerts | `200 OK` or `503 Service Unavailable` |
+| `GET` | `/health/readiness` | Readiness: every check, each listed with its status and time. `503` only when the database does not answer or does not hold this build's schema. Redis, Service Bus, the payload archive or session cleanup failing is `200` with `status` `Degraded` and the check named: the API serves through those. For the probe before traffic and for alerts, which read the body | `200 OK` or `503 Service Unavailable` |
 
 In Development, OpenAPI and Scalar are exposed through `MapOpenApi()` and `MapScalarApiReference()`.
 

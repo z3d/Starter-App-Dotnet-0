@@ -28,11 +28,11 @@ public sealed class DistributedCacheHealthCheck : IHealthCheck
             var roundTripped = await _cache.GetAsync(ProbeKey, cancellationToken);
             return roundTripped is not null
                 ? HealthCheckResult.Healthy("Distributed cache round-trip succeeded")
-                : HealthCheckResult.Unhealthy("Distributed cache wrote but did not read back the probe key");
+                : new HealthCheckResult(context.Registration.FailureStatus, "Distributed cache wrote but did not read back the probe key");
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy("Distributed cache is unreachable", ex);
+            return new HealthCheckResult(context.Registration.FailureStatus, "Distributed cache is unreachable", ex);
         }
     }
 }

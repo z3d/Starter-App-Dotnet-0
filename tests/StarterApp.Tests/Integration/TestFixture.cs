@@ -163,6 +163,9 @@ public class ApiTestFixture : WebApplicationFactory<IApiMarker>, IAsyncLifetime
     public InMemoryPayloadArchiveStore PayloadArchiveStore { get; } = new();
     public HttpClient Client { get; private set; } = null!;
 
+    // Set here so a BUILD variable on the machine running the tests is never what readiness names.
+    public const string Build = "build-under-test";
+
     // The administrator's: setup and checks that see every tenant.
     public string ConnectionString => _dbFixture.ConnectionString;
 
@@ -192,6 +195,7 @@ public class ApiTestFixture : WebApplicationFactory<IApiMarker>, IAsyncLifetime
             configuration.AddInMemoryCollection(TestJwtIdentity.Configuration);
             // Every test calls as one subject, so the per-subject limit would queue the suite a window at a time.
             configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:PermitLimit"] = "1000000" });
+            configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["BUILD"] = Build });
             configuration.AddInMemoryCollection(new Dictionary<string, string?> { [StarterApp.Application.Infrastructure.WebApp.WebAppHosting.RootSettingName] = WebAppTestFiles.Root });
         });
 

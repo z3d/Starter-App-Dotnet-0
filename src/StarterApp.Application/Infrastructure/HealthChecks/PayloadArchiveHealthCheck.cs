@@ -20,7 +20,7 @@ public sealed class PayloadArchiveHealthCheck : IHealthCheck
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         if (_container is null)
-            return HealthCheckResult.Unhealthy("Payload archive storage is not configured");
+            return new HealthCheckResult(context.Registration.FailureStatus, "Payload archive storage is not configured");
 
         try
         {
@@ -30,7 +30,7 @@ public sealed class PayloadArchiveHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy("Payload archive storage is unreachable", ex);
+            return new HealthCheckResult(context.Registration.FailureStatus, "Payload archive storage is unreachable", ex);
         }
     }
 }

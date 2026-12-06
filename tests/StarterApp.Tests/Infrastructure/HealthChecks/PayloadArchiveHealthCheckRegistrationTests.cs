@@ -37,6 +37,7 @@ public class PayloadArchiveHealthCheckRegistrationTests
         var registration = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value
             .Registrations.Single(r => r.Name == "payload-archive");
         Assert.Same(check, registration.Factory(provider));
+        Assert.Equal(HealthStatus.Degraded, registration.FailureStatus);
     }
 
     [Fact]

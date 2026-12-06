@@ -45,7 +45,7 @@ public class HealthEndpointTests : IAsyncLifetime
         var response = await _fixture.Client.GetAsync("/health/readiness");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("dev", Assert.Single(response.Headers.GetValues(StarterApp.Application.Infrastructure.ProbeEndpoints.BuildHeader)));
+        Assert.Equal(ApiTestFixture.Build, Assert.Single(response.Headers.GetValues(StarterApp.Application.Infrastructure.ProbeEndpoints.BuildHeader)));
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("Healthy", body.RootElement.GetProperty("status").GetString());
 

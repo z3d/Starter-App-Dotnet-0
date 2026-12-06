@@ -27,7 +27,7 @@ public sealed class ServiceBusHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy("Service Bus is unreachable", ex);
+            return new HealthCheckResult(context.Registration.FailureStatus, "Service Bus is unreachable", ex);
         }
     }
 }

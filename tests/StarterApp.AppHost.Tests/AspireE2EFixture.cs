@@ -56,7 +56,7 @@ public sealed class AspireE2EFixture : IAsyncLifetime
     {
         await App.StartAsync();
         using var apiClient = CreateAnonymousApiClient();
-        await WaitForHttpOkAsync(apiClient, "/health/readiness", "api", ApiBootTimeout);
+        await WaitForHttpOkAsync(apiClient, "/health/readiness", "api", ApiBootTimeout, ApiIsHealthy);
     }
 
     // Lazy and cached: only the facts that depend on the subscriber container pay for its
@@ -66,11 +66,16 @@ public sealed class AspireE2EFixture : IAsyncLifetime
     private async Task WaitForFunctionsAsync()
     {
         using var functionsClient = App.CreateHttpClient("functions");
-        await WaitForHttpOkAsync(functionsClient, "/api/health/readiness", "functions", FunctionsBootTimeout);
+        await WaitForHttpOkAsync(functionsClient, "/api/health/readiness", "functions", FunctionsBootTimeout, WorkerIsHealthy);
         await WaitForHttpOkAsync(functionsClient, "/api/health/liveness", "functions", FunctionsBootTimeout);
     }
 
-    private async Task WaitForHttpOkAsync(HttpClient client, string path, string resourceName, TimeSpan timeout)
+    // Readiness answers 200 while Service Bus or the archive is down, so the wait reads the body: the facts need them up.
+    private static bool ApiIsHealthy(JsonElement body) => body.GetProperty("status").GetString() == "Healthy";
+
+    private static bool WorkerIsHealthy(JsonElement body) => body.EnumerateObject().All(check => check.Value.GetString() == "healthy");
+
+    private async Task WaitForHttpOkAsync(HttpClient client, string path, string resourceName, TimeSpan timeout, Func<JsonElement, bool>? bodyIsHealthy = null)
     {
         var stopwatch = Stopwatch.StartNew();
         string lastOutcome = "no response yet";
@@ -81,12 +86,20 @@ public sealed class AspireE2EFixture : IAsyncLifetime
             {
                 using var attempt = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 using var response = await client.GetAsync(path, attempt.Token);
-                if (response.IsSuccessStatusCode)
+                if (response.IsSuccessStatusCode && bodyIsHealthy is null)
                     return;
 
-                lastOutcome = $"HTTP {(int)response.StatusCode}";
+                var body = await response.Content.ReadAsStringAsync(attempt.Token);
+                if (response.IsSuccessStatusCode)
+                {
+                    using var json = JsonDocument.Parse(body);
+                    if (bodyIsHealthy!(json.RootElement))
+                        return;
+                }
+
+                lastOutcome = $"HTTP {(int)response.StatusCode} {body}";
             }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
             {
                 lastOutcome = ex.GetType().Name;
             }

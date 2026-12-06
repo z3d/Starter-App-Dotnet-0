@@ -31,6 +31,48 @@ public class WorkerHealthTests
         Assert.Contains("servicebus-domain-events-email-notifications", checks.Keys);
         Assert.All(checks.Values, status => Assert.Equal("unhealthy (InvalidOperationException)", status));
         Assert.False(WorkerHealth.IsHealthy(checks));
+        Assert.False(WorkerHealth.IsReady(checks));
+    }
+
+    [Fact]
+    public async Task ACheckThatDegrades_IsNamedDegraded_AndTheWorkerStillAnswersReady()
+    {
+        var health = new WorkerHealth(
+        [
+            ("servicebus-domain-events-email-notifications", _ => throw new TimeoutException("namespace starterapp.servicebus.windows.net")),
+            ("database", _ => Task.CompletedTask),
+        ], TimeSpan.FromSeconds(5), new HashSet<string> { "servicebus-domain-events-email-notifications" });
+
+        var checks = await health.CheckAsync(CancellationToken.None);
+
+        Assert.Equal("degraded (TimeoutException)", checks["servicebus-domain-events-email-notifications"]);
+        Assert.Equal(WorkerHealth.Healthy, checks["database"]);
+        Assert.False(WorkerHealth.IsHealthy(checks));
+        Assert.True(WorkerHealth.IsReady(checks));
+    }
+
+    [Fact]
+    public async Task ADatabaseThatDoesNotAnswer_IsUnhealthy_WhateverServiceBusSays()
+    {
+        var serviceBus = StarterApp.ServiceDefaults.AzureClientAuthentication.CreateServiceBusClient("starterapp.servicebus.windows.net");
+        await serviceBus.DisposeAsync();
+
+        var checks = await WorkerHealth.For(serviceBus, database: null).CheckAsync(CancellationToken.None);
+
+        Assert.Equal("unhealthy (InvalidOperationException)", checks["database"]);
+        Assert.StartsWith("degraded (", checks["servicebus-domain-events-email-notifications"], StringComparison.Ordinal);
+        Assert.False(WorkerHealth.IsReady(checks));
+    }
+
+    [Fact]
+    public async Task ADegradedCheckThatHangs_TimesOutDegraded()
+    {
+        var health = new WorkerHealth([("hangs", token => Task.Delay(Timeout.InfiniteTimeSpan, token))], TimeSpan.FromMilliseconds(50), new HashSet<string> { "hangs" });
+
+        var checks = await health.CheckAsync(CancellationToken.None);
+
+        Assert.Equal("degraded (timed out)", checks["hangs"]);
+        Assert.True(WorkerHealth.IsReady(checks));
     }
 
     [Fact]
@@ -47,6 +89,7 @@ public class WorkerHealthTests
         Assert.Equal(WorkerHealth.Healthy, checks["reads"]);
         Assert.Equal("unhealthy (UnauthorizedAccessException)", checks["refused"]);
         Assert.False(WorkerHealth.IsHealthy(checks));
+        Assert.False(WorkerHealth.IsReady(checks));
     }
 
     [Fact]

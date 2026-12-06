@@ -36,8 +36,8 @@ health, logs, traces, and endpoints. The Scalar API reference is at `/scalar` on
 endpoint in Development.
 
 The Functions image is published for `linux/amd64`; on Apple Silicon it runs under emulation and
-starts slowly. It is ready when its `/api/health/readiness` answers 200; a 503 names the subscription or the
-database it cannot reach. Its `/api/health/liveness` answers 200 as soon as the host runs, and checks nothing. If the Service Bus emulator crash-loops or a container is stuck, follow
+starts slowly. It is ready when its `/api/health/readiness` answers 200 with every check `healthy`; a 503 means it cannot reach the
+database, and a 200 with a check `degraded` names a subscription it cannot read. Its `/api/health/liveness` answers 200 as soon as the host runs, and checks nothing. If the Service Bus emulator crash-loops or a container is stuck, follow
 `.claude/skills/development-workflow/SKILL.md`.
 
 Pass `--devtunnel` (or set `ENABLE_DEV_TUNNEL=true`) to expose the API through a dev tunnel for
