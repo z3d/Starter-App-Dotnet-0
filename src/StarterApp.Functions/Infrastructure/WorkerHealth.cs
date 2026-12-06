@@ -9,36 +9,26 @@ namespace StarterApp.Functions;
 public sealed class WorkerHealth
 {
     public const string Healthy = "healthy";
-    private const string Unhealthy = "unhealthy";
-    private const string Degraded = "degraded";
 
     // A probe waits no longer than this for one check; the Service Bus client's own wait is a minute.
     internal static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 
     private readonly IReadOnlyList<(string Name, Func<CancellationToken, Task> Check)> _checks;
     private readonly TimeSpan _timeout;
-    private readonly IReadOnlySet<string> _degradedWhenFailing;
 
-    internal WorkerHealth(IReadOnlyList<(string Name, Func<CancellationToken, Task> Check)> checks, TimeSpan timeout, IReadOnlySet<string>? degradedWhenFailing = null)
+    internal WorkerHealth(IReadOnlyList<(string Name, Func<CancellationToken, Task> Check)> checks, TimeSpan timeout)
     {
         _checks = checks;
         _timeout = timeout;
-        _degradedWhenFailing = degradedWhenFailing ?? new HashSet<string>();
     }
 
     public static WorkerHealth For(ServiceBusClient? serviceBus, NpgsqlDataSource? database)
     {
         var checks = new List<(string, Func<CancellationToken, Task>)>();
-        var degradedWhenFailing = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (topic, subscription) in Subscriptions(typeof(WorkerHealth).Assembly))
         {
-            var name = $"servicebus-{topic}-{subscription}";
-            // A Service Bus that does not answer is an outage the triggers wait out. No Service Bus setting is a worker that can never read a message.
-            if (serviceBus is not null)
-                degradedWhenFailing.Add(name);
-
-            checks.Add((name, async cancellationToken =>
+            checks.Add(($"servicebus-{topic}-{subscription}", async cancellationToken =>
             {
                 if (serviceBus is null)
                     throw new InvalidOperationException("The worker has no Service Bus setting.");
@@ -59,7 +49,7 @@ public sealed class WorkerHealth
         }
         ));
 
-        return new WorkerHealth(checks, CheckTimeout, degradedWhenFailing);
+        return new WorkerHealth(checks, CheckTimeout);
     }
 
     // Read from the triggers themselves, so a new subscriber is checked without a list to keep.
@@ -76,7 +66,7 @@ public sealed class WorkerHealth
 
     public async Task<IReadOnlyDictionary<string, string>> CheckAsync(CancellationToken cancellationToken)
     {
-        var statuses = await Task.WhenAll(_checks.Select(check => RunAsync(check.Name, check.Check, cancellationToken)));
+        var statuses = await Task.WhenAll(_checks.Select(check => RunAsync(check.Check, cancellationToken)));
         return _checks.Select((check, index) => (check.Name, Status: statuses[index]))
             .ToDictionary(pair => pair.Name, pair => pair.Status, StringComparer.Ordinal);
     }
@@ -87,16 +77,9 @@ public sealed class WorkerHealth
         return checks.Values.All(status => status == Healthy);
     }
 
-    public static bool IsReady(IReadOnlyDictionary<string, string> checks)
-    {
-        ArgumentNullException.ThrowIfNull(checks);
-        return !checks.Values.Any(status => status.StartsWith(Unhealthy, StringComparison.Ordinal));
-    }
-
     // Only the exception's type is given: the address takes no sign-in, and a message can name hosts or principals.
-    private async Task<string> RunAsync(string name, Func<CancellationToken, Task> check, CancellationToken cancellationToken)
+    private async Task<string> RunAsync(Func<CancellationToken, Task> check, CancellationToken cancellationToken)
     {
-        var failed = _degradedWhenFailing.Contains(name) ? Degraded : Unhealthy;
         using var deadline = new CancellationTokenSource(_timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
@@ -106,11 +89,11 @@ public sealed class WorkerHealth
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            return $"{failed} (timed out)";
+            return "unhealthy (timed out)";
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return $"{failed} ({exception.GetType().Name})";
+            return $"unhealthy ({exception.GetType().Name})";
         }
     }
 }

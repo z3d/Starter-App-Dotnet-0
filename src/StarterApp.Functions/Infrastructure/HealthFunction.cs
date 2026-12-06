@@ -30,15 +30,15 @@ public sealed class HealthFunction
         ArgumentNullException.ThrowIfNull(request);
 
         var checks = await _health.CheckAsync(cancellationToken);
-        var ready = WorkerHealth.IsReady(checks);
-        if (!WorkerHealth.IsHealthy(checks))
-            _logger.Log(ready ? LogLevel.Warning : LogLevel.Error, "Worker health check failed: {Checks}", string.Join("; ", checks.Select(check => $"{check.Key}: {check.Value}")));
+        var healthy = WorkerHealth.IsHealthy(checks);
+        if (!healthy)
+            _logger.LogError("Worker health check failed: {Checks}", string.Join("; ", checks.Select(check => $"{check.Key}: {check.Value}")));
 
         var response = request.CreateResponse();
         response.Headers.Add("X-Build", _build);
         await response.WriteAsJsonAsync(checks, cancellationToken);
         // WriteAsJsonAsync sets 200, so the status goes on afterwards.
-        response.StatusCode = ready ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable;
+        response.StatusCode = healthy ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable;
         return response;
     }
 }
