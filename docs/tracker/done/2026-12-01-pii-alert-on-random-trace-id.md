@@ -5,7 +5,7 @@
 - **Waits on:** nothing
 - **Done:** 2026-12-01
 
-NovatedLeasing's scheduled DAST of 29 November and Tutoring's of 30 November each failed on one High PII Disclosure (rule 10062): `6720278998544` and `507186533828`, both in 405 problem responses to the scan's wrong-method probes. Each was a digit run inside the problem's `traceId`, which is random hex: a scan sends thousands of error requests, and now and then one id's digits run 12 or more long and pass the Luhn check. NovatedLeasing's rerun passed.
+The scheduled DAST of two products built from this template, one on 29 November and one on 30 November, each failed on one High PII Disclosure (rule 10062): `6720278998544` and `507186533828`, both in 405 problem responses to the scan's wrong-method probes. Each was a digit run inside the problem's `traceId`, which is random hex: a scan sends thousands of error requests, and now and then one id's digits run 12 or more long and pass the Luhn check. The first product's rerun passed.
 
 ## What was wrong
 
