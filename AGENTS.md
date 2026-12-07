@@ -29,7 +29,7 @@ Harness: Claude Code
 Model: claude-fable-5-1
 ```
 
-`.githooks/commit-msg` rejects an agent commit without them (it recognises the harness from its environment and fails open for a human), and `dotnet build` points `core.hooksPath` at `.githooks` so a fresh clone or worktree needs no setup.
+`.githooks/commit-msg` rejects an agent commit without them (it recognises the harness from its environment and fails open for a human), and `dotnet build` points `core.hooksPath` at `.githooks`. Until a clone has been built, git runs none of `.githooks`, the pre-push gate included: set it first (`git config core.hooksPath .githooks`); `.claude/hooks/pre-commit.sh` refuses an agent's commit or push from a tree without it.
 
 ## Working alongside other sessions
 

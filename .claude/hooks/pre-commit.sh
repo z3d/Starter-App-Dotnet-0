@@ -32,14 +32,9 @@ if printf '%s' "$bare" | grep -qE "$push_re" && printf '%s' "$bare" | grep -qE -
   echo "pre-commit: git push --no-verify skips the pre-push gate; push without it (a documentation-only push runs only the tests that read documentation)" >&2
   exit 2
 fi
-printf '%s' "$bare" | grep -qE "$commit_re" || exit 0
-skip_requested=0
-printf '%s' "$bare" | grep -oE "${commit_re}[^;&|]*" | grep -qE -- '(^|[[:space:]])(-n|--no-verify)([[:space:]]|$)' && skip_requested=1
-
-# The tree is every `cd <dir>` before the commit, in order, then any `git -C <dir>` on the commit
-# itself. A path the shell would expand (a variable, a glob) cannot be followed from here; the
-# check then runs in the session's tree and says so.
-target=$cwd
+# The tree is every `cd <dir>` before the verb (commit or push), in order, then any `git -C <dir>` on it.
+# A path the shell would expand (a variable, a glob) cannot be followed from here; the check then
+# runs in the session's tree and says so.
 enter() {
   local dir=$1
   dir=${dir//\"/}; dir=${dir//\'/}
@@ -48,21 +43,42 @@ enter() {
   [ -d "$dir" ] || return 1
   target=$(cd "$dir" && pwd)
 }
-before_commit=$(printf '%s' "$command" | sed -E 's/(^|[^[:alnum:]_-])git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*[[:space:]]+commit.*//')
-resolved=1
-while IFS= read -r dir; do
-  [ -n "$dir" ] || continue
-  enter "$dir" || { resolved=0; break; }
-done < <(printf '%s' "$before_commit" | grep -oE '(^|[;&|(][[:space:]]*)(cd|pushd)[[:space:]]+("[^"]*"|'"'"'[^'"'"']*'"'"'|[^;&|[:space:]]+)' | sed -E 's/^[;&|(]*[[:space:]]*(cd|pushd)[[:space:]]+//')
-c_dir=$(printf '%s' "$command" | grep -oE 'git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)+[[:space:]]+commit' | tail -1 | grep -oE -- '-C[[:space:]]+[^[:space:]]+' | tail -1 | sed -E 's/-C[[:space:]]+//')
-if [ -n "$c_dir" ]; then
-  enter "$c_dir" || resolved=0
-fi
-if [ "$resolved" = 0 ]; then
-  echo "pre-commit: could not follow the command's directory; checking $cwd instead" >&2
+tree_for() {
+  local verb=$1 before dir c_dir resolved=1
   target=$cwd
+  before=$(printf '%s' "$command" | sed -E "s/(^|[^[:alnum:]_-])git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*[[:space:]]+${verb}.*//")
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    enter "$dir" || { resolved=0; break; }
+  done < <(printf '%s' "$before" | grep -oE '(^|[;&|(][[:space:]]*)(cd|pushd)[[:space:]]+("[^"]*"|'"'"'[^'"'"']*'"'"'|[^;&|[:space:]]+)' | sed -E 's/^[;&|(]*[[:space:]]*(cd|pushd)[[:space:]]+//')
+  c_dir=$(printf '%s' "$command" | grep -oE "git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)+[[:space:]]+${verb}" | tail -1 | grep -oE -- '-C[[:space:]]+[^[:space:]]+' | tail -1 | sed -E 's/-C[[:space:]]+//')
+  if [ -n "$c_dir" ]; then
+    enter "$c_dir" || resolved=0
+  fi
+  if [ "$resolved" = 0 ]; then
+    echo "pre-commit: could not follow the command's directory; checking $cwd instead" >&2
+    target=$cwd
+  fi
+}
+# A clone that was never built has no core.hooksPath, so git runs none of .githooks: no gate before a push.
+require_hooks() {
+  local root
+  root=$(git -C "$target" rev-parse --show-toplevel 2>/dev/null) || return 0
+  [ -f "$root/.githooks/pre-push" ] || return 0
+  [ "$(git -C "$root" config core.hooksPath)" = ".githooks" ] && return 0
+  echo "pre-commit: $root runs none of its .githooks (core.hooksPath is not set, as in a clone never built), so nothing would gate this; run 'git -C $root config core.hooksPath .githooks' (or dotnet build) and try again" >&2
+  exit 2
+}
+if printf '%s' "$bare" | grep -qE "$push_re"; then
+  tree_for push
+  require_hooks
 fi
+printf '%s' "$bare" | grep -qE "$commit_re" || exit 0
+skip_requested=0
+printf '%s' "$bare" | grep -oE "${commit_re}[^;&|]*" | grep -qE -- '(^|[[:space:]])(-n|--no-verify)([[:space:]]|$)' && skip_requested=1
 
+tree_for commit
+require_hooks
 cd "$target" 2>/dev/null || exit 0
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$root" || exit 2

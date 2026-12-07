@@ -144,6 +144,36 @@ public sealed class HookScriptTests : IDisposable
         Assert.Equal(0, result.ExitCode);
     }
 
+    [Theory]
+    [InlineData("git push origin HEAD:main")]
+    [InlineData("git commit -m 'Change'")]
+    public void PreCommit_RefusesACloneThatRunsNoneOfItsHooks(string command)
+    {
+        var result = RunPreCommit(NewRepositoryWithAGate(), command);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("core.hooksPath", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PreCommit_FollowsAPushIntoAnotherCloneThatRunsNoneOfItsHooks()
+    {
+        var clone = NewRepositoryWithAGate();
+
+        var result = RunPreCommit(NewRepository(), $"cd '{ForBash(clone)}' && git push origin HEAD:main");
+
+        Assert.Equal(2, result.ExitCode);
+    }
+
+    [Fact]
+    public void PreCommit_LetsAPushThrough_WhenTheCloneRunsItsHooks()
+    {
+        var repo = NewRepositoryWithAGate();
+        Git(repo, "config", "core.hooksPath", ".githooks");
+
+        Assert.Equal(0, RunPreCommit(repo, "git push origin HEAD:main").ExitCode);
+    }
+
     [Fact]
     public void PodmanSocketEnv_PointsTestcontainersAtAPodmanMachine_WhenNoDockerSocketIsLinked()
     {
@@ -546,6 +576,13 @@ public sealed class HookScriptTests : IDisposable
         File.WriteAllText(Path.Combine(repo, "src", "Code.cs"), "class Code {}\n");
         File.WriteAllText(Path.Combine(repo, "web", "package.json"), "{}\n");
         Commit(repo, "Initial");
+        return repo;
+    }
+
+    private string NewRepositoryWithAGate()
+    {
+        var repo = NewRepository();
+        WriteExecutable(Path.Combine(Directory.CreateDirectory(Path.Combine(repo, ".githooks")).FullName, "pre-push"), "#!/usr/bin/env bash\nexit 0\n");
         return repo;
     }
 

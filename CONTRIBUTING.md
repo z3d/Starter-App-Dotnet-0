@@ -33,7 +33,7 @@ It should print nothing.
 
 ## Hooks
 
-`dotnet build` points `core.hooksPath` at [`.githooks/`](.githooks/), so a fresh clone needs no setup. Read the hooks rather than a summary of them.
+`dotnet build` points `core.hooksPath` at [`.githooks/`](.githooks/). Until a clone has been built, git runs none of them, the pre-push gate included, so run `git config core.hooksPath .githooks` (or a build) before your first push. Read the hooks rather than a summary of them.
 
 ## Reporting a vulnerability
 
