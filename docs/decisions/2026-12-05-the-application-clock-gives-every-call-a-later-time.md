@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Decided by:** delegated to an agent
-- **Status:** Accepted
+- **Status:** Superseded by 2026-12-08-the-application-clock-leads-its-source-by-at-most-five-seconds.md
 
 `DatabasePrecisionTimeProvider` is the one clock every host resolves as `TimeProvider`. It trims the wall clock to whole microseconds, because PostgreSQL stores microseconds. Each call now returns a time later than any the process has handed out before: when the wall clock's microsecond is not later than the latest one given, the clock hands out the latest plus one microsecond. A compare-and-swap makes this hold across threads, so no two calls in one process ever get the same instant and none gets an earlier one.
 
