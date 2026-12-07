@@ -233,18 +233,28 @@ public class OrderTests
         Assert.Empty(order.Items);
     }
 
+    private static readonly HashSet<(OrderStatus From, OrderStatus To)> AllowedTransitions =
+    [
+        (OrderStatus.Pending, OrderStatus.Confirmed),
+        (OrderStatus.Pending, OrderStatus.Cancelled),
+        (OrderStatus.Confirmed, OrderStatus.Processing),
+        (OrderStatus.Confirmed, OrderStatus.Cancelled),
+        (OrderStatus.Processing, OrderStatus.Shipped),
+        (OrderStatus.Processing, OrderStatus.Cancelled),
+        (OrderStatus.Shipped, OrderStatus.Delivered),
+    ];
+
+    public static TheoryData<OrderStatus, OrderStatus, bool> EveryTransition()
+    {
+        var data = new TheoryData<OrderStatus, OrderStatus, bool>();
+        foreach (var from in Enum.GetValues<OrderStatus>())
+            foreach (var to in Enum.GetValues<OrderStatus>())
+                data.Add(from, to, AllowedTransitions.Contains((from, to)));
+        return data;
+    }
+
     [Theory]
-    [InlineData(OrderStatus.Pending, OrderStatus.Confirmed, true)]
-    [InlineData(OrderStatus.Pending, OrderStatus.Cancelled, true)]
-    [InlineData(OrderStatus.Confirmed, OrderStatus.Processing, true)]
-    [InlineData(OrderStatus.Confirmed, OrderStatus.Cancelled, true)]
-    [InlineData(OrderStatus.Processing, OrderStatus.Shipped, true)]
-    [InlineData(OrderStatus.Processing, OrderStatus.Cancelled, true)]
-    [InlineData(OrderStatus.Shipped, OrderStatus.Delivered, true)]
-    [InlineData(OrderStatus.Delivered, OrderStatus.Cancelled, false)]
-    [InlineData(OrderStatus.Cancelled, OrderStatus.Pending, false)]
-    [InlineData(OrderStatus.Pending, OrderStatus.Processing, false)]
-    [InlineData(OrderStatus.Confirmed, OrderStatus.Shipped, false)]
+    [MemberData(nameof(EveryTransition))]
     public void UpdateStatus_WithValidAndInvalidTransitions_ShouldBehaveCorrectly(
         OrderStatus currentStatus, OrderStatus newStatus, bool shouldSucceed)
     {

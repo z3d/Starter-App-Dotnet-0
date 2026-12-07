@@ -2,7 +2,7 @@
 
 What every domain in the solution builds on, and nothing else:
 
-- `Abstractions/` — `AggregateRoot`, `DomainEvent`, `IDomainEvent`, `OwnershipDefaults`
+- `Abstractions/` — `AggregateRoot`, `DomainEvent`, `IDomainEvent`, `IStatusTransitions`, `OwnershipDefaults`
 - `Exceptions/` — `DomainRuleException` (409) and `EntityNotFoundException` (404), the app-wide error model
 - `ValueObjects/` — `Email`, `Money`
 

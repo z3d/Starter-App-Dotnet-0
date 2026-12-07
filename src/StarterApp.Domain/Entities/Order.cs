@@ -2,7 +2,7 @@ using StarterApp.Domain.Events;
 
 namespace StarterApp.Domain.Entities;
 
-public class Order : AggregateRoot
+public class Order : AggregateRoot, IStatusTransitions<OrderStatus>
 {
     // CreateOrderCommandValidator reads this constant too, so the two limits cannot drift apart.
     public const int MaxItems = 50;
@@ -123,7 +123,7 @@ public class Order : AggregateRoot
 
     public void UpdateStatus(OrderStatus newStatus)
     {
-        if (!IsValidStatusTransition(Status, newStatus))
+        if (!CanTransition(Status, newStatus))
             throw new DomainRuleException($"Cannot transition from {Status} to {newStatus}");
 
         var previousStatus = Status;
@@ -207,7 +207,9 @@ public class Order : AggregateRoot
             throw new DomainRuleException("All order items must use the same currency");
     }
 
-    private static bool IsValidStatusTransition(OrderStatus currentStatus, OrderStatus newStatus)
+    public static bool IsFinal(OrderStatus status) => status is OrderStatus.Delivered or OrderStatus.Cancelled;
+
+    public static bool CanTransition(OrderStatus currentStatus, OrderStatus newStatus)
     {
         return currentStatus switch
         {

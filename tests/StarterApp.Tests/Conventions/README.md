@@ -15,6 +15,7 @@ Architectural convention tests using [Best.Conventional](https://github.com/andr
 | `DapperConventionTests.cs` | SQL literal inspection for `SELECT *` prevention and Dapper retry-policy usage |
 | `ErrorBodyConventionTests.cs` | No `BadRequest`/`NotFound`/`Conflict`/`UnprocessableEntity` result carries a body of its own: an empty one becomes a problem through `UseStatusCodePages`, and detail goes through `Results.Problem` or `Results.ValidationProblem` |
 | `DomainConventionTests.cs` | Domain encapsulation, constructors, value-object equality, async safety, `DateTimeOffset` property types, aggregate creation-event rules |
+| `FinalStatusConventionTests.cs` | Every `IStatusTransitions<TStatus>` aggregate allows no transition out of a status its `IsFinal` names, itself included; tries every pair, so a table and a predicate are swept alike |
 | `HousekeepingConventionTests.cs` | GlobalUsings reuse; no direct `bin`/`obj` project references; no regions/XML docs/historical workaround comments or commented-out code in production code; no `#pragma warning disable` or `SuppressMessage` in production code |
 | `MigrationCompatibilityConventionTests.cs` | From script 0010, every migration is named `Expand` or `Contract`; an Expand script contains nothing the previous build cannot run against, and a Contract script names the earlier Expand script it completes |
 | `NamingConventionTests.cs` | Naming suffixes plus namespace locality for commands, queries, validators, handlers, DTOs, and read models |
