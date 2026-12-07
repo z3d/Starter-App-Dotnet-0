@@ -89,6 +89,38 @@ public sealed class DatabasePrecisionTimeProviderTests
     }
 
     [Fact]
+    public void GetUtcNow_AfterAForwardJumpIsCorrected_FollowsItsSourceRatherThanStall()
+    {
+        var wall = new SteppedClock(Nine);
+        var clock = new DatabasePrecisionTimeProvider(wall);
+
+        wall.Now = Nine.AddHours(1);
+        var jumped = clock.GetUtcNow();
+        wall.Now = Nine.AddSeconds(1);
+        var corrected = clock.GetUtcNow();
+        wall.Now = Nine.AddSeconds(2);
+        var later = clock.GetUtcNow();
+
+        Assert.Equal(Nine.AddHours(1), jumped);
+        Assert.Equal(Nine.AddSeconds(1), corrected);
+        Assert.Equal(Nine.AddSeconds(2), later);
+    }
+
+    [Fact]
+    public void GetUtcNow_NeverLeadsItsSourceByMoreThanMaxLead()
+    {
+        var wall = new SteppedClock(Nine);
+        var clock = new DatabasePrecisionTimeProvider(wall);
+        clock.GetUtcNow();
+
+        foreach (var back in new[] { 1, 4, 6, 3600 })
+        {
+            wall.Now = Nine.AddSeconds(-back);
+            Assert.True(clock.GetUtcNow() - wall.Now <= DatabasePrecisionTimeProvider.MaxLead);
+        }
+    }
+
+    [Fact]
     public void GetUtcNow_DropsTheTicksFinerThanAMicrosecond_FromItsSource()
     {
         var wall = new SteppedClock(Nine.AddTicks(1_234_567));
