@@ -7,51 +7,22 @@ import { Button } from './button'
 // vocabulary stays small: PageHeader, Card, StatTile, DataTable, EmptyState, Steps, Avatar, Chip (docs/DESIGN.md).
 
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
 }: {
-  eyebrow?: ReactNode
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode
 }) {
   return (
-    <header className="relative mb-6 overflow-hidden rounded-xl bg-[linear-gradient(115deg,var(--color-surface)_35%,var(--color-accent-soft)_80%,var(--color-highlight-soft))] px-5 py-5 card sm:px-6 sm:py-6 md:px-8 md:py-7">
-      <HeaderArt />
-      <div className="relative flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          {eyebrow ? (
-            <p className="mb-2 inline-flex items-center gap-1.5 text-2xs font-medium tracking-[0.08em] text-accent-strong uppercase">
-              <span className="size-1.5 rounded-full bg-highlight" aria-hidden />
-              {eyebrow}
-            </p>
-          ) : null}
-          <h1 className="font-display text-[2rem] leading-none text-ink sm:text-[2.5rem]">{title}</h1>
-          {description ? <p className="mt-2.5 max-w-2xl text-ink-secondary">{description}</p> : null}
-        </div>
-        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-4 pt-1">
+      <div className="min-w-0">
+        <h1 className="font-display text-[2rem] leading-none text-ink sm:text-[2.5rem]">{title}</h1>
+        {description ? <p className="mt-2.5 max-w-2xl text-ink-secondary">{description}</p> : null}
       </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
-  )
-}
-
-// Contour lines in the header's corner, the way a watermark sits behind a statement's figures.
-function HeaderArt() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 320 160"
-      className="pointer-events-none absolute -top-6 -right-10 h-48 w-96 text-accent"
-      fill="none"
-      stroke="currentColor"
-    >
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <circle key={i} cx="260" cy="40" r={30 + i * 22} strokeWidth="1.2" opacity={0.3 - i * 0.04} />
-      ))}
-      <circle cx="260" cy="40" r="9" className="fill-highlight stroke-none" opacity="0.75" />
-    </svg>
   )
 }
 

@@ -4,7 +4,7 @@
 
 ## Direction
 
-**The figure is the picture.** People open a screen for a figure: a total, a balance, a count, what is due. Each screen's one figure that matters is set large on a dark statement band, lit from one corner by the accent and the other by the highlight, and the parts it is made of are drawn as a bar with a legend, never only listed. Around that the system stays warm paper: a faint grain on the canvas, a soft glow from each accent at the top of the page, a header band on every screen, cards just off the paper, an editorial serif for titles and figures and a quiet humanist sans for everything else.
+**The figure is the picture.** People open a screen for a figure: a total, a balance, a count, what is due. Each screen's one figure that matters is set large on a dark statement band, lit from one corner by the accent and the other by the highlight, and the parts it is made of are drawn as a bar with a legend, never only listed. Around that the system stays warm paper: a plain serif title and its description at the top of every screen, cards just off the paper, an editorial serif for titles and figures and a quiet humanist sans for everything else.
 
 Seven rules:
 
@@ -25,29 +25,29 @@ Defined once as CSS custom properties on `:root`, overridden for dark under `pre
 | Surfaces | `canvas`, `surface`, `surface-raised`, `surface-sunken` | canvas is the page; surface for cards/tables/inputs; raised for popovers; sunken for table heads and wells |
 | Text | `ink`, `ink-secondary`, `ink-tertiary` | three levels only |
 | Lines | `line`, `line-strong` | hairlines; strong for dashed empty states and hover borders |
-| Accents | `accent`, `accent-deep`, `accent-ink`, `accent-soft`, `accent-strong`; `highlight`, `highlight-ink`, `highlight-soft` | rule 3; `accent-deep` is the end of the primary button's gradient and nothing else, so a theme may keep it light under dark button text; `accent-strong` is the accent as text on any surface (links, eyebrows, the active tab, an accent figure, a chip on `accent-soft`), taken from `accent` at a fixed lightness. `text-accent` is for icons and strokes, never words. A derived project sets the other seven and nothing else changes |
-| Glow | `glow-accent`, `glow-highlight`, `card-shadow`; `glow-rail`, `glow-statement` | the page's fixed background glow and the soft half of `shadow-card`; the accent's light in the rail's corner and the statement band's, which a theme with a pale rail turns pale |
-| Sidebar | `rail`, `rail-ink`, `rail-ink-muted`, `rail-line`, `rail-active` | the rail is its own mini-palette so it works in both modes; dark in the default theme, pale in a theme that says so, and the statement band takes the same surface; `rail-lit` lights it from the accents |
+| Accents | `accent`, `accent-deep`, `accent-ink`, `accent-soft`, `accent-strong`; `highlight`, `highlight-ink`, `highlight-soft` | rule 3; `accent-deep` is the deeper accent behind an avatar's initials and a `deep` part of a split, so it carries `accent-ink`; `accent-strong` is the accent as text on any surface (links, eyebrows, the active tab, an accent figure, a chip on `accent-soft`), taken from `accent` at a fixed lightness. `text-accent` is for icons and strokes, never words. A derived project sets the other seven and nothing else changes |
+| Glow | `card-shadow`, `glow-statement` | the soft half of `shadow-card`; the accent's light in the statement band's corner, which a theme with a pale rail turns pale |
+| Sidebar | `rail`, `rail-ink`, `rail-ink-muted`, `rail-line`, `rail-active` | the rail is its own mini-palette so it works in both modes; dark in the default theme, pale in a theme that says so, and the statement band takes the same surface; the rail itself is flat |
 | Semantic | `positive`, `caution`, `negative`, `info`, each with a `-soft` surface and a `-strong` ink for text on that surface or a card; `ai` for machine-made content, the same three | chips, callouts, avatars, the danger button, toned figures, stat tiles and wait times set `-strong`; the bare tone is for dots, borders, bars and icons |
 | Focus | `focus` | a ring, 2 px offset, on every focusable element |
 | Controls | `chevron` | a select's arrow as an SVG in `ink-tertiary` (each theme repeats it in its own), through the `select-chevron` utility; a Tailwind arbitrary value cannot hold it, because its spaces split the class (`class-names.test.ts`) |
 
 Legacy shadcn-style aliases (`background`, `foreground`, `muted`, `border`, `primary`, `destructive`, `ring`) map onto the above so drop-in components keep working.
 
-**Type.** Instrument Sans (UI, 14 px base at 1.5 line height), Instrument Serif (display: page titles at 2.5 rem on the header band, section titles at 1.25 rem, hero numbers at 4 to 5 rem), IBM Plex Mono (identifiers, references, keyboard hints). Loaded from Google Fonts with system fallbacks. A `Figure` in a strip is set in the sans at semibold, not the serif: at strip size the serif's thin 1 reads as an l.
+**Type.** Instrument Sans (UI, 14 px base at 1.5 line height), Instrument Serif (display: page titles at 2.5 rem, section titles at 1.25 rem, hero numbers at 4 to 5 rem), IBM Plex Mono (identifiers, references, keyboard hints). Loaded from Google Fonts with system fallbacks. A `Figure` in a strip is set in the sans at semibold, not the serif: at strip size the serif's thin 1 reads as an l.
 
 **Shape and depth.** Radii 6 / 8 / 12 / 16 px; cards and tables are 12 px. `shadow-card` (the `card` utility) is the default for anything on the page; `shadow-hairline` stays for small controls; `shadow-lift` only on hover of interactive cards; `shadow-pop` only under the command palette and dialogs.
 
 **Motion.** 160 ms ease-out default; a page rises 4 px into place as it opens (`rise`, 320 ms), as a callout does; a split bar grows in from the left (`grow-bar`, 640 ms); skeleton shimmer 1.4 s. Everything collapses to 1 ms under `prefers-reduced-motion`.
 
-**Texture.** A fixed grain (SVG fractal noise at 5 %) lies over the whole page, so the paper is not flat.
+**Texture.** None: the canvas is flat, with no grain and no background glow.
 
 ## Primitives (`web/src/components/ui/`)
 
 | Primitive | Used for |
 |---|---|
-| `Button` — `primary` (ink), `accent` (the accent's gradient), `secondary` (card), `ghost`, `danger`, `link`; sizes sm/md/lg/icon | every action |
-| `PageHeader` | the header band: a card washed from surface through the accent to the highlight, contour lines in its corner, a highlight-dotted eyebrow, the serif title at 2.5 rem (2 rem on a phone), description, actions |
+| `Button` — `primary` (ink), `accent` (the accent, flat), `secondary` (card), `ghost`, `danger`, `link`; sizes sm/md/lg/icon | every action |
+| `PageHeader` | the serif title at 2.5 rem (2 rem on a phone), description and actions on the canvas itself: no band, no artwork and no label above the title |
 | `Card` | grouping; `interactive` adds the lift on hover |
 | `Statement`, `HeroFigure` (`figures.tsx`) | the dark band for a screen's one figure: the figure in the serif at 4–5 rem, a highlight eyebrow, highlight contour lines along its foot |
 | `Figure`, `FigureStrip` (`figures.tsx`) | a labelled figure with an icon; a strip sets several on one card divided by hairlines, `dark` sets one on a statement, `small` sets a value in words a size down |
@@ -67,7 +67,7 @@ Legacy shadcn-style aliases (`background`, `foreground`, `muted`, `border`, `pri
 
 ## Composite components
 
-- **App shell** (`app-shell.tsx`): 240 px rail lit from its corners, the mark, ⌘K, the primary nav (the active item carries a highlight bar and a highlight icon; Settings shows only to an administrator), a note card, and the user card with Appearance and sign-out; below the `md` breakpoint a compact top bar (Appearance, Search and a Menu button that opens the rail as a drawer, closing when a page is chosen) plus a bottom tab bar for the items marked `mobile`. The page content rises into place on each route. Content is capped at 72 rem.
+- **App shell** (`app-shell.tsx`): 240 px flat rail, the mark, ⌘K, the primary nav (the active item carries a highlight bar and a highlight icon; Settings shows only to an administrator), a note card, and the user card with Appearance and sign-out; below the `md` breakpoint a compact top bar (Appearance, Search and a Menu button that opens the rail as a drawer, closing when a page is chosen) plus a bottom tab bar for the items marked `mobile`. The page content rises into place on each route. Content is capped at 72 rem.
 - **Command palette** (`command-palette.tsx`): cmdk over a Radix dialog; groups *Go to* and *Account*; a derived project adds *Create* and record search.
 
 ## Phone width
@@ -86,10 +86,11 @@ A person picks light, dark or the device's own setting from **Appearance** in th
 
 ## Accessibility
 
-WCAG 2.2 AA is the bar: every text-on-surface pair in both modes of every theme clears 4.5:1, and `contrast.test.tsx` measures every chip, callout, avatar, danger-button, figure, stat-tile and wait-time pair, and the shell's own (the inks on each surface, the accent as text, the button's ink on both ends of its gradient, the highlight's ink, the rail's inks and the highlight on the rail), in light, system dark and chosen dark for every theme `palettes.ts` declares; focus is always visible; touch targets are at least 44 px below `md`; icons are `aria-hidden` when a label is present; forms use real `<label>` wrapping and `role="alert"` errors; reduced motion is honoured.
+WCAG 2.2 AA is the bar: every text-on-surface pair in both modes of every theme clears 4.5:1, and `contrast.test.tsx` measures every chip, callout, avatar, danger-button, figure, stat-tile and wait-time pair, and the shell's own (the inks on each surface, the accent as text, the accent button's ink on the accent and on `accent-deep`, the highlight's ink, the rail's inks and the highlight on the rail), in light, system dark and chosen dark for every theme `palettes.ts` declares; focus is always visible; touch targets are at least 44 px below `md`; icons are `aria-hidden` when a label is present; forms use real `<label>` wrapping and `role="alert"` errors; reduced motion is honoured.
 
 ## What this design avoids
 
+- No decoration that shows no state and points to no action: no label above a page title, no artwork behind a header, no grain or glow on the page, no gradient on a button (owner, 7 December 2026, after the review against https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
 - No row of three or four equal boxes for a screen's figures: one hero on a statement, or one strip.
 - No photograph, stock image or illustration that stands in for content.
 - No chart that compares money of different kinds as if it were the same.
@@ -101,4 +102,4 @@ WCAG 2.2 AA is the bar: every text-on-surface pair in both modes of every theme 
 
 ## How a derived project takes it
 
-Set `accent`, `accent-deep`, `accent-ink`, `accent-soft`, `highlight`, `highlight-ink`, `highlight-soft` and the two glows in `index.css` for light and dark; declare the themes it offers in `palettes.ts` with its own as the default, and drop from `palettes.css` any it does not; draw the mark; name the product in the shell. Add a token before adding a raw colour. Add a primitive before styling a one-off. A new screen starts with `PageHeader`; then a `Statement` when it has a figure a person came for, and either `DataTable` or a `1fr + 16rem` grid. Run `web/e2e/screenshots.mjs` against the dev stack to see every screen in light, dark and mobile before merging a visual change.
+Set `accent`, `accent-deep`, `accent-ink`, `accent-soft`, `highlight`, `highlight-ink` and `highlight-soft` in `index.css` for light and dark; declare the themes it offers in `palettes.ts` with its own as the default, and drop from `palettes.css` any it does not; draw the mark; name the product in the shell. Add a token before adding a raw colour. Add a primitive before styling a one-off. A new screen starts with `PageHeader`; then a `Statement` when it has a figure a person came for, and either `DataTable` or a `1fr + 16rem` grid. Run `web/e2e/screenshots.mjs` against the dev stack to see every screen in light, dark and mobile before merging a visual change.

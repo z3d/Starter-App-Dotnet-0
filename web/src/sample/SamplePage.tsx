@@ -125,7 +125,6 @@ export function SamplePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Sample"
         title="The identity seam, end to end"
         description="A product, a customer and an order through the API, with what it answers. The token decides each write."
       />

@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-svh text-ink">
-      <aside className="rail-lit sticky top-0 hidden h-svh w-60 shrink-0 flex-col overflow-hidden text-rail-ink md:flex">
+      <aside className="bg-rail sticky top-0 hidden h-svh w-60 shrink-0 flex-col overflow-hidden text-rail-ink md:flex">
         {rail}
       </aside>
 
@@ -184,7 +184,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={(event) => {
               if ((event.target as HTMLElement).closest('a')) setMenuOpen(false)
             }}
-            className="rail-lit fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col overflow-y-auto text-rail-ink shadow-pop outline-none md:hidden"
+            className="bg-rail fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col overflow-y-auto text-rail-ink shadow-pop outline-none md:hidden"
           >
             <RadixDialog.Title className="sr-only">Menu</RadixDialog.Title>
             <RadixDialog.Close

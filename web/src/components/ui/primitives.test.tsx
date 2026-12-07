@@ -9,12 +9,9 @@ import { Queue, QueueRow, StageFlow, Waited } from './queue'
 
 // The component vocabulary (docs/DESIGN.md): every screen is built from these.
 describe('PageHeader', () => {
-  it("is the page's one heading, with its eyebrow, description and actions", () => {
-    render(
-      <PageHeader eyebrow="Wilston" title="Properties" description="Every listing." actions={<Button>Add</Button>} />,
-    )
+  it("is the page's one heading, with its description and actions", () => {
+    render(<PageHeader title="Properties" description="Every listing." actions={<Button>Add</Button>} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Properties' })).toBeInTheDocument()
-    expect(screen.getByText('Wilston')).toBeInTheDocument()
     expect(screen.getByText('Every listing.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument()
   })

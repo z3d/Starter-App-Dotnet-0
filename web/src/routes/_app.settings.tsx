@@ -13,7 +13,6 @@ function SettingsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Administration"
         title="Settings"
         description="What everyone in your organisation sees. Light or dark is each person's own choice, under Appearance."
       />
