@@ -54,7 +54,7 @@ check() {
     failures=$((failures + 1))
   fi
 }
-printf '{"paths":{"/api/v1/products":{},"/health":{},"/alive":{}}}' > "$TEST_DIR/openapi.json"
+printf '{"paths":{"/api/v1/products":{},"/health/liveness":{},"/health/readiness":{}}}' > "$TEST_DIR/openapi.json"
 render_target() {
   SKIP_BOOT=1 TARGET_URL="$1" DAST_TOKEN='test-token' CONTAINER_CLI=container-stub OPENAPI_FILE="${2:-$TEST_DIR/openapi.json}" \
     bash "$TEST_DIR/dast/run-dast.sh" > "$TEST_DIR/runner.log" 2>&1
