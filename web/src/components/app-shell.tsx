@@ -146,7 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <ConnectionBanner />
 
-        <main key={pathname} className="rise mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-8 md:py-8">
+        <main key={pathname} className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-8 md:py-8">
           {children}
         </main>
 
