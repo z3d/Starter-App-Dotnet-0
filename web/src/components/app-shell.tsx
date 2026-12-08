@@ -67,28 +67,30 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
       ) : null}
 
-      <nav className="mt-4 flex flex-col gap-0.5 px-3" aria-label="Primary">
-        {shown.map((item) => {
-          const active = item.exact ? pathname === item.to : pathname.startsWith(item.to)
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={cn(
-                'relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
-                active
-                  ? 'bg-rail-active text-rail-ink shadow-[inset_0_1px_0_oklch(1_0_0/0.05)] before:absolute before:inset-y-2 before:-left-3 before:w-1 before:rounded-r-full before:bg-highlight'
-                  : 'text-rail-ink-muted hover:bg-rail-active/60 hover:text-rail-ink',
-              )}
-            >
-              <item.icon className={cn('size-4', active && 'text-highlight')} />
-              {item.label}
-            </Link>
-          )
-        })}
-      </nav>
+      <div className="rail-scroll min-h-0 flex-1 pb-4">
+        <nav className="mt-4 flex flex-col gap-0.5 px-3" aria-label="Primary">
+          {shown.map((item) => {
+            const active = item.exact ? pathname === item.to : pathname.startsWith(item.to)
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
+                  'relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
+                  active
+                    ? 'bg-rail-active text-rail-ink shadow-[inset_0_1px_0_oklch(1_0_0/0.05)] before:absolute before:inset-y-2 before:-left-3 before:w-1 before:rounded-r-full before:bg-highlight'
+                    : 'text-rail-ink-muted hover:bg-rail-active/60 hover:text-rail-ink',
+                )}
+              >
+                <item.icon className={cn('size-4', active && 'text-highlight')} />
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
+      </div>
 
-      <div className="mt-auto border-t border-rail-line p-3">
+      <div className="border-t border-rail-line p-3">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-deep text-xs font-semibold text-accent-ink">
             {initials || 'Y'}
@@ -184,7 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={(event) => {
               if ((event.target as HTMLElement).closest('a')) setMenuOpen(false)
             }}
-            className="bg-rail fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col overflow-y-auto text-rail-ink shadow-pop outline-none md:hidden"
+            className="bg-rail fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col overflow-hidden text-rail-ink shadow-pop outline-none md:hidden"
           >
             <RadixDialog.Title className="sr-only">Menu</RadixDialog.Title>
             <RadixDialog.Close

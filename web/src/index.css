@@ -348,6 +348,16 @@
   }
 }
 
+/* The rail scrolls on a short window without a scrollbar, whose track would take width out of the rail; a fade says there is more. */
+@utility rail-scroll {
+  overflow-y: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent);
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @utility font-display {
   font-family: var(--font-display);
   letter-spacing: -0.01em;
