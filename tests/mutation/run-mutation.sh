@@ -57,7 +57,8 @@ done
 # Such a product's tests may reach StarterApp.Application only through the API project, and Stryker follows direct
 # references only: so this run is from the solution, which finds it. Stryker compiles every file with its mutants and scores
 # only the named modules' Domain folders. It does not read .editorconfig, so a diagnostic silenced only there fails its
-# compile: silence it with a pragma beside the line.
+# compile: silence it with a NoWarn in the project file, listed with its reason in HousekeepingConventionTests.AllowedNoWarn
+# (a pragma in production code is refused by ProductionCode_MustNotSuppressAnalyzers).
 if [ -n "$MODULES" ]; then
   cd "$root"
   mutate=()
