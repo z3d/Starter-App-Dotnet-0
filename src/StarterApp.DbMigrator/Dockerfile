@@ -1,5 +1,5 @@
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 
 COPY ["Directory.Build.props", "Directory.Build.props"]
@@ -23,7 +23,7 @@ WORKDIR "/src/src/StarterApp.DbMigrator"
 RUN dotnet publish "StarterApp.DbMigrator.csproj" -c Release -o /app/publish /p:UseAppHost=false -p:EnforceCodeStyleInBuild=false
 
 # Runtime stage: console app, so the plain runtime (not aspnet), chiseled (no shell, no apt).
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled@sha256:fa972c172fff0a168b3b67282981acfc2e3470e72d9bd6690695810d2265f9bb AS final
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled@sha256:d48976a2bf145ee021de64e30f7db1a5d5a066f696382b0d35bf79f57e3b8485 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
