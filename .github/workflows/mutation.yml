@@ -26,6 +26,8 @@ jobs:
     - uses: ./.github/actions/dotnet-build
 
     - name: Mutation testing
+      # Named so the step runs with pipefail: without it tee's exit status hides a score under the floor.
+      shell: bash
       run: tests/mutation/run-mutation.sh | tee mutation-summary.txt
 
     - name: Summary
