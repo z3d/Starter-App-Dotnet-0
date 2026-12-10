@@ -1,37 +1,35 @@
 #!/usr/bin/env bash
 # Mutation testing with Stryker.NET over the code the unit tests are meant to guard: the sample
 # domain and the shared kernel. Slow, so it runs on a schedule and by hand, never in the pre-push
-# gate. A derived project adds its own money and compliance projects to PROJECTS.
+# gate. A derived project adds its own money and compliance projects to PROJECTS, or names its
+# modules in MODULES.
 #
-# Usage: tests/mutation/run-mutation.sh            # every project below
+# Usage: tests/mutation/run-mutation.sh            # every project below, then the modules if any
 #        PROJECTS="StarterApp.SharedKernel.csproj" tests/mutation/run-mutation.sh
-# Reports: tests/mutation/reports/<project>/ (HTML and JSON); the score per project is printed at the end.
-# Fails when a project scores under BREAK_AT (60; 29 Nov 2026: SharedKernel 76%, Domain 66%), after every project has run.
+#        PROJECTS="" MODULES="Payments Claims" tests/mutation/run-mutation.sh
+# Reports: tests/mutation/reports/<name>/ (HTML and JSON); the score of each is printed at the end.
+# Fails when one scores under BREAK_AT (60; 10 Dec 2026: SharedKernel 100%, Domain 90%), after every one has run.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
-PROJECTS="${PROJECTS:-StarterApp.SharedKernel.csproj StarterApp.Domain.csproj}"
-# The unit tests only: the database-backed tests add minutes per mutant and guard other code.
+PROJECTS="${PROJECTS-StarterApp.SharedKernel.csproj StarterApp.Domain.csproj}"
+# The unit tests only: the database-backed tests add minutes per mutant and guard other code. A product names every folder
+# where the tests of these projects sit: a run that leaves them out scores low with most mutants "not covered by any test",
+# which is the filter's fault and not the tests'.
 FILTER="${FILTER:-FullyQualifiedName~StarterApp.Tests.Domain}"
+# For a product whose domain code sits in modules inside StarterApp.Application (Modules/<name>/Domain): the modules whose
+# Domain folders are mutated, each with its own tests (Tests.Modules.<name>) and the fuzz tests. None here.
+MODULES="${MODULES-}"
 BREAK_AT="${BREAK_AT:-60}"
 
 dotnet tool restore >/dev/null
-# Run beside the test project: at the solution root Stryker switches to solution mode and refuses a test project.
-cd "$root/tests/StarterApp.Tests"
 summary=""
 below=""
-for project in $PROJECTS; do
-  name=${project%.csproj}
-  output="$root/tests/mutation/reports/$name"
-  rm -rf "$output"
-  dotnet stryker \
-    --project "$project" \
-    --test-case-filter "$FILTER" \
-    --reporter html --reporter json --reporter progress \
-    --output "$output" \
-    --break-at 0
-  report=$(find "$output" -name 'mutation-report.json' | head -1)
+
+record() {
+  local name=$1 report score percent
+  report=$(find "$root/tests/mutation/reports/$name" -name 'mutation-report.json' | head -1)
   score=$(jq -r '[.files[].mutants[]] as $m
     | ($m | map(select(.status == "Killed" or .status == "Timeout")) | length) as $killed
     | ($m | map(select(.status == "Survived" or .status == "NoCoverage")) | length) as $alive
@@ -40,7 +38,46 @@ for project in $PROJECTS; do
   summary+="$name: $score"$'\n'
   percent=${score%%%*}
   if [[ "$percent" =~ ^[0-9]+$ ]] && (( percent < BREAK_AT )); then below+="$name "; fi
+}
+
+# Run beside the test project: at the solution root Stryker switches to solution mode and refuses a test project.
+cd "$root/tests/StarterApp.Tests"
+for project in $PROJECTS; do
+  name=${project%.csproj}
+  rm -rf "$root/tests/mutation/reports/$name"
+  dotnet stryker \
+    --project "$project" \
+    --test-case-filter "$FILTER" \
+    --reporter html --reporter json --reporter progress \
+    --output "$root/tests/mutation/reports/$name" \
+    --break-at 0
+  record "$name"
 done
+
+# Such a product's tests may reach StarterApp.Application only through the API project, and Stryker follows direct
+# references only: so this run is from the solution, which finds it. Stryker compiles every file with its mutants and scores
+# only the named modules' Domain folders. It does not read .editorconfig, so a diagnostic silenced only there fails its
+# compile: silence it with a pragma beside the line.
+if [ -n "$MODULES" ]; then
+  cd "$root"
+  mutate=()
+  filter="FullyQualifiedName~StarterApp.Tests.Fuzzing"
+  for module in $MODULES; do
+    mutate+=(--mutate "**/Modules/$module/Domain/*.cs")
+    filter+="|FullyQualifiedName~StarterApp.Tests.Modules.$module"
+  done
+  rm -rf "$root/tests/mutation/reports/Modules"
+  dotnet stryker \
+    --solution StarterApp.slnx \
+    --project StarterApp.Application.csproj \
+    "${mutate[@]}" \
+    --test-case-filter "$filter" \
+    --reporter html --reporter json --reporter progress \
+    --output "$root/tests/mutation/reports/Modules" \
+    --break-at 0
+  record Modules
+fi
+
 printf '\nMutation scores\n%s' "$summary"
 if [ -n "$below" ]; then
   echo "Below the ${BREAK_AT}% floor: $below"
