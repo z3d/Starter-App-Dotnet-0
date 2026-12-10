@@ -4,5 +4,11 @@
 # glibc, "OUTPUT_CHARSET is not sanitized" (HIGH), fixed in Ubuntu's 2.39-0ubuntu8.13. The chiseled aspnet and runtime base
 # images have no package manager to upgrade it with, and Microsoft's builds of 8 December 2026, the newest on 10 December,
 # still ship 8.12. Nothing here sets OUTPUT_CHARSET from input. Remove this once the Api and DbMigrator Dockerfiles pin a base
-# that carries 8.13; the Functions image upgrades the package itself and does not rely on this.
+# that carries 8.13; the Functions base carries it already and does not rely on this.
 CVE-2026-136270 exp:2026-12-24
+
+# Microsoft.AspNetCore.Mvc.NewtonsoftJson 10.0.0 (HIGH, fixed in 10.0.16), inside the Azure Functions host that the Functions
+# base image ships (azure-functions-host/), newest host build 4.1056.250-2 included. It is Microsoft's file, not a package of
+# this repository: no project here references it, so this entry touches no other image. Remove it once the Functions
+# Dockerfile pins a base whose host carries 10.0.16.
+CVE-2026-133292 exp:2026-12-24
