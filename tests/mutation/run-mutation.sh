@@ -8,7 +8,7 @@
 #        PROJECTS="StarterApp.SharedKernel.csproj" tests/mutation/run-mutation.sh
 #        PROJECTS="" MODULES="Payments Claims" tests/mutation/run-mutation.sh
 # Reports: tests/mutation/reports/<name>/ (HTML and JSON); the score of each is printed at the end.
-# Fails when one scores under BREAK_AT (60; 10 Dec 2026: SharedKernel 100%, Domain 90%), after every one has run.
+# Fails when one scores under BREAK_AT (80; 10 Dec 2026: SharedKernel 100%, Domain 90%), after every one has run.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -21,7 +21,7 @@ FILTER="${FILTER:-FullyQualifiedName~StarterApp.Tests.Domain}"
 # For a product whose domain code sits in modules inside StarterApp.Application (Modules/<name>/Domain): the modules whose
 # Domain folders are mutated, each with its own tests (Tests.Modules.<name>) and the fuzz tests. None here.
 MODULES="${MODULES-}"
-BREAK_AT="${BREAK_AT:-60}"
+BREAK_AT="${BREAK_AT:-80}"
 
 dotnet tool restore >/dev/null
 summary=""
