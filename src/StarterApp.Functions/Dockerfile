@@ -31,8 +31,8 @@ RUN dotnet publish src/StarterApp.Functions/StarterApp.Functions.csproj -c Relea
 
 # The digest is the linux/amd64 build itself, not the index over it, so an ARM host needs no --platform (a registry build scanning this file cannot read one); Dependabot would pin the index, so it leaves this image alone and the digest moves by hand.
 FROM mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0@sha256:9a863713fe005d42d8c15187ccd31f46b570cd53336b2e40e9bb1db3f2a28900
-# The base still ships apt 2.8.3 (CVE-2026-109518); drop this once its digest carries 2.8.4ubuntu0.1.
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 && rm -rf /var/lib/apt/lists/*
+# The base still ships apt 2.8.3 (CVE-2026-109518) and glibc 2.39-0ubuntu8.12 (CVE-2026-136270, fixed in 8.13); drop each once its digest carries the fix.
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin && rm -rf /var/lib/apt/lists/*
 # The base ships C build headers (libc6-dev pulls in linux-libc-dev, whose kernel CVEs fail the scan); nothing at runtime uses them.
 RUN apt-get purge -y linux-libc-dev libc6-dev libc-dev-bin libcrypt-dev rpcsvc-proto
 WORKDIR /home/site/wwwroot

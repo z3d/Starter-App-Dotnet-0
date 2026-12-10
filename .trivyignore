@@ -1,0 +1,8 @@
+# Findings the image scan in ci.yml (docker-build) skips, each until the date beside it. An entry needs its reason and an
+# expiry: when the date passes the scan fails again, so nothing is ignored by being forgotten.
+
+# glibc, "OUTPUT_CHARSET is not sanitized" (HIGH), fixed in Ubuntu's 2.39-0ubuntu8.13. The chiseled aspnet and runtime base
+# images have no package manager to upgrade it with, and Microsoft's builds of 8 December 2026, the newest on 10 December,
+# still ship 8.12. Nothing here sets OUTPUT_CHARSET from input. Remove this once the Api and DbMigrator Dockerfiles pin a base
+# that carries 8.13; the Functions image upgrades the package itself and does not rely on this.
+CVE-2026-136270 exp:2026-12-24
