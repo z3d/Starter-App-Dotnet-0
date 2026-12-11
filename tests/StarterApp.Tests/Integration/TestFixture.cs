@@ -111,7 +111,7 @@ public class TestDatabaseFixture : IAsyncLifetime
             _respawner = await Respawner.CreateAsync(connection, new RespawnerOptions
             {
                 DbAdapter = DbAdapter.Postgres,
-                SchemasToInclude = new[] { "public" },
+                SchemasToInclude = Conventions.ModuleRegistry.Modules.Select(module => module.Schema).Prepend("public").ToArray(),
                 TablesToIgnore = new Table[] { new Table("schemaversions") }
             });
         }

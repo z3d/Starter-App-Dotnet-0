@@ -7,7 +7,8 @@ using static StarterApp.Tests.Conventions.TenantRowSecurityRules;
 
 namespace StarterApp.Tests.Integration;
 
-// The pinned module run as a first module runs: its script on the shared database, then the migrator's role setup, then its handler and read as the API's login.
+// The pinned module run as a first module runs: its script on a migrated database of its own, then the migrator's role setup, then its handler and read as the API's login.
+// Its own database, so a derived project whose first module is also called Billing keeps its schema in the shared one.
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
 public class BillingModuleTests : IAsyncLifetime
@@ -18,6 +19,10 @@ public class BillingModuleTests : IAsyncLifetime
     internal static readonly string MigrationScript =
         Path.Combine("tests", "StarterApp.Tests", "SyntheticModules", "Scripts", "Expand_CreateBillingSchema.sql");
 
+    private const string Database = "pinned_module_exemplar";
+    private static readonly SemaphoreSlim Migrating = new(1, 1);
+    private static bool _migrated;
+
     private readonly ApiTestFixture _fixture;
     private ServiceProvider _services = null!;
 
@@ -26,25 +31,30 @@ public class BillingModuleTests : IAsyncLifetime
         _fixture = fixture;
     }
 
+    private string AdminConnectionString => new NpgsqlConnectionStringBuilder(_fixture.ConnectionString) { Database = Database }.ConnectionString;
+
+    private string ApiConnectionString => new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { Database = Database }.ConnectionString;
+
     public async ValueTask InitializeAsync()
     {
-        await _fixture.ResetDatabaseAsync();
+        await MigrateOwnDatabaseAsync();
         await DropSchemaAsync();
 
-        await using (var admin = await OpenAsync(_fixture.ConnectionString))
+        await using (var admin = await OpenAsync(AdminConnectionString))
         await using (var transaction = await admin.BeginTransactionAsync())
         {
+            await admin.ExecuteAsync("TRUNCATE public.outbox_messages", transaction: transaction);
             await admin.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(TestPaths.RepoRoot, MigrationScript)), transaction: transaction);
             await transaction.CommitAsync();
         }
 
-        await ApplicationRoleSetup.ApplyAsync(_fixture.ConnectionString, []);
+        await ApplicationRoleSetup.ApplyAsync(AdminConnectionString, []);
 
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddScoped<CurrentUserAccessor>();
         services.AddScoped<ICurrentUser>(provider => provider.GetRequiredService<CurrentUserAccessor>());
-        services.AddPersistence(_fixture.ApplicationConnectionString);
+        services.AddPersistence(ApiConnectionString);
         services.AddBillingModule();
         services.AddScoped<IssueInvoiceCommandHandler>();
         _services = services.BuildServiceProvider();
@@ -61,7 +71,7 @@ public class BillingModuleTests : IAsyncLifetime
     {
         var issued = await IssueAsync(TenantA, 120.50m);
 
-        await using var admin = await OpenAsync(_fixture.ConnectionString);
+        await using var admin = await OpenAsync(AdminConnectionString);
         var row = await admin.QuerySingleAsync<(string TenantId, decimal Amount, string Currency)>(
             "SELECT tenant_id, amount, currency FROM billing.invoices WHERE id = @Id", new { Id = issued.InvoiceId });
         Assert.Equal((TenantA, 120.50m, "AUD"), row);
@@ -89,7 +99,7 @@ public class BillingModuleTests : IAsyncLifetime
     [Fact]
     public async Task ASaveThatFailsAtCommit_LeavesNeitherTheInvoiceNorItsEvent()
     {
-        await using (var admin = await OpenAsync(_fixture.ConnectionString))
+        await using (var admin = await OpenAsync(AdminConnectionString))
         {
             await admin.ExecuteAsync("""
                 CREATE FUNCTION billing.refuse_at_commit() RETURNS trigger LANGUAGE plpgsql AS
@@ -102,7 +112,7 @@ public class BillingModuleTests : IAsyncLifetime
         var refused = await Assert.ThrowsAnyAsync<Exception>(() => IssueAsync(TenantA, 13.13m));
         Assert.Contains("refused at commit", refused.ToString(), StringComparison.Ordinal);
 
-        await using var check = await OpenAsync(_fixture.ConnectionString);
+        await using var check = await OpenAsync(AdminConnectionString);
         Assert.Equal(0L, await check.ExecuteScalarAsync<long>("SELECT count(*) FROM billing.invoices"));
         Assert.Equal(0L, await check.ExecuteScalarAsync<long>(
             "SELECT count(*) FROM public.outbox_messages WHERE type = @Type", new { Type = InvoiceIssuedDomainEvent.Contract }));
@@ -111,7 +121,7 @@ public class BillingModuleTests : IAsyncLifetime
     [Fact]
     public async Task TheModulesTable_PassesTheTenantCatalogRules_AndTheRoleSetupGrantsIt()
     {
-        await using var admin = await OpenAsync(_fixture.ConnectionString);
+        await using var admin = await OpenAsync(AdminConnectionString);
         var (tables, policies) = await TenantRowSecurityTests.ReadCatalogAsync(admin, null);
 
         Assert.Contains(tables, table => table.Name == "billing.invoices" && table.HasTenantId && table.RowSecurity && table.ForceRowSecurity);
@@ -142,8 +152,31 @@ public class BillingModuleTests : IAsyncLifetime
 
     private async Task DropSchemaAsync()
     {
-        await using var admin = await OpenAsync(_fixture.ConnectionString);
+        await using var admin = await OpenAsync(AdminConnectionString);
         await admin.ExecuteAsync("DROP SCHEMA IF EXISTS billing CASCADE");
+    }
+
+    private async Task MigrateOwnDatabaseAsync()
+    {
+        await Migrating.WaitAsync();
+        try
+        {
+            if (_migrated)
+                return;
+
+            await using (var server = await OpenAsync(_fixture.ConnectionString))
+            {
+                await server.ExecuteAsync($"DROP DATABASE IF EXISTS {Database} WITH (FORCE)");
+                await server.ExecuteAsync($"CREATE DATABASE {Database}");
+            }
+
+            Assert.True(DatabaseMigrationEngine.MigrateDatabase(AdminConnectionString, typeof(DatabaseMigrationEngine).Assembly));
+            _migrated = true;
+        }
+        finally
+        {
+            Migrating.Release();
+        }
     }
 
     private static async Task<NpgsqlConnection> OpenAsync(string connectionString)
