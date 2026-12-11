@@ -253,6 +253,16 @@ jobs:
         dotnet dev-certs https --trust || [ $? -eq 4 ]
         echo "SSL_CERT_DIR=$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs:/etc/ssl/certs" >> "$GITHUB_ENV"
 
+    - name: Publish output
+      # Bicep only, nothing reaches Azure; PublishedShapeTests holds the model, this holds Aspire's publish pipeline.
+      env:
+        DEPLOY_ACK_DEV_IDP: "true"
+      run: |
+        dotnet tool restore
+        dotnet aspire publish --apphost dev/StarterApp.AppHost/StarterApp.AppHost.csproj --output-path "$RUNNER_TEMP/publish" --non-interactive
+        test -f "$RUNNER_TEMP/publish/main.bicep"
+        grep -q "triggerType: 'Manual'" "$RUNNER_TEMP/publish/migrator/migrator.bicep"
+
     - name: Aspire tests
       env:
         STARTERAPP_ASPIRE_TESTS: "true"

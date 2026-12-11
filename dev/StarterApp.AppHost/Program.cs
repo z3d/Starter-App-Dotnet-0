@@ -286,17 +286,22 @@ else
 // addresses passed in as VITE_* variables; vite.config.ts proxies /api to the API so the browser
 // stays on one origin. Published, the API image builds the web app and serves it itself. Keycloak
 // allows no port wildcard in a redirect URI, so the dev server's port is pinned to 5173.
-var web = builder.AddViteApp("web", "../../web")
-       .WithEndpoint("http", endpoint => endpoint.Port = 5173)
-       .WithNpm()
-       .WithReference(api)
-       .WithEnvironment("VITE_API_URL", api.GetEndpoint("https"))
-       .WaitFor(api);
-
-// Published, the web app is the API's own origin, outside this AppHost, so its address is a parameter.
-var webOrigin = builder.ExecutionContext.IsPublishMode
-    ? ReferenceExpression.Create($"{builder.AddParameter("web-origin")}")
-    : ReferenceExpression.Create($"{web.GetEndpoint("http")}");
+ReferenceExpression webOrigin;
+if (builder.ExecutionContext.IsRunMode)
+{
+    var web = builder.AddViteApp("web", "../../web")
+           .WithEndpoint("http", endpoint => endpoint.Port = 5173)
+           .WithNpm()
+           .WithReference(api)
+           .WithEnvironment("VITE_API_URL", api.GetEndpoint("https"))
+           .WaitFor(api);
+    webOrigin = ReferenceExpression.Create($"{web.GetEndpoint("http")}");
+}
+else
+{
+    // Published, the web app is the API's own origin, outside this AppHost, so its address is a parameter.
+    webOrigin = ReferenceExpression.Create($"{builder.AddParameter("web-origin")}");
+}
 api.WithEnvironment("Identity__Session__ClientId", builder.Configuration["Identity:Session:ClientId"] ?? "starterapp-session")
    .WithEnvironment("Identity__Session__ClientSecret", builder.Configuration["Identity:Session:ClientSecret"] ?? "local-dev-session-secret-not-a-secret")
    .WithEnvironment("Identity__Session__Scope", builder.Configuration["Identity:Session:Scope"]

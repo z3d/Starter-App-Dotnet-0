@@ -267,6 +267,25 @@ public class HousekeepingConventionTests : ConventionTestBase
     }
 
     [Fact]
+    public void AspireCli_IsPinnedAtTheHostingVersion_AndTheAppHostRunsThatVersion()
+    {
+        var root = TestPaths.RepoRoot;
+        var hostingVersion = XDocument.Load(Path.Combine(root, "Directory.Packages.props")).Descendants()
+            .Where(element => element.Name.LocalName == "PackageVersion")
+            .Single(element => (string?)element.Attribute("Include") == "Aspire.Hosting.AppHost")
+            .Attribute("Version")!.Value;
+
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, ".config", "dotnet-tools.json")));
+        var cli = manifest.RootElement.GetProperty("tools").GetProperty("aspire.cli");
+        Assert.Equal(hostingVersion, cli.GetProperty("version").GetString());
+        Assert.False(cli.GetProperty("rollForward").GetBoolean());
+
+        var appHostProject = XDocument.Load(Path.Combine(root, "dev", "StarterApp.AppHost", "StarterApp.AppHost.csproj"));
+        var invocationMode = appHostProject.Descendants().Single(element => element.Name.LocalName == "AspireCliInvocationMode");
+        Assert.Equal("DnxPinned", invocationMode.Value);
+    }
+
+    [Fact]
     public void PostgresImage_MustBeTheSameEverywhereItIsNamed()
     {
         string[] files =

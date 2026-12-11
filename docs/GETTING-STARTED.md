@@ -6,7 +6,14 @@ How to run this template locally for the first time. For the rules of the codeba
 ## Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Docker Desktop (or another Docker engine). Aspire starts every dependency as a container, and
+- The Aspire CLI, at the same version as the `Aspire.Hosting` packages. It is pinned in
+  `.config/dotnet-tools.json` (a convention test holds the two versions equal); `dotnet tool restore`
+  installs it for this repository, and `dotnet aspire` runs it. An Aspire 17 C# AppHost needs the CLI's
+  bundle for the dashboard and the orchestrator: the AppHost is set to `AspireCliInvocationMode=DnxPinned`,
+  so its first build on a machine runs `dnx --yes aspire.cli@<that version> -- setup`, which fetches the
+  CLI from nuget.org and unpacks the bundle into `~/.aspire`. Later builds, runs and tests use that
+  bundle and need no network for it.
+- A container engine: Docker Desktop or Podman. Aspire starts every dependency as a container, and
   the integration tests use Testcontainers.
 - Optional: [`act`](https://github.com/nektos/act) to run the GitHub Actions workflow locally
   (flags are in `.actrc`).
@@ -14,8 +21,12 @@ How to run this template locally for the first time. For the rules of the codeba
 ## Run the whole stack
 
 ```bash
+dotnet tool restore
 dotnet run --project dev/StarterApp.AppHost
 ```
+
+`dotnet run` hands the AppHost to the Aspire CLI's `aspire run`, so it runs the stack locally and nothing
+else; publishing is `aspire publish` (below).
 
 Aspire is the only supported local orchestration path. There is deliberately no compose file. The
 AppHost starts, in dependency order:
@@ -172,18 +183,40 @@ The AppHost describes the Azure shape in publish mode and nothing else in this r
 | `seq` | container | not published; logs and traces reach the Aspire dashboard and Log Analytics over OTLP |
 | `keycloak` | container with `Realms/` bind-mounted, `admin`/`admin` | the same image with the realm copied in (`Realms/Dockerfile`); admin password is a generated secret parameter |
 | `migrator` | project, run once, before the API starts | a Container App **job** the deployer runs to success before rolling out the new `api` and `functions` revisions |
-| `api`, `functions` | as today | container apps in one Container Apps environment, each with its own managed identity |
+| `api`, `functions` | as today | container apps in one Container Apps environment, each with its own managed identity; `api` is public behind the operator allow-list, `functions` has internal ingress only |
+| `web` | the Vite dev server | not published; the API image builds the web app and serves it on its own origin, given as the `web-origin` parameter |
 
 Every deployed dependency is reached with the app's managed identity: there is no key, password or
 connection string anywhere in the environment (Postgres has password authentication disabled, Redis has
-access keys disabled). The one exception is the Keycloak *realm*, whose well-known dev users are the point.
+access keys disabled). The one exception is the Keycloak *realm*, whose well-known dev users are the point,
+and whose session client secret reaches the API as a plain setting (`Identity__Session__ClientSecret`). The
+published Postgres server also carries Aspire's `AllowAllAzureIps` firewall rule, so any address inside Azure
+reaches it; sign-in is still Entra-only.
 Because that realm's users carry `amr: ["pwd","mfa"]` as a static attribute, publish mode refuses to run unless
 `DEPLOY_ACK_DEV_IDP=true` acknowledges the deployment is a test environment; a derived project replaces
 the `keycloak` resource with its real identity provider instead.
 
 The `azure.yaml`, environment values and ingress restrictions belong to the hosting environment's
-repository (`docs/DECISIONS.md`, "Production infrastructure as code"); run `azd` from there, never from here.
-To see exactly what would be published: `DEPLOY_ACK_DEV_IDP=true dotnet run --project dev/StarterApp.AppHost -- --publisher manifest --output-path /tmp/manifest/manifest.json`.
+repository (`docs/DECISIONS.md`, "Production infrastructure as code"); deploy from there, never from here.
+
+To see exactly what would be published, generate the publish output locally. It writes Bicep and
+touches nothing in Azure:
+
+```bash
+dotnet tool restore
+DEPLOY_ACK_DEV_IDP=true dotnet aspire publish --apphost dev/StarterApp.AppHost/StarterApp.AppHost.csproj \
+  --output-path /tmp/starterapp-publish --non-interactive
+```
+
+It writes `main.bicep` and one folder per Azure resource and container app (the migrator's is a
+`Microsoft.App/jobs` resource with `triggerType: 'Manual'`). Without the acknowledgement it stops with the
+refusal above and writes nothing. Do not start publish mode with `dotnet run`: on Aspire 17 it hands the
+AppHost to `aspire run`, which exits with "The AppHost is in publish mode and cannot be started with 'aspire
+run'. Use 'aspire publish' instead." A hosting repository that still deploys with `azd` consumes the legacy
+manifest, which Aspire keeps only for that; to read it, run `dotnet aspire do publish-manifest` with the same
+`--apphost` and an `--output-path` ending in a `.json` file name. `PublishedShapeTests` in
+`tests/StarterApp.AppHost.Tests` holds the published shape without containers or Azure, and
+`docs/decisions/2026-12-11-publish-with-the-aspire-cli.md` records what was checked and why.
 
 ## Troubleshooting
 

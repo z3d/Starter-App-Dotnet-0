@@ -14,7 +14,9 @@ dotnet test --filter "Category!=Integration"                             # fast:
 STARTERAPP_ASPIRE_TESTS=true dotnet test tests/StarterApp.AppHost.Tests  # Aspire end-to-end; skipped unless opted in
 dotnet restore                                                            # locked mode is the default
 dotnet restore --force-evaluate                                           # only after an intentional dependency change
+dotnet tool restore                                                       # the Aspire CLI, pinned at the Aspire.Hosting version
 dotnet run --project dev/StarterApp.AppHost
+DEPLOY_ACK_DEV_IDP=true dotnet aspire publish --apphost dev/StarterApp.AppHost/StarterApp.AppHost.csproj -o <dir>  # Bicep only; never `dotnet run` in publish mode
 cd web && npm install && npm test                                        # the web app's unit and component tests (Vitest); see web/README.md
 web/e2e/run-e2e.sh                                                        # the web app in a browser (Playwright) against a stack it boots itself
 act                                                                       # run CI locally (flags in .actrc)
