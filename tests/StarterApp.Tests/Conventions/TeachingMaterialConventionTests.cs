@@ -399,4 +399,13 @@ public class TeachingMaterialConventionTests : ConventionTestBase
             string.Join("\n", expected.Except(listed)) + "\nListed but naming none:\n" + string.Join("\n", listed.Except(expected)));
         Assert.Contains(".claude/skills/api-design/SKILL.md", listed);
     }
+
+    [Fact]
+    public void TheRule_ListsTheExemplarThatNamesAPrunedSupportCapability()
+    {
+        var pruned = new HashSet<string>(["IOwnerOnlyPolicy"], StringComparer.Ordinal);
+        var known = Known(RepositoryTypes.Value.Where(type => !pruned.Contains(type.Name)), SourceNames(TestPaths.RepoRoot), pruned);
+
+        Assert.Contains("docs/exemplars/command-handlers/README.md: `IOwnerOnlyPolicy`", StaleReferences(TestPaths.RepoRoot, known, pruned));
+    }
 }

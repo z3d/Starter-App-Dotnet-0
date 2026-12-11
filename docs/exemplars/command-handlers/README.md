@@ -24,7 +24,7 @@ The consistency toolset (`tests/StarterApp.Tests/Consistency/`) reports two meas
 | Feature | Why it's meaningful |
 |---------|--------------------|
 | `IlByteSize` | Complexity proxy across the handler and async state-machine methods |
-| `ConstructorDependencyCount` | Handlers should stay small; owner-scoped mutations add `IOwnerOnlyPolicy` as a standard dependency |
+| `ConstructorDependencyCount` | Handlers should stay small. In the template's sample every owner-scoped mutation adds `IOwnerOnlyPolicy` as a standard dependency; a derived project that prunes per-person owner scoping rewrites this line onto its own handlers |
 | `HasLogger` | Handlers log through an injected `ILogger<T>` (a static `Serilog.Log` call is banned in `BannedSymbols.txt`); handlers without diagnostics are drift |
 | `HasCacheInvalidator` | Mutations for cacheable entities should invalidate entity cache keys |
 | `HasTryCatch` | Explicit exception handling is rare and worth review |
