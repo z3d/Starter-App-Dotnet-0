@@ -185,10 +185,11 @@ The AppHost describes the Azure shape in publish mode and nothing else in this r
 | `migrator` | project, run once, before the API starts | a Container App **job** the deployer runs to success before rolling out the new `api` and `functions` revisions |
 | `api`, `functions` | as today | container apps in one Container Apps environment, each with its own managed identity; `api` is public behind the operator allow-list, `functions` has internal ingress only |
 | `web` | the Vite dev server | not published; the API image builds the web app and serves it on its own origin, given as the `web-origin` parameter |
+| `keyvault` | not used; browser sessions are encrypted with the framework's local key ring | Azure Key Vault (RBAC) with one key, `session-key-ring`, that wraps the browser session key ring; only the API's identity may wrap and unwrap with it, and the key ring itself is a blob in the `session-key-ring` container of `storage` (`docs/runbooks/session-encryption.md`) |
 
 Every deployed dependency is reached with the app's managed identity: there is no key, password or
 connection string anywhere in the environment (Postgres has password authentication disabled, Redis has
-access keys disabled). The one exception is the Keycloak *realm*, whose well-known dev users are the point,
+access keys disabled, and the Key Vault holds a key, not a secret). The one exception is the Keycloak *realm*, whose well-known dev users are the point,
 and whose session client secret reaches the API as a plain setting (`Identity__Session__ClientSecret`). The
 published Postgres server also carries Aspire's `AllowAllAzureIps` firewall rule, so any address inside Azure
 reaches it; sign-in is still Entra-only.

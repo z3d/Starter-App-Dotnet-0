@@ -30,3 +30,11 @@ Against Azure Database for PostgreSQL: that the migrator's Entra administrator m
 ## Owner tools
 
 A tool that signs in as the tables' owner (the migrator's `replay-outbox` verb, a support script) meets a forced policy like anyone else when the table it reads has a `tenant_id`. The template's outbox has no tenant column, so its replay is unaffected. A derived project that gives the outbox one takes `FORCE` off inside the replay's one transaction, and puts it back in the same transaction.
+
+## What every deployment must provide for browser sessions
+
+With sessions on (`Identity:Session:ClientId` set), the API refuses to start outside Development and Testing unless it has `Identity:Session:KeyRing:BlobUri`, the blob that holds the session key ring, and `Identity:Session:KeyRing:KeyVaultKeyUri`, the Key Vault key that wraps it, and unless its identity may write that blob and wrap and unwrap with that key (`docs/runbooks/session-encryption.md`). The published AppHost provides all four. This is a rolling deployment, not one that needs the order above.
+
+- **The first deployment that encrypts sessions** finds every live session stored as plain JSON. Each reads as no session, is removed, and its person signs in once. While the rollout is under way, a browser that moves back to a revision from before the change is signed out again, since that build cannot read an encrypted entry. Nothing else changes in the environment.
+- **Losing the key ring** (the blob deleted, the vault key deleted or disabled, or a role taken away) ends every live session the same way: everyone signs in again. Sessions are the only thing under these keys, so no other data is lost. Never delete an old version of the vault key; keys in the ring name the version that wrapped them.
+- **The vault unreachable** when a replica loads the key ring fails that replica's requests that carry a session cookie, and its sign-ins, until the vault answers; nobody is signed out by it.
