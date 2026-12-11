@@ -1,6 +1,5 @@
 using Azure;
 using Azure.Messaging.ServiceBus;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using StarterApp.ServiceDefaults.Jobs;
 using StarterApp.ServiceDefaults.Payloads;
@@ -86,25 +85,10 @@ public class OutboxProcessor : BackgroundService
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var cutoffUtc = _timeProvider.GetUtcNow().AddDays(-_options.RetentionDays);
 
-        int deleted;
-        if (dbContext.Database.IsRelational())
-        {
-            deleted = await dbContext.OutboxMessages
-                .Where(m => (m.ProcessedOnUtc != null && m.ProcessedOnUtc < cutoffUtc) ||
-                            (m.ErroredOnUtc != null && m.ErroredOnUtc < cutoffUtc))
-                .ExecuteDeleteAsync(cancellationToken);
-        }
-        else
-        {
-            // The in-memory test provider does not support ExecuteDeleteAsync, so tests take this path.
-            var expired = await dbContext.OutboxMessages
-                .Where(m => (m.ProcessedOnUtc != null && m.ProcessedOnUtc < cutoffUtc) ||
-                            (m.ErroredOnUtc != null && m.ErroredOnUtc < cutoffUtc))
-                .ToListAsync(cancellationToken);
-            dbContext.OutboxMessages.RemoveRange(expired);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            deleted = expired.Count;
-        }
+        var deleted = await dbContext.OutboxMessages
+            .Where(m => (m.ProcessedOnUtc != null && m.ProcessedOnUtc < cutoffUtc) ||
+                        (m.ErroredOnUtc != null && m.ErroredOnUtc < cutoffUtc))
+            .ExecuteDeleteAsync(cancellationToken);
 
         if (deleted > 0)
             _logger.LogInformation("Outbox retention cleanup deleted {Count} messages older than {CutoffUtc}", deleted, cutoffUtc);
@@ -258,34 +242,16 @@ public class OutboxProcessor : BackgroundService
         DateTimeOffset lockedUntilUtc,
         CancellationToken cancellationToken)
     {
-        IDbContextTransaction? transaction = null;
-        if (dbContext.Database.IsRelational())
-            transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        try
-        {
-            var messages = await ClaimUnprocessedMessagesAsync(dbContext, now, cancellationToken);
-            foreach (var message in messages)
-                message.Claim(processingId, lockedUntilUtc);
+        var messages = await ClaimUnprocessedMessagesAsync(dbContext, now, cancellationToken);
+        foreach (var message in messages)
+            message.Claim(processingId, lockedUntilUtc);
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
-            if (transaction != null)
-                await transaction.CommitAsync(cancellationToken);
-
-            return messages;
-        }
-        catch
-        {
-            if (transaction != null)
-                await transaction.RollbackAsync(cancellationToken);
-            throw;
-        }
-        finally
-        {
-            if (transaction != null)
-                await transaction.DisposeAsync();
-        }
+        return messages;
     }
 
     // A broker-wide refusal (outage, missing role, missing topic, a timeout) fails every message the same way, so it pauses the batch; only a fault of the one message spends its retry.
@@ -330,31 +296,20 @@ public class OutboxProcessor : BackgroundService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (dbContext.Database.IsRelational())
-        {
-            return await dbContext.OutboxMessages
-                .FromSqlRaw(
-                    """
-                    SELECT *
-                    FROM outbox_messages
-                    WHERE processed_on_utc IS NULL
-                      AND error IS NULL
-                      AND (locked_until_utc IS NULL OR locked_until_utc <= {1})
-                    ORDER BY occurred_on_utc
-                    LIMIT {0}
-                    FOR UPDATE SKIP LOCKED
-                    """,
-                    _options.BatchSize,
-                    now)
-                .ToListAsync(cancellationToken);
-        }
-
         return await dbContext.OutboxMessages
-            .Where(m => m.ProcessedOnUtc == null &&
-                        m.Error == null &&
-                        (m.LockedUntilUtc == null || m.LockedUntilUtc <= now))
-            .OrderBy(m => m.OccurredOnUtc)
-            .Take(_options.BatchSize)
+            .FromSqlRaw(
+                """
+                SELECT *
+                FROM outbox_messages
+                WHERE processed_on_utc IS NULL
+                  AND error IS NULL
+                  AND (locked_until_utc IS NULL OR locked_until_utc <= {1})
+                ORDER BY occurred_on_utc
+                LIMIT {0}
+                FOR UPDATE SKIP LOCKED
+                """,
+                _options.BatchSize,
+                now)
             .ToListAsync(cancellationToken);
     }
 

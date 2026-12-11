@@ -7,17 +7,25 @@ using StarterApp.ServiceDefaults.Payloads;
 
 namespace StarterApp.Tests.Infrastructure.Outbox;
 
-public class OutboxProcessorTests
+[Collection("Integration Tests")]
+[Trait("Category", "Integration")]
+public class OutboxProcessorTests : IAsyncLifetime
 {
-    // Only stops a test that hangs: every batch here runs in-memory and finishes in milliseconds on an idle
-    // machine, but a build machine running another job beside the gate has taken 5 s over one, and a
-    // deadline that short failed a correct run with OperationCanceledException.
+    // Only stops a test that hangs; a build machine running another job beside the gate has taken 5 s over one batch.
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
 
-    private static ApplicationDbContext CreateDbContext(string databaseName)
+    private readonly ApiTestFixture _fixture;
+
+    public OutboxProcessorTests(ApiTestFixture fixture) => _fixture = fixture;
+
+    public Task InitializeAsync() => _fixture.ResetDatabaseAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private ApplicationDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(databaseName)
+            .UseNpgsql(_fixture.ConnectionString)
             .AddInterceptors(new DomainEventsInterceptor(TimeProvider.System))
             .Options;
         return new ApplicationDbContext(options);
@@ -39,8 +47,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_ShouldPublishUnprocessedMessages()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage());
             await setupContext.SaveChangesAsync();
@@ -50,7 +57,7 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -59,7 +66,7 @@ public class OutboxProcessorTests
         // Assert
         senderMock.Verify(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()), Times.Once);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var processed = await verifyContext.OutboxMessages.FirstAsync();
         Assert.NotNull(processed.ProcessedOnUtc);
         Assert.Null(processed.ProcessingId);
@@ -70,8 +77,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_ShouldSetEventTypeApplicationProperty()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage());
             await setupContext.SaveChangesAsync();
@@ -83,7 +89,7 @@ public class OutboxProcessorTests
             .Callback<ServiceBusMessage, CancellationToken>((msg, _) => capturedMessage = msg)
             .Returns(Task.CompletedTask);
 
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -100,8 +106,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_ShouldPropagateCorrelationAndCaptureOutboundPayload()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             using var correlationScope = CorrelationContext.Push("support-case-123");
             setupContext.OutboxMessages.Add(CreateTestMessage(payload: "{\"Email\":\"customer@example.com\",\"Total\":42}"));
@@ -115,7 +120,7 @@ public class OutboxProcessorTests
             .Returns(Task.CompletedTask);
 
         var payloadStore = new InMemoryPayloadArchiveStore();
-        var processor = CreateProcessor(dbName, senderMock.Object, payloadStore: payloadStore);
+        var processor = CreateProcessor(senderMock.Object, payloadStore: payloadStore);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -136,8 +141,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_WhenPublishFails_ShouldRetryBeforePermanentError()
     {
         // Arrange — MessageSizeExceeded is non-transient (message-level bug), so consumes retry budget
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage());
             await setupContext.SaveChangesAsync();
@@ -147,13 +151,13 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ServiceBusException("Payload too large", ServiceBusFailureReason.MessageSizeExceeded));
 
-        var processor = CreateProcessor(dbName, senderMock.Object, maxRetries: 3);
+        var processor = CreateProcessor(senderMock.Object, maxRetries: 3);
 
         // Act — first failure should increment RetryCount but not set Error
         using var cts = new CancellationTokenSource(HangGuard);
         await RunSingleBatchAsync(processor, cts.Token);
 
-        await using (var verifyContext = CreateDbContext(dbName))
+        await using (var verifyContext = CreateDbContext())
         {
             var message = await verifyContext.OutboxMessages.FirstAsync();
             Assert.Equal(1, message.RetryCount);
@@ -166,7 +170,7 @@ public class OutboxProcessorTests
         await RunSingleBatchAsync(processor, cts.Token);
 
         // Assert — after 3 failures, message should be permanently errored
-        await using var finalContext = CreateDbContext(dbName);
+        await using var finalContext = CreateDbContext();
         var errored = await finalContext.OutboxMessages.FirstAsync();
         Assert.Equal(3, errored.RetryCount);
         Assert.NotNull(errored.Error);
@@ -178,8 +182,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_WhenPublishFails_WithMaxRetriesOne_ShouldErrorImmediately()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage());
             await setupContext.SaveChangesAsync();
@@ -189,14 +192,14 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ServiceBusException("Payload too large", ServiceBusFailureReason.MessageSizeExceeded));
 
-        var processor = CreateProcessor(dbName, senderMock.Object, maxRetries: 1);
+        var processor = CreateProcessor(senderMock.Object, maxRetries: 1);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
         await RunSingleBatchAsync(processor, cts.Token);
 
         // Assert — with maxRetries=1, a single failure should permanently error
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var errored = await verifyContext.OutboxMessages.FirstAsync();
         Assert.NotNull(errored.Error);
         Assert.Contains("Payload too large", errored.Error);
@@ -206,8 +209,7 @@ public class OutboxProcessorTests
     [Fact]
     public async Task ProcessBatch_WhenTheBrokerRefusesTheIdentity_ShouldNotConsumeRetryBudget()
     {
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage());
             await setupContext.SaveChangesAsync();
@@ -217,13 +219,13 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new UnauthorizedAccessException("Send claim required"));
 
-        var processor = CreateProcessor(dbName, senderMock.Object, maxRetries: 1);
+        var processor = CreateProcessor(senderMock.Object, maxRetries: 1);
 
         using var cts = new CancellationTokenSource(HangGuard);
         for (var i = 0; i < 5; i++)
             await RunSingleBatchAsync(processor, cts.Token);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var message = await verifyContext.OutboxMessages.FirstAsync();
         Assert.Equal(0, message.RetryCount);
         Assert.Null(message.Error);
@@ -239,8 +241,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_WhenTransientServiceBusFailure_ShouldNotConsumeRetryBudget(ServiceBusFailureReason reason)
     {
         // Arrange — transient dependency failures (SB down, throttled) must not poison messages
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage());
             await setupContext.SaveChangesAsync();
@@ -250,7 +251,7 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ServiceBusException("transient", reason));
 
-        var processor = CreateProcessor(dbName, senderMock.Object, maxRetries: 1);
+        var processor = CreateProcessor(senderMock.Object, maxRetries: 1);
 
         // Act — run the batch many more times than MaxRetries would allow
         using var cts = new CancellationTokenSource(HangGuard);
@@ -258,7 +259,7 @@ public class OutboxProcessorTests
             await RunSingleBatchAsync(processor, cts.Token);
 
         // Assert — message stays unprocessed with RetryCount = 0, no Error
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var message = await verifyContext.OutboxMessages.FirstAsync();
         Assert.Equal(0, message.RetryCount);
         Assert.Null(message.Error);
@@ -272,8 +273,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_WhenFailClosedPayloadArchiveHasTransientFailure_ShouldNotConsumeRetryBudget()
     {
         // Arrange — fail-closed archive outages are dependency failures, not message defects
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage());
             await setupContext.SaveChangesAsync();
@@ -284,7 +284,6 @@ public class OutboxProcessorTests
             .Returns(Task.CompletedTask);
 
         var processor = CreateProcessor(
-            dbName,
             senderMock.Object,
             maxRetries: 1,
             payloadStore: new ThrowingPayloadArchiveStore(new RequestFailedException(503, "archive unavailable")),
@@ -298,7 +297,7 @@ public class OutboxProcessorTests
         // Assert — capture failed before send, and retry budget stayed untouched
         senderMock.Verify(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var message = await verifyContext.OutboxMessages.FirstAsync();
         Assert.Equal(0, message.RetryCount);
         Assert.Null(message.Error);
@@ -310,9 +309,8 @@ public class OutboxProcessorTests
     [Fact]
     public async Task ProcessBatch_WhenCaptureAlwaysFailsForOneMessage_ShouldSpendItsRetriesAndReachError_NeverSendingIt()
     {
-        var dbName = Guid.NewGuid().ToString();
         var baseTime = DateTimeOffset.UtcNow.AddMinutes(-5);
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage(payload: "{\"Id\":1,\"marker\":\"poison\"}", occurredOnUtc: baseTime));
             setupContext.OutboxMessages.Add(CreateTestMessage(payload: "{\"Id\":2}", occurredOnUtc: baseTime.AddSeconds(1)));
@@ -326,7 +324,6 @@ public class OutboxProcessorTests
             .Returns(Task.CompletedTask);
 
         var processor = CreateProcessor(
-            dbName,
             senderMock.Object,
             maxRetries: 3,
             payloadStore: new SelectivelyThrowingPayloadArchiveStore("poison", new InvalidOperationException("capture defect for one payload")),
@@ -338,7 +335,7 @@ public class OutboxProcessorTests
 
         Assert.Single(sent);
         Assert.DoesNotContain("poison", sent[0], StringComparison.Ordinal);
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var messages = await verifyContext.OutboxMessages.OrderBy(m => m.OccurredOnUtc).ToListAsync();
         Assert.Equal(3, messages[0].RetryCount);
         Assert.Contains("capture defect for one payload", messages[0].Error);
@@ -351,9 +348,8 @@ public class OutboxProcessorTests
     [Fact]
     public async Task ProcessBatch_WhenCaptureFailsForOneMessageOnly_ShouldSpendOneRetryAndPublishTheRest()
     {
-        var dbName = Guid.NewGuid().ToString();
         var baseTime = DateTimeOffset.UtcNow.AddMinutes(-5);
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage(payload: "{\"Id\":1,\"marker\":\"poison\"}", occurredOnUtc: baseTime));
             setupContext.OutboxMessages.Add(CreateTestMessage(payload: "{\"Id\":2}", occurredOnUtc: baseTime.AddSeconds(1)));
@@ -365,7 +361,6 @@ public class OutboxProcessorTests
             .Returns(Task.CompletedTask);
 
         var processor = CreateProcessor(
-            dbName,
             senderMock.Object,
             maxRetries: 3,
             payloadStore: new SelectivelyThrowingPayloadArchiveStore("poison", new InvalidOperationException("capture defect for one payload")),
@@ -376,7 +371,7 @@ public class OutboxProcessorTests
 
         senderMock.Verify(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()), Times.Once);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var messages = await verifyContext.OutboxMessages.OrderBy(m => m.OccurredOnUtc).ToListAsync();
         Assert.Null(messages[0].ProcessedOnUtc);
         Assert.Equal(1, messages[0].RetryCount);
@@ -387,9 +382,8 @@ public class OutboxProcessorTests
     [Fact]
     public async Task ProcessBatch_WhenArchiveStoreRefusesCapture_ShouldPauseWithoutTryingTheRest()
     {
-        var dbName = Guid.NewGuid().ToString();
         var baseTime = DateTimeOffset.UtcNow.AddMinutes(-5);
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage(occurredOnUtc: baseTime));
             setupContext.OutboxMessages.Add(CreateTestMessage(occurredOnUtc: baseTime.AddSeconds(1)));
@@ -399,7 +393,6 @@ public class OutboxProcessorTests
         var senderMock = new Mock<ServiceBusSender>();
         var store = new ThrowingPayloadArchiveStore(new RequestFailedException(403, "AuthorizationPermissionMismatch"));
         var processor = CreateProcessor(
-            dbName,
             senderMock.Object,
             maxRetries: 1,
             payloadStore: store,
@@ -409,7 +402,7 @@ public class OutboxProcessorTests
         await RunSingleBatchAsync(processor, cts.Token);
 
         Assert.Equal(1, store.AppendAttempts);
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         Assert.All(await verifyContext.OutboxMessages.ToListAsync(), m =>
         {
             Assert.Equal(0, m.RetryCount);
@@ -424,9 +417,8 @@ public class OutboxProcessorTests
         // by 1ms per message so the processor (which ORDER BYs OccurredOnUtc) and the verify
         // query below both see the same insertion order — otherwise timestamp ties on fast
         // machines produce a non-deterministic processing order.
-        var dbName = Guid.NewGuid().ToString();
         var baseTime = DateTimeOffset.UtcNow;
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             for (var i = 0; i < 3; i++)
                 setupContext.OutboxMessages.Add(CreateTestMessage(occurredOnUtc: baseTime.AddMilliseconds(i)));
@@ -444,7 +436,7 @@ public class OutboxProcessorTests
                 return Task.CompletedTask;
             });
 
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -453,7 +445,7 @@ public class OutboxProcessorTests
         // Assert — processor stops after transient error, 3rd message not attempted
         Assert.Equal(2, callCount);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var messages = await verifyContext.OutboxMessages.OrderBy(m => m.OccurredOnUtc).ToListAsync();
         Assert.NotNull(messages[0].ProcessedOnUtc);          // 1st succeeded
         Assert.Null(messages[0].ProcessingId);
@@ -472,8 +464,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_WithUnexpiredClaim_ShouldSkipMessage()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             var claimedMessage = CreateTestMessage();
             claimedMessage.Claim(Guid.CreateVersion7(), DateTimeOffset.UtcNow.AddMinutes(1));
@@ -485,7 +476,7 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -494,7 +485,7 @@ public class OutboxProcessorTests
         // Assert
         senderMock.Verify(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var message = await verifyContext.OutboxMessages.FirstAsync();
         Assert.Null(message.ProcessedOnUtc);
         Assert.NotNull(message.ProcessingId);
@@ -505,8 +496,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_WithExpiredClaim_ShouldReclaimAndPublishMessage()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             var claimedMessage = CreateTestMessage();
             claimedMessage.Claim(Guid.CreateVersion7(), DateTimeOffset.UtcNow.AddMinutes(-1));
@@ -518,7 +508,7 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -527,7 +517,7 @@ public class OutboxProcessorTests
         // Assert
         senderMock.Verify(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()), Times.Once);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var message = await verifyContext.OutboxMessages.FirstAsync();
         Assert.NotNull(message.ProcessedOnUtc);
         Assert.Null(message.ProcessingId);
@@ -538,8 +528,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_ShouldSkipErroredMessages()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             var erroredMessage = CreateTestMessage();
             erroredMessage.MarkAsError("Previous failure", DateTimeOffset.UtcNow);
@@ -552,7 +541,7 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -566,8 +555,7 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_ShouldRespectBatchSize()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             for (var i = 0; i < 5; i++)
                 setupContext.OutboxMessages.Add(CreateTestMessage());
@@ -578,7 +566,7 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var processor = CreateProcessor(dbName, senderMock.Object, batchSize: 3);
+        var processor = CreateProcessor(senderMock.Object, batchSize: 3);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -594,9 +582,8 @@ public class OutboxProcessorTests
         // ProcessingId is a concurrency token. If another replica reclaims one row mid-batch
         // (expired lock), the batch-final SaveChanges must not discard every other outcome —
         // that would republish already-published messages outside the dedup window.
-        var dbName = Guid.NewGuid().ToString();
         var baseTime = DateTimeOffset.UtcNow;
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             setupContext.OutboxMessages.Add(CreateTestMessage(occurredOnUtc: baseTime));
             setupContext.OutboxMessages.Add(CreateTestMessage(occurredOnUtc: baseTime.AddMilliseconds(1)));
@@ -612,21 +599,21 @@ public class OutboxProcessorTests
                 sendCount++;
                 if (sendCount == 1)
                 {
-                    await using var thiefContext = CreateDbContext(dbName);
+                    await using var thiefContext = CreateDbContext();
                     var victim = await thiefContext.OutboxMessages.OrderBy(m => m.OccurredOnUtc).LastAsync(ct);
                     victim.Claim(Guid.CreateVersion7(), DateTimeOffset.UtcNow.AddMinutes(5));
                     await thiefContext.SaveChangesAsync(ct);
                 }
             });
 
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act — must not throw, and must not lose the first message's outcome
         using var cts = new CancellationTokenSource(HangGuard);
         await RunSingleBatchAsync(processor, cts.Token);
 
         // Assert — first outcome persisted; stolen row left to its new owner
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var messages = await verifyContext.OutboxMessages.OrderBy(m => m.OccurredOnUtc).ToListAsync();
         Assert.NotNull(messages[0].ProcessedOnUtc);
         Assert.Null(messages[0].ProcessingId);
@@ -638,9 +625,8 @@ public class OutboxProcessorTests
     public async Task ProcessBatch_WithNoMessages_ShouldNotPublish()
     {
         // Arrange
-        var dbName = Guid.NewGuid().ToString();
         var senderMock = new Mock<ServiceBusSender>();
-        var processor = CreateProcessor(dbName, senderMock.Object);
+        var processor = CreateProcessor(senderMock.Object);
 
         // Act
         using var cts = new CancellationTokenSource(HangGuard);
@@ -655,9 +641,8 @@ public class OutboxProcessorTests
     {
         // Processed/errored rows carry full event payloads and accumulated forever; retention must
         // purge them while never touching pending (unprocessed, unerrored) rows of any age.
-        var dbName = Guid.NewGuid().ToString();
         var now = DateTimeOffset.UtcNow;
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             var processedOld = CreateTestMessage(occurredOnUtc: now.AddDays(-60));
             processedOld.MarkAsProcessed(now.AddDays(-60));
@@ -679,13 +664,13 @@ public class OutboxProcessorTests
             await setupContext.SaveChangesAsync();
         }
 
-        var processor = CreateProcessor(dbName, new Mock<ServiceBusSender>().Object);
+        var processor = CreateProcessor(new Mock<ServiceBusSender>().Object);
 
         var deleted = await processor.CleanupExpiredMessagesAsync(CancellationToken.None);
 
         Assert.Equal(2, deleted);
 
-        await using var verifyContext = CreateDbContext(dbName);
+        await using var verifyContext = CreateDbContext();
         var remaining = await verifyContext.OutboxMessages.ToListAsync();
         Assert.Equal(3, remaining.Count);
         Assert.Contains(remaining, m => m.ProcessedOnUtc != null);   // recent processed row kept
@@ -699,9 +684,8 @@ public class OutboxProcessorTests
     [InlineData(2, 2, true, false)]
     public async Task ProcessBatch_ReportsBacklogOnlyWhenFullBatchPublishedCleanly(int messageCount, int batchSize, bool sendFails, bool expectBacklog)
     {
-        var dbName = Guid.NewGuid().ToString();
         var baseTime = DateTimeOffset.UtcNow.AddMinutes(-5);
-        await using (var setupContext = CreateDbContext(dbName))
+        await using (var setupContext = CreateDbContext())
         {
             for (var i = 0; i < messageCount; i++)
                 setupContext.OutboxMessages.Add(CreateTestMessage(occurredOnUtc: baseTime.AddSeconds(i)));
@@ -712,7 +696,7 @@ public class OutboxProcessorTests
         senderMock.Setup(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()))
             .Returns(sendFails ? Task.FromException(new InvalidOperationException("rejected")) : Task.CompletedTask);
 
-        var processor = CreateProcessor(dbName, senderMock.Object, batchSize: batchSize);
+        var processor = CreateProcessor(senderMock.Object, batchSize: batchSize);
 
         using var cts = new CancellationTokenSource(HangGuard);
         var backlogRemains = await RunSingleBatchAsync(processor, cts.Token);
@@ -720,8 +704,7 @@ public class OutboxProcessorTests
         Assert.Equal(expectBacklog, backlogRemains);
     }
 
-    private static OutboxProcessor CreateProcessor(
-        string databaseName,
+    private OutboxProcessor CreateProcessor(
         ServiceBusSender sender,
         int batchSize = 20,
         int maxRetries = 3,
@@ -729,7 +712,7 @@ public class OutboxProcessorTests
         PayloadCaptureOptions? payloadCaptureOptions = null)
     {
         var serviceCollection = new ServiceCollection();
-        serviceCollection.AddScoped(_ => CreateDbContext(databaseName));
+        serviceCollection.AddScoped(_ => CreateDbContext());
         var serviceProvider = serviceCollection.BuildServiceProvider();
 
         var options = Options.Create(new OutboxProcessorOptions

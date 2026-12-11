@@ -6,10 +6,7 @@ using StarterApp.ServiceDefaults.Payloads;
 
 namespace StarterApp.Tests.Integration;
 
-// The outbox claim query uses PostgreSQL's FOR UPDATE SKIP LOCKED so multiple OutboxProcessor
-// replicas can claim disjoint batches without blocking or double-publishing. Every other outbox
-// test runs on EF InMemory, which ignores row locking entirely — so this is the only place that
-// concurrency-safety property is actually exercised against real PostgreSQL.
+// FOR UPDATE SKIP LOCKED lets processor replicas claim disjoint batches; these tests hold two claims open at once.
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
 public class OutboxClaimConcurrencyIntegrationTests : IAsyncLifetime

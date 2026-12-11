@@ -96,6 +96,29 @@ public class HousekeepingConventionTests : ConventionTestBase
             string.Join("\n", failures));
     }
 
+    [Fact]
+    public void ProductionCode_MustNotBranchOnTheDatabaseProvider()
+    {
+        var files = EnumerateProductionSourceFiles().ToList();
+        Assert.NotEmpty(files);
+
+        var failures = new List<string>();
+        foreach (var file in files)
+        {
+            var lineNumber = 0;
+            foreach (var line in File.ReadLines(file))
+            {
+                lineNumber++;
+                if (Regex.IsMatch(line, @"\bIs(Relational|InMemory)\s*\("))
+                    failures.Add($"{FormatPath(file)}:{lineNumber} branches on the database provider.");
+            }
+        }
+
+        Assert.True(failures.Count == 0,
+            "Production code runs one path, the PostgreSQL one; a test that needs the database runs on the PostgreSQL fixture (docs/decisions/2026-12-11-handler-and-outbox-tests-run-on-postgresql.md):\n" +
+            string.Join("\n", failures));
+    }
+
     private static readonly Dictionary<string, string> AllowedNoWarn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["1591"] = "GenerateDocumentationFile is on for the OpenAPI descriptions, and app code carries no XML docs.",

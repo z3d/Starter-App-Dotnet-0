@@ -26,7 +26,6 @@ public class PagingConventionTests : ConventionTestBase
     private static readonly Dictionary<string, string> TakenInMemory = new()
     {
         ["CorrelationContext"] = "shortens a correlation id's characters, not rows",
-        ["OutboxProcessor"] = "the EF fallback of the same BatchSize claim",
         ["PayloadBlobNaming"] = "shortens a blob path segment's characters, not rows",
         ["PayloadEntityReferenceExtractor"] = "caps the ids indexed from one payload and marks the record entityReferencesTruncated",
     };

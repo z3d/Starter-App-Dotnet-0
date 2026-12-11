@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
-using Microsoft.EntityFrameworkCore.Storage;
 using StarterApp.Application.Data.Configurations;
 using StarterApp.Application.Infrastructure.Idempotency;
 
@@ -52,7 +51,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
 
         _ownerOnlyPolicy.Authorize(customer.OwnerSubject, customer.TenantId);
 
-        // The stock update and the insert share one transaction, and a transaction must run inside the execution strategy. The in-memory test provider has no transactions, so it is skipped there.
+        // The stock update and the insert share one transaction, and a transaction must run inside the execution strategy.
         var orderId = Guid.CreateVersion7();
         var requestHash = command.IdempotencyKey is null ? null : HashRequest(command);
         var strategy = _dbContext.Database.CreateExecutionStrategy();
@@ -83,40 +82,28 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
                     return;
                 }
 
-                IDbContextTransaction? transaction = null;
-                if (_dbContext.Database.IsRelational())
-                    transaction = await _dbContext.Database.BeginTransactionAsync(ct);
+                await using var transaction = await _dbContext.Database.BeginTransactionAsync(ct);
 
-                try
+                var order = new Order(orderId, command.CustomerId, ownerScope.OwnerSubject, ownerScope.TenantId, _timeProvider.GetUtcNow());
+                foreach (var itemCommand in command.Items)
                 {
-                    var order = new Order(orderId, command.CustomerId, ownerScope.OwnerSubject, ownerScope.TenantId, _timeProvider.GetUtcNow());
-                    foreach (var itemCommand in command.Items)
-                    {
-                        var product = await ReserveStockAsync(itemCommand, ownerScope, ct);
-                        order.AddItem(
-                            itemCommand.ProductId,
-                            product.Name,
-                            itemCommand.Quantity,
-                            product.Price,
-                            OrderItem.DefaultGstRate);
-                    }
-
-                    _dbContext.Orders.Add(order);
-                    if (command.IdempotencyKey != null)
-                        _dbContext.IdempotencyRecords.Add(new IdempotencyRecord(ownerScope, IdempotencyOperation, command.IdempotencyKey, requestHash!, orderId.ToString()));
-
-                    await _dbContext.SaveChangesAsync(ct);
-
-                    if (transaction != null)
-                        await transaction.CommitAsync(ct);
-
-                    savedOrder = order;
+                    var product = await ReserveStockAsync(itemCommand, ownerScope, ct);
+                    order.AddItem(
+                        itemCommand.ProductId,
+                        product.Name,
+                        itemCommand.Quantity,
+                        product.Price,
+                        OrderItem.DefaultGstRate);
                 }
-                finally
-                {
-                    if (transaction != null)
-                        await transaction.DisposeAsync();
-                }
+
+                _dbContext.Orders.Add(order);
+                if (command.IdempotencyKey != null)
+                    _dbContext.IdempotencyRecords.Add(new IdempotencyRecord(ownerScope, IdempotencyOperation, command.IdempotencyKey, requestHash!, orderId.ToString()));
+
+                await _dbContext.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+
+                savedOrder = order;
             });
         }
         catch (DbUpdateException ex) when (command.IdempotencyKey != null && ex.IsUniqueConstraintViolation(IdempotencyRecordConfiguration.PrimaryKeyName))
@@ -181,15 +168,8 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    // On PostgreSQL this is one atomic UPDATE ... WHERE Stock >= qty. The in-memory test provider cannot run ExecuteUpdate, so it reads, changes and writes instead.
-    private Task<Product> ReserveStockAsync(CreateOrderItemCommand itemCommand, OwnerScope ownerScope, CancellationToken cancellationToken)
-    {
-        return _dbContext.Database.IsRelational()
-            ? ReserveStockWithAtomicUpdateAsync(itemCommand, ownerScope, cancellationToken)
-            : ReserveStockInMemoryAsync(itemCommand, cancellationToken);
-    }
-
-    private async Task<Product> ReserveStockWithAtomicUpdateAsync(
+    // One atomic UPDATE ... WHERE Stock >= qty, so two concurrent orders cannot both take the last unit.
+    private async Task<Product> ReserveStockAsync(
         CreateOrderItemCommand itemCommand,
         OwnerScope ownerScope,
         CancellationToken cancellationToken)
@@ -220,24 +200,6 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
             throw new DomainRuleException(
                 $"Insufficient stock for product '{product.Name}'. Available stock changed before the order could be placed.");
 
-        return product;
-    }
-
-    private async Task<Product> ReserveStockInMemoryAsync(
-        CreateOrderItemCommand itemCommand,
-        CancellationToken cancellationToken)
-    {
-        var product = await _dbContext.Products.FindAsync([itemCommand.ProductId], cancellationToken);
-        if (product == null)
-            throw new EntityNotFoundException($"Product with ID {itemCommand.ProductId} was not found");
-
-        _ownerOnlyPolicy.Authorize(product.OwnerSubject, product.TenantId);
-
-        if (product.Stock < itemCommand.Quantity)
-            throw new DomainRuleException(
-                $"Insufficient stock for product '{product.Name}'. Available stock changed before the order could be placed.");
-
-        product.UpdateStock(-itemCommand.Quantity);
         return product;
     }
 
