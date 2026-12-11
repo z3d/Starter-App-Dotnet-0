@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Postgres;
@@ -17,12 +20,27 @@ public sealed class BrowserSessionStore
     public static readonly TimeSpan EndedSessionLifetime = TimeSpan.FromMinutes(10);
     public const string CacheServiceKey = "browser-sessions";
     public const string TableName = "browser_sessions";
+    public const string SessionPurpose = "StarterApp.BrowserSession.v1";
+    public const string SignInPurpose = "StarterApp.BrowserSignIn.v1";
+    private const uint ProtectedPayloadMagic = 0x09F0C9F0;
 
     private readonly IDistributedCache _cache;
+    private readonly IDataProtector _sessions;
+    private readonly IDataProtector _signIns;
+    private readonly IKeyManager _keyManager;
+    private readonly ILogger<BrowserSessionStore> _logger;
 
-    public BrowserSessionStore([FromKeyedServices(CacheServiceKey)] IDistributedCache cache)
+    public BrowserSessionStore(
+        [FromKeyedServices(CacheServiceKey)] IDistributedCache cache,
+        IDataProtectionProvider dataProtection,
+        IKeyManager keyManager,
+        ILogger<BrowserSessionStore> logger)
     {
         _cache = cache;
+        _sessions = dataProtection.CreateProtector(SessionPurpose);
+        _signIns = dataProtection.CreateProtector(SignInPurpose);
+        _keyManager = keyManager;
+        _logger = logger;
     }
 
     public static PostgresCache CreatePostgresCache(NpgsqlDataSource dataSource, TimeProvider timeProvider) =>
@@ -39,32 +57,66 @@ public sealed class BrowserSessionStore
     public static string NewSecret() => Base64UrlTextEncoder.Encode(RandomNumberGenerator.GetBytes(32));
 
     public Task<BrowserSessionRecord?> GetSessionAsync(string cookieValue, CancellationToken cancellationToken) =>
-        GetAsync<BrowserSessionRecord>(SessionPrefix + Hash(cookieValue), cancellationToken);
+        GetAsync<BrowserSessionRecord>(SessionPrefix + Hash(cookieValue), _sessions, "session", cancellationToken);
 
     public Task SaveSessionAsync(string cookieValue, BrowserSessionRecord session, TimeSpan lifetime, CancellationToken cancellationToken) =>
-        SetAsync(SessionPrefix + Hash(cookieValue), session, lifetime, cancellationToken);
+        SetAsync(SessionPrefix + Hash(cookieValue), session, _sessions, lifetime, cancellationToken);
 
     public Task RemoveSessionAsync(string cookieValue, CancellationToken cancellationToken) =>
         _cache.RemoveAsync(SessionPrefix + Hash(cookieValue), cancellationToken);
 
     public Task<BrowserSignInRecord?> GetSignInAsync(string state, CancellationToken cancellationToken) =>
-        GetAsync<BrowserSignInRecord>(SignInPrefix + Hash(state), cancellationToken);
+        GetAsync<BrowserSignInRecord>(SignInPrefix + Hash(state), _signIns, "sign-in", cancellationToken);
 
     public Task SaveSignInAsync(string state, BrowserSignInRecord signIn, CancellationToken cancellationToken) =>
-        SetAsync(SignInPrefix + Hash(state), signIn, SignInLifetime, cancellationToken);
+        SetAsync(SignInPrefix + Hash(state), signIn, _signIns, SignInLifetime, cancellationToken);
 
     public Task RemoveSignInAsync(string state, CancellationToken cancellationToken) =>
         _cache.RemoveAsync(SignInPrefix + Hash(state), cancellationToken);
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private async Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken) where T : class
+    private async Task<T?> GetAsync<T>(string key, IDataProtector protector, string kind, CancellationToken cancellationToken) where T : class
     {
         var bytes = await _cache.GetAsync(key, cancellationToken);
-        return bytes is null ? null : JsonSerializer.Deserialize<T>(bytes);
+        if (bytes is null)
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(protector.Unprotect(bytes));
+        }
+        catch (Exception exception) when (exception is CryptographicException or JsonException)
+        {
+            if (exception is CryptographicException && ItsKeyIsInTheRingButCannotBeUsedNow(bytes))
+                throw;
+
+            _logger.LogWarning("A browser {EntryKind} entry could not be read ({Reason}); it was removed, so the person signs in again",
+                kind, exception.GetType().Name);
+            await _cache.RemoveAsync(key, CancellationToken.None);
+            return null;
+        }
     }
 
-    private Task SetAsync<T>(string key, T value, TimeSpan lifetime, CancellationToken cancellationToken) =>
-        _cache.SetAsync(key, JsonSerializer.SerializeToUtf8Bytes(value),
+    // A protected payload starts with a 4-byte magic number and the 16-byte id of the key that protected it.
+    private bool ItsKeyIsInTheRingButCannotBeUsedNow(byte[] value)
+    {
+        if (value.Length < 20 || BinaryPrimitives.ReadUInt32BigEndian(value) != ProtectedPayloadMagic)
+            return false;
+
+        var keyId = new Guid(value.AsSpan(4, 16));
+        try
+        {
+            var key = _keyManager.GetAllKeys().FirstOrDefault(candidate => candidate.KeyId == keyId && !candidate.IsRevoked);
+            return key is not null && key.CreateEncryptor() is null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return true;
+        }
+    }
+
+    private Task SetAsync<T>(string key, T value, IDataProtector protector, TimeSpan lifetime, CancellationToken cancellationToken) =>
+        _cache.SetAsync(key, protector.Protect(JsonSerializer.SerializeToUtf8Bytes(value)),
             new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = lifetime }, cancellationToken);
 }

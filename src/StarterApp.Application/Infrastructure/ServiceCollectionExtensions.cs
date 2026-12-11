@@ -6,6 +6,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Http.Resilience;
 using Npgsql;
 using StarterApp.Application.Infrastructure.HealthChecks;
+using StarterApp.Application.Infrastructure.Identity.Session;
 using StarterApp.Application.Infrastructure.Outbox;
 using StarterApp.Application.Infrastructure.Upstream;
 using StarterApp.ServiceDefaults;
@@ -197,6 +198,7 @@ public static class ServiceCollectionExtensions
             .Validate(HasNoPlaceholder,
                 "An Identity:Session setting still holds a REPLACE-ME placeholder; set it as an app setting before starting.")
             .ValidateOnStart();
+        services.AddBrowserSessionKeyRing();
         services.AddKeyedSingleton<Microsoft.Extensions.Caching.Distributed.IDistributedCache>(Identity.Session.BrowserSessionStore.CacheServiceKey, (provider, _) =>
             Identity.Session.BrowserSessionStore.CreatePostgresCache(provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<Identity.Session.BrowserSessionStore>();

@@ -463,6 +463,86 @@ public class BrowserSessionTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(BrowserSessionEndpoints.LoginPath)).StatusCode);
     }
 
+    [Fact]
+    public async Task TheStoredRows_HoldNoTokenAndNoVerifier_ThroughSignInARequestARefreshAndSignOut()
+    {
+        await using var rig = new Rig(_fixture);
+
+        var login = await rig.Client.GetAsync(BrowserSessionEndpoints.LoginPath);
+        var state = QueryHelpers.ParseQuery(login.Headers.Location!.Query)["state"].ToString();
+        var signInRow = await StoredValueAsync(state);
+        var callback = await rig.Client.GetAsync($"{BrowserSessionEndpoints.CallbackPath}?code=the-code&state={Uri.EscapeDataString(state)}");
+        var cookie = SessionCookie(callback);
+        var verifier = Assert.Single(rig.Provider.Requests, request => request["grant_type"] == "authorization_code")["code_verifier"];
+        AssertHoldsNone(signInRow, verifier, "CodeVerifier");
+        Assert.Null(await StoredValueAsync(state));
+        AssertHoldsNone(await StoredValueAsync(cookie), rig.Provider.LastAccessToken!, "refresh-1", "AccessToken");
+
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(2, rig.Provider.Issued);
+        AssertHoldsNone(await StoredValueAsync(cookie), rig.Provider.LastAccessToken!, "refresh-2", "AccessToken");
+
+        using var signOut = new HttpRequestMessage(HttpMethod.Post, BrowserSessionEndpoints.LogoutPath) { Content = new FormUrlEncodedContent(new Dictionary<string, string>()) };
+        signOut.Headers.Add(BrowserSessionEndpoints.CsrfHeader, await rig.CsrfTokenAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await rig.Client.SendAsync(signOut)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+    }
+
+    [Fact]
+    public async Task APlainSessionLeftByTheBuildBefore_IsNoSession_IsRemoved_AndThePersonSignsInAgain()
+    {
+        await using var rig = new Rig(_fixture);
+        var cookie = SessionCookie(await rig.SignInAsync());
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new BrowserSessionRecord
+        {
+            AccessToken = rig.Provider.LastAccessToken,
+            RefreshToken = "refresh-1",
+            IdToken = "id-1",
+            CsrfToken = "csrf",
+            AccessTokenExpiresAt = rig.Clock.GetUtcNow().AddMinutes(5),
+            CreatedAt = rig.Clock.GetUtcNow(),
+            LastSeenAt = rig.Clock.GetUtcNow(),
+        });
+        await using (var dataSource = NpgsqlDataSource.Create(_fixture.ConnectionString))
+        await using (var command = dataSource.CreateCommand($"UPDATE public.{BrowserSessionStore.TableName} SET value = @value WHERE id LIKE '%' || @hash"))
+        {
+            command.Parameters.AddWithValue("value", plain);
+            command.Parameters.AddWithValue("hash", Hash(cookie));
+            Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Null(await StoredValueAsync(cookie));
+
+        await rig.SignInAsync();
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+    }
+
+    private static string SessionCookie(HttpResponseMessage callback) =>
+        Assert.Single(callback.Headers.GetValues("Set-Cookie"), value => value.StartsWith(BrowserSessionCookies.Session + "=", StringComparison.Ordinal))
+            .Split(';')[0][(BrowserSessionCookies.Session.Length + 1)..];
+
+    private static string Hash(string secret) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret)));
+
+    private async Task<byte[]?> StoredValueAsync(string secret)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(_fixture.ConnectionString);
+        await using var command = dataSource.CreateCommand($"SELECT value FROM public.{BrowserSessionStore.TableName} WHERE id LIKE '%' || @hash");
+        command.Parameters.AddWithValue("hash", Hash(secret));
+        return await command.ExecuteScalarAsync() as byte[];
+    }
+
+    private static void AssertHoldsNone(byte[]? stored, params string[] secrets)
+    {
+        Assert.NotNull(stored);
+        var text = System.Text.Encoding.UTF8.GetString(stored);
+        foreach (var secret in secrets)
+            Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private readonly WebApplicationFactory<IApiMarker> _factory;

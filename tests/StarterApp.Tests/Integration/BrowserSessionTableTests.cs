@@ -3,6 +3,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using StarterApp.Application.Infrastructure.HealthChecks;
 using StarterApp.Application.Infrastructure.Identity.Session;
+using StarterApp.Tests.Infrastructure.Identity;
 
 namespace StarterApp.Tests.Integration;
 
@@ -33,7 +34,8 @@ public class BrowserSessionTableTests
         var clock = new ManualClock(DateTimeOffset.UtcNow);
         await using var dataSource = NpgsqlDataSource.Create(_fixture.ApplicationConnectionString);
         await using var cache = BrowserSessionStore.CreatePostgresCache(dataSource, clock);
-        var store = new BrowserSessionStore(cache);
+        using var keyRing = new TestKeyRing();
+        var store = keyRing.Store(cache);
         var cookie = BrowserSessionStore.NewSecret();
 
         await store.SaveSessionAsync(cookie, new BrowserSessionRecord { CsrfToken = "csrf" }, TimeSpan.FromMinutes(1), CancellationToken.None);
@@ -54,7 +56,8 @@ public class BrowserSessionTableTests
         var connectionString = new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { Timezone = "Australia/Sydney" }.ConnectionString;
         await using var dataSource = StarterApp.ServiceDefaults.DatabaseAuthentication.CreateDataSource(connectionString);
         await using var cache = BrowserSessionStore.CreatePostgresCache(dataSource, clock);
-        var store = new BrowserSessionStore(cache);
+        using var keyRing = new TestKeyRing();
+        var store = keyRing.Store(cache);
         var cookie = BrowserSessionStore.NewSecret();
         var lifetime = TimeSpan.FromMinutes(30);
 
