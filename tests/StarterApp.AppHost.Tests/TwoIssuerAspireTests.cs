@@ -139,6 +139,8 @@ public class TwoIssuerAspireTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["Identity:Audience"] = "",
+            ["Identity:ClockSkewSeconds"] = "30",
             ["Identity:DefaultIssuer"] = "starterapp",
             ["Identity:Issuers:starterapp:Authority"] = $"{keycloak}/realms/starterapp",
             ["Identity:Issuers:starterapp:Audience"] = "starterapp-api",
@@ -173,29 +175,39 @@ public class TwoIssuerAspireTests
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
         };
 
+        // Keycloak's sign-in cookies are Secure, which a browser still sends to http://localhost and CookieContainer does not.
+        private readonly HttpClientHandler _keycloakHandler = new() { AllowAutoRedirect = false, CheckCertificateRevocationList = true, UseCookies = false };
+
         public Browser(DistributedApplication app)
         {
             Api = new HttpClient(_handler, disposeHandler: false) { BaseAddress = app.GetEndpoint("api", "https") };
-            Anywhere = new HttpClient(_handler, disposeHandler: false);
+            Keycloak = new HttpClient(_keycloakHandler, disposeHandler: false);
         }
 
         public HttpClient Api { get; }
 
-        private HttpClient Anywhere { get; }
+        private HttpClient Keycloak { get; }
 
         public async Task<JsonElement> SignInAsync(string issuer, string username, string password)
         {
             var login = await Api.GetAsync($"/api/auth/login?issuer={issuer}&returnTo=/");
             Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-            var page = await Anywhere.GetStringAsync(login.Headers.Location);
+            using var form = await Keycloak.GetAsync(login.Headers.Location);
+            var cookies = string.Join("; ", form.Headers.TryGetValues("Set-Cookie", out var set) ? set.Select(cookie => cookie.Split(';')[0]) : []);
+            var page = await form.Content.ReadAsStringAsync();
             var action = WebUtility.HtmlDecode(Regex.Match(page, "<form[^>]*id=\"kc-form-login\"[^>]*action=\"([^\"]+)\"").Groups[1].Value);
             Assert.False(string.IsNullOrEmpty(action), $"{issuer}: the sign-in did not reach Keycloak's form");
-            var done = await Anywhere.PostAsync(action, new FormUrlEncodedContent(new Dictionary<string, string>
+            using var post = new HttpRequestMessage(HttpMethod.Post, action)
             {
-                ["username"] = username,
-                ["password"] = password,
-                ["credentialId"] = string.Empty,
-            }));
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["username"] = username,
+                    ["password"] = password,
+                    ["credentialId"] = string.Empty,
+                }),
+            };
+            post.Headers.Add("Cookie", cookies);
+            var done = await Keycloak.SendAsync(post);
             Assert.Equal(HttpStatusCode.Found, done.StatusCode);
             var callback = await Api.GetAsync($"/api/auth/callback{done.Headers.Location!.Query}");
             Assert.Equal("/", callback.Headers.Location?.ToString());
@@ -207,8 +219,9 @@ public class TwoIssuerAspireTests
         public void Dispose()
         {
             Api.Dispose();
-            Anywhere.Dispose();
+            Keycloak.Dispose();
             _handler.Dispose();
+            _keycloakHandler.Dispose();
         }
     }
 }
