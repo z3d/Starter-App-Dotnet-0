@@ -45,7 +45,7 @@ public class PayloadCaptureConventionTests
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
-        return typeof(OrderConfirmationEmailFunction).Assembly.GetTypes()
+        return typeof(MessageSettlement).Assembly.GetTypes()
             .Where(type => type.IsClass && !type.IsAbstract)
             .Where(type => type.GetMethods(flags)
                 .SelectMany(method => method.GetParameters())

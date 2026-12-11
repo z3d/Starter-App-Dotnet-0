@@ -16,7 +16,7 @@ public class AuditTimestampConventionTests : ConventionTestBase
     {
         using var dbContext = NewModelContext();
         return dbContext.Model.GetEntityTypes()
-            .Where(entity => !entity.IsOwned() && entity.ClrType.Assembly == DomainAssembly)
+            .Where(entity => !entity.IsOwned() && IsDomainType(entity.ClrType))
             .Where(entity => !IsPartOfAnotherAggregate(entity))
             .Select(entity => (entity.ClrType, entity.GetTableName()!))
             .OrderBy(aggregate => aggregate.Item1.Name, StringComparer.Ordinal)

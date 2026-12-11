@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\dev\StarterApp.AppHost\StarterApp.AppHost.csproj" />
+    <ProjectReference Include="..\..\src\StarterApp.Application\StarterApp.Application.csproj" />
     <ProjectReference Include="..\..\src\StarterApp.Domain\StarterApp.Domain.csproj" />
     <ProjectReference Include="..\..\src\StarterApp.SharedKernel\StarterApp.SharedKernel.csproj" />
     <ProjectReference Include="..\..\src\StarterApp.Functions\StarterApp.Functions.csproj" />

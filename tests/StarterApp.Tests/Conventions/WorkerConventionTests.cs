@@ -67,7 +67,7 @@ public partial class WorkerConventionTests
 
         Assert.Contains("StarterApp.Application", references);
         Assert.DoesNotContain("StarterApp.Api", references);
-        Assert.DoesNotContain(typeof(OrderConfirmationEmailFunction).Assembly.GetReferencedAssemblies(), name => name.Name == "StarterApp.Api");
+        Assert.DoesNotContain(typeof(MessageSettlement).Assembly.GetReferencedAssemblies(), name => name.Name == "StarterApp.Api");
     }
 
     // A grant the worker's login lacks fails a deployed message, not a test, unless each operation runs on that login here.

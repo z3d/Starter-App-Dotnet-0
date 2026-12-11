@@ -1,5 +1,4 @@
 using System.Reflection;
-using StarterApp.Domain.Events;
 using StarterApp.Functions;
 using StarterApp.SharedKernel.Abstractions;
 
@@ -72,7 +71,7 @@ public class ServiceBusTopologyConventionTests
     [Fact]
     public void AppHostSubscriptionFilters_MustReferenceDomainEventContracts()
     {
-        var domainEventContracts = typeof(OrderCreatedDomainEvent).Assembly.GetTypes()
+        var domainEventContracts = DomainEventAssemblies().SelectMany(assembly => assembly.GetTypes())
             .Where(type => type.IsClass && !type.IsAbstract && typeof(IDomainEvent).IsAssignableFrom(type))
             .Select(type => (System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type) as IDomainEvent)?.EventType)
             .Where(eventType => !string.IsNullOrWhiteSpace(eventType))
@@ -103,7 +102,7 @@ public class ServiceBusTopologyConventionTests
             .Select(filter => filter.EventType)
             .ToHashSet(StringComparer.Ordinal);
 
-        var uncovered = typeof(OrderCreatedDomainEvent).Assembly.GetTypes()
+        var uncovered = DomainEventAssemblies().SelectMany(assembly => assembly.GetTypes())
             .Where(type => type.IsClass && !type.IsAbstract && typeof(IDomainEvent).IsAssignableFrom(type))
             .Select(type => (System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type) as IDomainEvent)?.EventType)
             .Where(eventType => !string.IsNullOrWhiteSpace(eventType))
@@ -172,8 +171,7 @@ public class ServiceBusTopologyConventionTests
 
     private static IEnumerable<ServiceBusTriggerBinding> GetServiceBusTriggerBindings()
     {
-        return typeof(OrderConfirmationEmailFunction).Assembly.GetTypes()
-            .Where(type => type.Namespace == typeof(OrderConfirmationEmailFunction).Namespace)
+        return typeof(MessageSettlement).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                 .SelectMany(method => method.GetParameters()
                     .SelectMany(parameter => parameter.GetCustomAttributes()
@@ -183,6 +181,16 @@ public class ServiceBusTopologyConventionTests
                             GetAttributeString(attribute, "TopicName"),
                             GetAttributeString(attribute, "SubscriptionName"),
                             GetAttributeString(attribute, "Connection"))))));
+    }
+
+    // Where a domain event can live: the application (a module's Contracts) and the projects it references (the sample's Domain).
+    private static IEnumerable<Assembly> DomainEventAssemblies()
+    {
+        var application = typeof(StarterApp.Application.IApplicationMarker).Assembly;
+        return application.GetReferencedAssemblies()
+            .Where(name => name.Name?.StartsWith("StarterApp.", StringComparison.Ordinal) == true)
+            .Select(Assembly.Load)
+            .Prepend(application);
     }
 
     private static string GetAttributeString(object attribute, string propertyName)

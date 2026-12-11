@@ -12,7 +12,7 @@ public class EndToEndTimerConventionTests
         var appHost = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "dev", "StarterApp.AppHost", "Program.cs"));
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 
-        var timers = typeof(OrderConfirmationEmailFunction).Assembly.GetTypes()
+        var timers = typeof(MessageSettlement).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(flags))
             .Where(method => method.GetParameters().Any(parameter =>
                 parameter.GetCustomAttributes().Any(attribute => attribute.GetType().Name == "TimerTriggerAttribute")))

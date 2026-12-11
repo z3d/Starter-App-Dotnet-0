@@ -65,12 +65,10 @@ public class PersistenceConventionTests : ConventionTestBase
     [Fact]
     public void AllDomainEntities_MustBeRegisteredInDbContext()
     {
-        var entityTypes = DomainAssembly.GetTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Entities") &&
-                   t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t));
+        var entityTypes = DomainEntityTypes();
 
-        var dbSetProperties = typeof(ApplicationDbContext)
-            .GetProperties()
+        var dbSetProperties = ModuleRegistry.Modules.Select(module => module.DbContextType).Prepend(typeof(ApplicationDbContext))
+            .SelectMany(context => context.GetProperties())
             .Where(p => p.PropertyType.IsGenericType &&
                    p.PropertyType.GetGenericTypeDefinition() == typeof(Microsoft.EntityFrameworkCore.DbSet<>))
             .Select(p => p.PropertyType.GetGenericArguments()[0])
@@ -108,14 +106,9 @@ public class PersistenceConventionTests : ConventionTestBase
     [Fact]
     public void DomainEnumProperties_MustBeConfiguredWithStringConversion()
     {
-        var domainEnumTypes = DomainAssembly.GetTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Enums") && t.IsEnum)
-            .ToHashSet();
+        var domainEnumTypes = DomainTypes().Where(t => t.IsEnum).ToHashSet();
 
-        var entityTypes = DomainAssembly.GetTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Entities") &&
-                   t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t))
-            .ToList();
+        var entityTypes = DomainEntityTypes().ToList();
 
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"enum-conventions-{Guid.NewGuid()}")
@@ -171,9 +164,7 @@ public class PersistenceConventionTests : ConventionTestBase
     [Fact]
     public void Entities_MustNotHaveNavigationCollectionsWithPublicSetters()
     {
-        var entityTypes = DomainAssembly.GetTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Entities") &&
-                   t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t));
+        var entityTypes = DomainEntityTypes();
 
         entityTypes
             .MustConformTo(new CollectionPropertiesMustNotHavePublicSettersConvention())
@@ -194,7 +185,7 @@ public class PersistenceConventionTests : ConventionTestBase
         foreach (var modelEntity in dbContext.Model.GetEntityTypes().Where(e => !e.IsOwned()))
         {
             var clrType = modelEntity.ClrType;
-            if (clrType.Assembly != typeof(Order).Assembly || !HasPublicMutator(clrType))
+            if (!IsDomainType(clrType) || !HasPublicMutator(clrType))
                 continue;
 
             checkedAny = true;

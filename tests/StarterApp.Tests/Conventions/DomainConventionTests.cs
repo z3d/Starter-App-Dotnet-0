@@ -35,9 +35,7 @@ public class DomainConventionTests : ConventionTestBase
     [Fact]
     public void DomainEntities_ShouldHaveProperEncapsulation()
     {
-        var entityTypes = DomainAssembly.GetTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Entities") &&
-                   t.IsClass && !t.IsAbstract);
+        var entityTypes = DomainEntityTypes();
         entityTypes
             .MustConformTo(Convention.PropertiesMustHavePrivateSetters)
             .WithFailureAssertion(Assert.Fail);
@@ -69,9 +67,7 @@ public class DomainConventionTests : ConventionTestBase
     [Fact]
     public void DomainEntities_MustHaveNonPublicDefaultConstructor()
     {
-        var entityTypes = DomainAssembly.GetTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Entities") &&
-                   t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t));
+        var entityTypes = DomainEntityTypes();
         entityTypes
             .MustConformTo(Convention.MustHaveANonPublicDefaultConstructor)
             .WithFailureAssertion(Assert.Fail);
@@ -128,8 +124,7 @@ public class DomainConventionTests : ConventionTestBase
     [Fact]
     public void DomainTypes_MustUseDateTimeOffsetNotDateTime()
     {
-        var domainTypes = new[] { SharedKernelAssembly, DomainAssembly }
-            .SelectMany(assembly => assembly.GetTypes())
+        var domainTypes = SharedKernelAssembly.GetTypes().Concat(DomainTypes())
             .Where(t => t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t));
 
         domainTypes
@@ -142,16 +137,11 @@ public class DomainConventionTests : ConventionTestBase
     [Fact]
     public void DomainEvents_MustNotHoldEntityReferences()
     {
-        var domainEventTypes = DomainAssembly.GetTypes()
-            .Where(t => t.IsClass && !t.IsAbstract &&
-                   t.GetInterfaces().Any(i => i == typeof(IDomainEvent)));
+        var domainEventTypes = DomainEventTypes();
 
         Assert.NotEmpty(domainEventTypes);
 
-        var entityTypes = DomainAssembly.GetTypes()
-            .Where(t => t.Namespace != null && t.Namespace.Contains("Entities") &&
-                   t.IsClass && !t.IsAbstract)
-            .ToHashSet();
+        var entityTypes = DomainEntityTypes().ToHashSet();
 
         var failures = new List<string>();
         foreach (var eventType in domainEventTypes)
@@ -198,7 +188,7 @@ public class DomainConventionTests : ConventionTestBase
         // SaveChanges call — events are built BEFORE SaveChanges, so retry (EnableRetryOnFailure)
         // is safe. Database-generated integer PKs would require a round-trip BEFORE RecordCreation, which
         // breaks the single-SaveChanges model and prohibits retry.
-        var aggregateTypes = DomainAssembly.GetTypes()
+        var aggregateTypes = DomainTypes()
             .Where(t => t.IsClass && !t.IsAbstract && t.IsSubclassOf(typeof(AggregateRoot)))
             .ToList();
 
@@ -249,7 +239,7 @@ public class DomainConventionTests : ConventionTestBase
         // just before the save. An event raised in the constructor is still captured; the problem
         // is timing. With a database-generated Id the payload would carry the default key, 0.
         // The Guid-Id rule below removes that risk for the aggregates that raise creation events.
-        var aggregateTypes = DomainAssembly.GetTypes()
+        var aggregateTypes = DomainTypes()
             .Where(t => t.IsClass && !t.IsAbstract && t.IsSubclassOf(typeof(AggregateRoot)));
 
         var failures = new List<string>();
@@ -318,9 +308,7 @@ public class DomainConventionTests : ConventionTestBase
         // Every IDomainEvent must expose a non-empty EventType property that is independent
         // of the CLR type name. This ensures outbox messages and Service Bus routing use
         // stable, versioned contract strings.
-        var domainEventTypes = DomainAssembly.GetTypes()
-            .Where(t => t.IsClass && !t.IsAbstract &&
-                   t.GetInterfaces().Any(i => i == typeof(IDomainEvent)))
+        var domainEventTypes = DomainEventTypes()
             .ToList();
 
         Assert.NotEmpty(domainEventTypes);
@@ -345,9 +333,7 @@ public class DomainConventionTests : ConventionTestBase
     [Fact]
     public void DomainEvents_MustHaveUniqueEventTypeContracts()
     {
-        var domainEventTypes = DomainAssembly.GetTypes()
-            .Where(t => t.IsClass && !t.IsAbstract &&
-                   t.GetInterfaces().Any(i => i == typeof(IDomainEvent)))
+        var domainEventTypes = DomainEventTypes()
             .ToList();
 
         var contractsByName = new Dictionary<string, List<string>>();
@@ -440,7 +426,7 @@ public class DomainConventionTests : ConventionTestBase
             try
             {
                 var member = method.Module.ResolveMember(BitConverter.ToInt32(il, operandStart));
-                if (member?.Name == "Reconstitute" && member.DeclaringType?.Assembly == DomainAssembly)
+                if (member?.Name == "Reconstitute" && member.DeclaringType is { } declaring && IsDomainType(declaring))
                     found = true;
             }
             catch

@@ -352,7 +352,7 @@ public class ApiConventionTests : ConventionTestBase
     [Fact]
     public void DomainTypes_MustNotDependOnApiAssembly()
     {
-        var domainTypes = new[] { SharedKernelAssembly, DomainAssembly }
+        var domainTypes = new[] { SharedKernelAssembly, DomainAssembly }.OfType<Assembly>()
             .SelectMany(assembly => assembly.GetTypes())
             .Where(t => t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t));
 
@@ -374,7 +374,7 @@ public class ApiConventionTests : ConventionTestBase
             "netstandard"
         };
 
-        var failures = new[] { SharedKernelAssembly, DomainAssembly }
+        var failures = new[] { SharedKernelAssembly, DomainAssembly }.OfType<Assembly>()
             .SelectMany(assembly => assembly.GetReferencedAssemblies())
             .Select(assemblyName => assemblyName.Name ?? string.Empty)
             .Where(name => !allowedNames.Contains(name))

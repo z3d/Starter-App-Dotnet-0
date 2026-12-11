@@ -19,8 +19,7 @@ public class ExceptionConventionTests : ConventionTestBase
     [Fact]
     public void DomainTypes_MustNotConstructBclControlFlowExceptions()
     {
-        var domainTypes = new[] { SharedKernelAssembly, DomainAssembly }
-            .SelectMany(assembly => assembly.GetTypes())
+        var domainTypes = SharedKernelAssembly.GetTypes().Concat(DomainTypes())
             .Where(t => t.IsClass && !IsCompilerGenerated(t))
             .ToList();
 
