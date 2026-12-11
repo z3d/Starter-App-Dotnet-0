@@ -23,6 +23,7 @@ public class TeachingMaterialConventionTests : ConventionTestBase
         ["CustomerEntity"] = "model-shapes names it to say a parallel value and entity pair is not made",
         ["ValidateOrderStatusFilter"] = "endpoint-patterns' example of an endpoint filter; the API has none",
         ["MyCustomConvention"] = "convention-authoring's example of a custom convention",
+        ["Aspire.AppHost.Sdk"] = "technology-stack names the obsolete SDK to say the AppHost does not use it",
         ["WithConfigurationFile"] = "Aspire's, named to say never to use it, so nothing here references it",
         ["WithConfiguration"] = "Aspire's, named to say never to use it, so nothing here references it",
         ["DefaultConnection"] = "a connection string's name, read from configuration as a string",
@@ -83,7 +84,7 @@ public class TeachingMaterialConventionTests : ConventionTestBase
 
             foreach (var token in Backticked.Matches(prose).Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal))
             {
-                if (Illustrative.ContainsKey(token) || fileNames.Contains(token))
+                if (Illustrative.ContainsKey(token) || fileNames.Contains(token) || (token.Contains('.', StringComparison.Ordinal) && members.Contains(token)))
                     continue;
 
                 if (Placeholder.IsMatch(token))
@@ -237,6 +238,7 @@ public class TeachingMaterialConventionTests : ConventionTestBase
                 names.Add(element.Name.LocalName);
                 var parts = new[] { element.Attribute("Sdk")?.Value, element.Name.LocalName.StartsWith("Package", StringComparison.Ordinal) ? element.Attribute("Include")?.Value : null };
                 names.UnionWith(parts.OfType<string>().SelectMany(value => value.Split(['.', '/'], StringSplitOptions.RemoveEmptyEntries)));
+                names.UnionWith(parts.OfType<string>());
             }
         }
 
