@@ -5,6 +5,27 @@ public class ModuleConventionTests : ConventionTestBase
 {
     private static List<Type> Production() => ApplicationTypes().ToList();
 
+    // === Registry rule ===
+
+    internal static List<string> UnregisteredModules(IEnumerable<Type> types, ModuleMap map) => types
+        .Where(t => t.Namespace?.StartsWith(map.ModulesNamespaceRoot, StringComparison.Ordinal) == true)
+        .Select(map.GetOwningModule)
+        .OfType<string>()
+        .Distinct()
+        .Where(name => map.Modules.All(module => module.Name != name))
+        .Order(StringComparer.Ordinal)
+        .ToList();
+
+    [DerivedProjectFact]
+    public void EveryModule_HasARowInTheRegistry()
+    {
+        var missing = UnregisteredModules(Production(), ModuleRegistry.Map);
+
+        Assert.True(missing.Count == 0,
+            "These modules have no row in ModuleRegistry.Modules, so the schema and SQL rules do not check them. Add one row " +
+            "each, with the module's schema and an offline DbContext (.claude/skills/module-authoring/SKILL.md):\n" + string.Join("\n", missing));
+    }
+
     // === Reference rule ===
 
     internal static List<string> ReferenceFailures(IEnumerable<Type> types, ModuleMap map)

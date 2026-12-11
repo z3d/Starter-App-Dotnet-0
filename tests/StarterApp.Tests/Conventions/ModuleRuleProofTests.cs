@@ -1,10 +1,16 @@
 namespace StarterApp.Tests.Conventions;
 
-// Billing keeps every module rule; Shipping and the Host types break each one once.
+// Billing keeps every module rule; Shipping, Ledger and the Host types break each one once.
 public class ModuleRuleProofTests
 {
     private static readonly List<Type> Synthetic = SyntheticModules.SyntheticModuleMap.Types();
     private static readonly ModuleMap Map = SyntheticModules.SyntheticModuleMap.Map;
+
+    [Fact]
+    public void TheRegistryRule_FailsAModuleWithNoRow()
+    {
+        Assert.Equal(["Ledger"], ModuleConventionTests.UnregisteredModules(Synthetic, Map));
+    }
 
     [Fact]
     public void TheReferenceRule_FailsOnlyTheTypesThatReachIntoAnotherModule()
