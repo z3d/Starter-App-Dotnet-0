@@ -19,6 +19,10 @@ The template has no module, so the pinned module is a synthetic one in the test 
 | Migration script | `tests/StarterApp.Tests/SyntheticModules/Scripts/Expand_CreateBillingSchema.sql` | The Expand script that creates the schema and its table: `tenant_id`, the `tenant_isolation_invoices` policy, `ENABLE` and `FORCE ROW LEVEL SECURITY`, and no grant, because the migrator's role setup grants the API every table in every schema after the scripts run |
 | Tests that run it | `tests/StarterApp.Tests/Integration/BillingModuleTests.cs` | The script and the role setup on the shared PostgreSQL fixture, then `AddBillingModule` on the API's login: the invoice lands in `billing.invoices` and its event in `public.outbox_messages` in one save, another tenant reads neither through `IInvoiceReads` nor the DbContext, a save refused at commit leaves neither row, and the table passes the tenant catalog and grant rules |
 
+## Its tenancy and platform lines
+
+The module assumes the template's own base types in a few places, kept there so a project with its own module base adapts it once: the string `TenantId` on `Invoice` and its event, the `tenant_id` mapping in `InvoiceConfiguration`, the handler's `ICurrentUser.TenantId`, the outbox mapping in `BillingDbContext` and the interceptors in `BillingModule`. Everything else is the shape every module keeps. The derivation skill says how a project keeps that adaptation through later merges.
+
 ## What a real module adds
 
 In a derived project the script goes in `src/<App>.DbMigrator/Scripts/` with the next number (`NNNN_Expand_CreateBillingSchema.sql`) and its line in `src/<App>.DbMigrator/Scripts/applied.sha256`; the test project keeps it under `tests/StarterApp.Tests/SyntheticModules/Scripts/` and `BillingModuleTests` runs it itself and drops the schema after each test, so the migration journal and the other tests never see it. A real module also has a validator for each command and query, and its endpoints in `src/<App>.Api/Modules/<Name>/`.
