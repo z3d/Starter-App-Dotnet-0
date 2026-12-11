@@ -40,15 +40,16 @@ public sealed class TrialDerivationScriptTests
     }
 
     [Fact]
-    public void TheWorkflow_RunsTheScript_WithAPathFilterOnWhatADerivationReads()
+    public void TheWorkflow_RunsTheScript_OnEveryPullRequestAndPushToMain()
     {
         var workflow = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "workflows", "trial-derivation.yml"));
 
         Assert.Contains("run: scripts/derivation/trial-derivation.sh", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("--full", workflow, StringComparison.Ordinal);
         Assert.Contains("timeout-minutes:", workflow, StringComparison.Ordinal);
-        foreach (var path in new[] { "'.claude/skills/**'", "'docs/DERIVATION-PRUNING.md'", "'tests/StarterApp.Tests/Conventions/**'", "'tests/StarterApp.Tests/SyntheticModules/**'", "'scripts/derivation/**'", "'src/**'" })
-            Assert.Equal(2, workflow.Split("- " + path).Length - 1);
+        Assert.Contains("\n  pull_request:\n", workflow, StringComparison.Ordinal);
+        Assert.Contains("\n  push:\n    branches: [main]\n", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("paths:", workflow, StringComparison.Ordinal);
     }
 
     [Fact]
