@@ -43,6 +43,7 @@ Which parts apply: a **new derivation** follows the rules, the order of work and
 | Module rules | `ModuleConventionTests` |
 | Pruned | `DerivationConventionTests` |
 | Teaching material rewritten | `TeachingMaterialConventionTests` |
+| The whole order of work, on a throwaway project, in the template | `scripts/derivation/trial-derivation.sh` (CI: `.github/workflows/trial-derivation.yml`), held to this order of work by `TrialDerivationScriptTests` |
 
 ## Taking later template commits
 
