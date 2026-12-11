@@ -44,8 +44,9 @@ public class DerivationConventionTests : ConventionTestBase
 
     internal static List<string> SampleDomainProjectLeftovers(string repoRoot, string appPrefix)
     {
+        // The project file, not the folder: a build leaves bin and obj behind after the project is deleted.
         var project = Path.Combine("src", appPrefix + ".Domain");
-        return Directory.Exists(Path.Combine(repoRoot, project)) ? [project] : [];
+        return File.Exists(Path.Combine(repoRoot, project, appPrefix + ".Domain.csproj")) ? [project] : [];
     }
 
     [DerivedProjectFact]
@@ -98,7 +99,9 @@ public class DerivationConventionTests : ConventionTestBase
         try
         {
             Assert.Empty(SampleDomainProjectLeftovers(root, "Derived"));
-            Directory.CreateDirectory(Path.Combine(root, "src", "Derived.Domain"));
+            Directory.CreateDirectory(Path.Combine(root, "src", "Derived.Domain", "obj"));
+            Assert.Empty(SampleDomainProjectLeftovers(root, "Derived"));
+            File.WriteAllText(Path.Combine(root, "src", "Derived.Domain", "Derived.Domain.csproj"), "<Project />");
             Assert.Equal([Path.Combine("src", "Derived.Domain")], SampleDomainProjectLeftovers(root, "Derived"));
             Assert.Empty(SampleDomainProjectLeftovers(root, "Other"));
         }
