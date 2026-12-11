@@ -1,6 +1,7 @@
 using Azure.Core;
 using Azure.Identity;
 using Azure.Messaging.ServiceBus;
+using Azure.Security.KeyVault.Keys.Cryptography;
 using Azure.Storage.Blobs;
 using StackExchange.Redis;
 
@@ -33,6 +34,19 @@ public static class AzureClientAuthentication
             ? new BlobServiceClient(Endpoint(value), credential ?? new DefaultAzureCredential())
             : new BlobServiceClient(value);
     }
+
+    // One blob addressed by its full URI, by the hosting identity only: a SAS in the address would be a key.
+    public static BlobClient CreateBlobClient(Uri blobUri, TokenCredential? credential = null)
+    {
+        ArgumentNullException.ThrowIfNull(blobUri);
+        if (!string.IsNullOrEmpty(blobUri.Query))
+            throw new InvalidOperationException("A blob reached by the hosting identity is named by its address alone, with no query string.");
+
+        return new BlobClient(blobUri, credential ?? new DefaultAzureCredential());
+    }
+
+    public static KeyResolver CreateKeyResolver(TokenCredential? credential = null) =>
+        new(credential ?? new DefaultAzureCredential());
 
     public static ServiceBusClient CreateServiceBusClient(string value, TokenCredential? credential = null)
     {

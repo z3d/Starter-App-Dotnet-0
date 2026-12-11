@@ -12,11 +12,11 @@ public sealed class TestKeyRing : IDisposable
     private readonly ServiceProvider _services;
     private readonly DirectoryInfo? _ownFolder;
 
-    public TestKeyRing(DirectoryInfo? folder = null, Action<IServiceCollection, IDataProtectionBuilder>? also = null)
+    public TestKeyRing(DirectoryInfo? folder = null, IDictionary<string, string?>? settings = null, Action<IServiceCollection, IDataProtectionBuilder>? also = null)
     {
         _ownFolder = folder is null ? Directory.CreateTempSubdirectory("session-key-ring-") : null;
         var services = new ServiceCollection();
-        var builder = services.AddBrowserSessionKeyRing()
+        var builder = services.AddBrowserSessionKeyRing(new ConfigurationBuilder().AddInMemoryCollection(settings ?? new Dictionary<string, string?>()).Build())
             .PersistKeysToFileSystem(folder ?? _ownFolder!);
         also?.Invoke(services, builder);
         _services = services.BuildServiceProvider();

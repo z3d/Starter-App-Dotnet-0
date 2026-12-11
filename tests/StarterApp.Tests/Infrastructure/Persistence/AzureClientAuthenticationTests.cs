@@ -82,6 +82,24 @@ public class AzureClientAuthenticationTests
         Assert.Equal(expected, AzureClientAuthentication.IsAzureRedisHost(new System.Net.DnsEndPoint(host, 10000)));
     }
 
+    [Fact]
+    public void CreateBlobClient_NamesTheOneBlob_ReachedByTheHostingIdentity()
+    {
+        var blob = AzureClientAuthentication.CreateBlobClient(new Uri("https://acct.blob.core.windows.net/session-key-ring/keys.xml"), new StaticCredential());
+
+        Assert.Equal("acct", blob.AccountName);
+        Assert.Equal("session-key-ring", blob.BlobContainerName);
+        Assert.Equal("keys.xml", blob.Name);
+        Assert.False(blob.CanGenerateSasUri);
+    }
+
+    [Fact]
+    public void CreateBlobClient_RefusesAnAddressCarryingASas()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            AzureClientAuthentication.CreateBlobClient(new Uri("https://acct.blob.core.windows.net/session-key-ring/keys.xml?sv=2024&sig=made-up"), new StaticCredential()));
+    }
+
     private sealed class StaticCredential : Azure.Core.TokenCredential
     {
         public override Azure.Core.AccessToken GetToken(Azure.Core.TokenRequestContext requestContext, CancellationToken cancellationToken) =>

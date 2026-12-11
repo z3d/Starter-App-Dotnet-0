@@ -29,6 +29,8 @@ public sealed class BrowserSessionOptions
 
     public string? Organization { get; set; }
 
+    public BrowserSessionKeyRingOptions KeyRing { get; set; } = new();
+
     public bool Enabled => !string.IsNullOrWhiteSpace(ClientId);
 
     public IReadOnlyList<string> Scopes =>

@@ -180,12 +180,12 @@ public static class ServiceCollectionExtensions
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
         services.AddCallerIdentity();
-        services.AddBrowserSessions(environment);
+        services.AddBrowserSessions(configuration, environment);
 
         return services;
     }
 
-    private static IServiceCollection AddBrowserSessions(this IServiceCollection services, IHostEnvironment environment)
+    private static IServiceCollection AddBrowserSessions(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         services.AddOptions<Identity.Session.BrowserSessionOptions>()
             .BindConfiguration(Identity.Session.BrowserSessionOptions.SectionName)
@@ -195,10 +195,18 @@ public static class ServiceCollectionExtensions
                 "Identity:Session:WebOrigin must be the web app's origin (https, or http on this machine in Development) when Identity:Session:ClientId is set.")
             .Validate(options => !options.Enabled || options.Scopes.Contains("openid", StringComparer.Ordinal),
                 "Identity:Session:Scope must include openid.")
+            .Validate(options => !options.Enabled || IsDevelopmentLike(environment) || !string.IsNullOrWhiteSpace(options.KeyRing.BlobUri),
+                "Identity:Session:KeyRing:BlobUri is required outside Development or Testing when Identity:Session:ClientId is set: the key ring that encrypts the sessions must be shared by every replica and survive a restart.")
+            .Validate(options => !options.Enabled || IsDevelopmentLike(environment) || !string.IsNullOrWhiteSpace(options.KeyRing.KeyVaultKeyUri),
+                "Identity:Session:KeyRing:KeyVaultKeyUri is required outside Development or Testing when Identity:Session:ClientId is set: the key ring that encrypts the sessions must itself be encrypted by a key the application cannot export.")
+            .Validate(options => string.IsNullOrWhiteSpace(options.KeyRing.BlobUri) || Identity.Session.BrowserSessionKeyRing.IsHttpsAddress(options.KeyRing.BlobUri),
+                "Identity:Session:KeyRing:BlobUri must be the https address of the key ring's blob, with no SAS or other query string.")
+            .Validate(options => string.IsNullOrWhiteSpace(options.KeyRing.KeyVaultKeyUri) || Identity.Session.BrowserSessionKeyRing.IsHttpsAddress(options.KeyRing.KeyVaultKeyUri),
+                "Identity:Session:KeyRing:KeyVaultKeyUri must be the https identifier of the Key Vault key, such as https://<vault>.vault.azure.net/keys/<name>.")
             .Validate(HasNoPlaceholder,
                 "An Identity:Session setting still holds a REPLACE-ME placeholder; set it as an app setting before starting.")
             .ValidateOnStart();
-        services.AddBrowserSessionKeyRing();
+        services.AddBrowserSessionKeyRing(configuration);
         services.AddKeyedSingleton<Microsoft.Extensions.Caching.Distributed.IDistributedCache>(Identity.Session.BrowserSessionStore.CacheServiceKey, (provider, _) =>
             Identity.Session.BrowserSessionStore.CreatePostgresCache(provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<Identity.Session.BrowserSessionStore>();
@@ -296,7 +304,7 @@ public static class ServiceCollectionExtensions
     }
 
     internal static bool HasNoPlaceholder(Identity.Session.BrowserSessionOptions options) =>
-        new[] { options.ClientId, options.ClientSecret, options.WebOrigin, options.Audience, options.Organization }
+        new[] { options.ClientId, options.ClientSecret, options.WebOrigin, options.Audience, options.Organization, options.KeyRing.BlobUri, options.KeyRing.KeyVaultKeyUri }
             .All(value => value is null || !value.Contains("REPLACE-ME", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsDevelopmentLike(IHostEnvironment environment)
