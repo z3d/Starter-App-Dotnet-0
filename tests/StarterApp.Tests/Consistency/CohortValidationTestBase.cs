@@ -49,6 +49,9 @@ public abstract class CohortValidationTestBase<TFingerprint>
     protected string SourceTreeAbsolutePath =>
         Path.Combine(TestPaths.RepoRoot, SourceTreeRelativePath);
 
+    // A cohort whose files share a suffix with other files (SerilogConfiguration beside the EF configurations) narrows the scan.
+    protected virtual bool IsCohortFile(string path) => true;
+
     [Fact]
     public void CohortDiscovery_FindsEveryFileOnDisk()
     {
@@ -56,6 +59,7 @@ public abstract class CohortValidationTestBase<TFingerprint>
 
         var onDisk = Directory
             .EnumerateFiles(SourceTreeAbsolutePath, SourceFileGlob, SearchOption.AllDirectories)
+            .Where(IsCohortFile)
             // A file named like a member but holding no handler (ICommand.cs, a command's nested item record) is not one.
             .Select(path => (Name: SourceFileNameToTypeName(Path.GetFileNameWithoutExtension(path)), Text: File.ReadAllText(path)))
             .Where(file => file.Text.Contains($"class {file.Name}", StringComparison.Ordinal))
