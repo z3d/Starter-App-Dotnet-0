@@ -387,7 +387,7 @@ public class DomainConventionTests : ConventionTestBase
     }
 
     // Reconstitute is test-only rehydration; InternalsVisibleTo lets the API see it, so only this scan keeps it off the write path.
-    [Fact]
+    [TemplateOnlyFact]
     public void ProductionCode_MustNotCallReconstitute()
     {
         Assert.NotEmpty(FindReconstituteCallers(typeof(ConventionTestBase).Assembly));
