@@ -47,6 +47,8 @@ The other six lock files are RID-agnostic and stay locked, so reproducible locke
 
 **Re-add trigger:** none. Do not re-add lock files to these projects or switch CI to `--force-evaluate` to "fix" a recurrence — the exemption *is* the fix.
 
+**Superseded** on 2026-12-11 by `docs/decisions/2026-12-11-the-apphost-projects-take-lock-files.md`: from Aspire 17 the AppHost takes no runtime-specific package, and both projects lock again.
+
 ## NuGet signature validation is deliberately off
 
 The repo-root `NuGet.config` `<clear/>`s inherited sources, declares only nuget.org, and binds every package id via `<packageSourceMapping>` — the primary dependency-confusion defense. It is COPY'd into all three Docker builds so container restores honour it.

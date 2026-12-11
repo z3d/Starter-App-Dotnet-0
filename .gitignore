@@ -1,9 +1,4 @@
 # .NET Core
-# Aspire host projects are exempt from lock files (host-RID-specific Direct packages are not
-# reproducible cross-platform and break `restore --locked-mode` in CI). Ignore any stray
-# regeneration so a local restore can't re-commit them. See docs/DECISIONS.md, "AppHost projects are exempt from lock files".
-dev/StarterApp.AppHost/packages.lock.json
-tests/StarterApp.AppHost.Tests/packages.lock.json
 # Written by `dotnet run` of the AppHost through the Aspire CLI; commands here name the AppHost with --apphost.
 aspire.config.json
 *.swp

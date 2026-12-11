@@ -286,6 +286,26 @@ public class HousekeepingConventionTests : ConventionTestBase
     }
 
     [Fact]
+    public void EveryProject_RestoresFromALockFile_ThatNamesNoRuntime()
+    {
+        var projects = new[] { "src", "dev", "tests" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot, folder), "*.csproj", SearchOption.AllDirectories))
+            .Where(file => !IsInIgnoredDirectory(file))
+            .ToList();
+        Assert.Contains(projects, project => project.EndsWith("StarterApp.AppHost.csproj", StringComparison.Ordinal));
+
+        foreach (var project in projects)
+        {
+            Assert.DoesNotContain(XDocument.Load(project).Descendants(), element => element.Name.LocalName == "RestorePackagesWithLockFile");
+            var lockFile = Path.Combine(Path.GetDirectoryName(project)!, "packages.lock.json");
+            Assert.True(File.Exists(lockFile), $"{FormatPath(project)} has no packages.lock.json beside it.");
+            using var locked = JsonDocument.Parse(File.ReadAllText(lockFile));
+            Assert.All(locked.RootElement.GetProperty("dependencies").EnumerateObject(), target =>
+                Assert.DoesNotContain('/', target.Name));
+        }
+    }
+
+    [Fact]
     public void PostgresImage_MustBeTheSameEverywhereItIsNamed()
     {
         string[] files =
