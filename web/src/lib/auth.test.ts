@@ -23,6 +23,20 @@ describe('signIn', () => {
   })
 })
 
+describe('signIn with an issuer', () => {
+  it('names the issuer, and the next sign-in in this tab goes back to it', () => {
+    auth.signIn('/', {}, 'customers')
+    expect(went().searchParams.get('issuer')).toBe('customers')
+    auth.stepUp('Bearer error="insufficient_user_authentication"')
+    expect(went().searchParams.get('issuer')).toBe('customers')
+  })
+
+  it('names no issuer when none was chosen', () => {
+    auth.signIn('/')
+    expect(went().searchParams.has('issuer')).toBe(false)
+  })
+})
+
 describe('stepUp', () => {
   it('does nothing for an ordinary refusal', () => {
     expect(auth.stepUp(null)).toBe(false)
