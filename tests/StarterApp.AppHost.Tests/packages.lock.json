@@ -1563,6 +1563,14 @@
           "Serilog": "4.0.0"
         }
       },
+      "Serilog.Sinks.File": {
+        "type": "Transitive",
+        "resolved": "7.0.0",
+        "contentHash": "fKL7mXv7qaiNBUC71ssvn/dU0k9t0o45+qm2XgKAlSt19xF+ijjxyA3R6HmCgfKEKwfcfkwWjayuQtRueZFkYw==",
+        "dependencies": {
+          "Serilog": "4.2.0"
+        }
+      },
       "StackExchange.Redis": {
         "type": "Transitive",
         "resolved": "2.13.17",
@@ -1737,7 +1745,7 @@
           "Serilog.AspNetCore": "[10.0.0, )",
           "Serilog.Enrichers.Sensitive": "[2.1.0, )",
           "Serilog.Sinks.OpenTelemetry": "[4.3.1, )",
-          "Serilog.Sinks.Seq": "[8.0.0, )",
+          "Serilog.Sinks.Seq": "[9.2.0, )",
           "StarterApp.Domain": "[1.0.0, )",
           "StarterApp.ServiceDefaults": "[1.0.0, )",
           "StarterApp.SharedKernel": "[1.0.0, )"
@@ -2681,15 +2689,6 @@
           "Serilog": "4.4.2"
         }
       },
-      "Serilog.Sinks.File": {
-        "type": "CentralTransitive",
-        "requested": "[7.0.0, )",
-        "resolved": "7.0.0",
-        "contentHash": "fKL7mXv7qaiNBUC71ssvn/dU0k9t0o45+qm2XgKAlSt19xF+ijjxyA3R6HmCgfKEKwfcfkwWjayuQtRueZFkYw==",
-        "dependencies": {
-          "Serilog": "4.2.0"
-        }
-      },
       "Serilog.Sinks.OpenTelemetry": {
         "type": "CentralTransitive",
         "requested": "[4.3.1, )",
@@ -2703,12 +2702,12 @@
       },
       "Serilog.Sinks.Seq": {
         "type": "CentralTransitive",
-        "requested": "[8.0.0, )",
-        "resolved": "8.0.0",
-        "contentHash": "z5ig56/qzjkX6Fj4U/9m1g8HQaQiYPMZS4Uevtjg1I+WWzoGSf5t/E+6JbMP/jbZYhU63bA5NJN5y0x+qqx2Bw==",
+        "requested": "[9.2.0, )",
+        "resolved": "9.2.0",
+        "contentHash": "UEPMUjMklLq0YQzhaxy/8sYyzMCqoBtwMKW9HxX/BBSOMzJNWEnnmVGHYDBZaOJKh94CVkFyLA0rtq42gV0Lbg==",
         "dependencies": {
-          "Serilog": "4.0.0",
-          "Serilog.Sinks.File": "5.0.0"
+          "Serilog": "4.3.1",
+          "Serilog.Sinks.File": "7.0.0"
         }
       }
     }

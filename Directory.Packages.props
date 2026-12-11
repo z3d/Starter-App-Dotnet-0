@@ -73,17 +73,13 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="2.21.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.5.0" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageVersion Include="Serilog.Enrichers.Sensitive" Version="2.1.0" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
-    <!-- Transitive pin: Serilog.Sinks.Seq floors Serilog.Sinks.File at 5.0.0, so the migrator would
-         resolve a 2021 build while the API takes 7.0.0 through Serilog.AspNetCore. Remove when
-         Serilog.Sinks.Seq's own floor reaches 7.0.0. -->
-    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="Serilog.Sinks.OpenTelemetry" Version="4.3.1" />
-    <PackageVersion Include="Serilog.Sinks.Seq" Version="8.0.0" />
+    <PackageVersion Include="Serilog.Sinks.Seq" Version="9.2.0" />
     <PackageVersion Include="Serilog.Sinks.XUnit" Version="3.0.19" />
     <!-- Transitive pin: Testcontainers.PostgreSql 4.12.0 pulls SSH.NET 2025.1.0, which
          carries GHSA-q939-rpr3-3284 (arbitrary file write during recursive SCP downloads;

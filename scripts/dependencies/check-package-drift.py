@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Fails when a package is behind within its major version, deprecated, or on an Aspire line
-Microsoft no longer supports. Run after `dotnet restore`. Entries in .package-drift-ignore are
-skipped until their date: `<package> until YYYY-MM-DD <reason>`."""
+"""Fails when a package is behind within its major version, has a newer major out, is deprecated,
+or is on an Aspire line Microsoft no longer supports. Run after `dotnet restore`. Entries in
+.package-drift-ignore are skipped until their date: `<package> until YYYY-MM-DD <reason>` skips the
+package from every check, `<package>@<major> until YYYY-MM-DD <reason>` only that new major."""
 import datetime
 import json
 import pathlib
@@ -44,6 +45,19 @@ def ignored(today):
     return names, expired
 
 
+def major(version):
+    return int(version.split(".")[0])
+
+
+def dotnet_major():
+    return major(json.loads((ROOT / "global.json").read_text())["sdk"]["version"])
+
+
+# LTS only (owner, 28 November 2026, .github/dependabot.yml): a Microsoft package on the SDK's .NET major is not offered an odd, non-LTS one.
+def waits_for_lts(name, pinned, latest):
+    return name.startswith("Microsoft.") and major(pinned) == dotnet_major() and major(latest) % 2 == 1
+
+
 def supported_aspire_major():
     url = f"https://api.nuget.org/v3-flatcontainer/{ASPIRE.lower()}/index.json"
     # curl, because some Python installs on macOS carry no CA bundle.
@@ -59,6 +73,13 @@ def main():
         if name not in skip:
             problems.append(f"{name}: {package['resolvedVersion']} is behind {package['latestVersion']}")
 
+    for name, package in sorted(listed("--outdated").items()):
+        pinned, latest = package["resolvedVersion"], package["latestVersion"]
+        if major(latest) <= major(pinned) or name in skip or f"{name}@{major(latest)}" in skip:
+            continue
+        if not waits_for_lts(name, pinned, latest):
+            problems.append(f"{name}: {pinned} has a new major out, {latest}")
+
     for name, package in sorted(listed("--deprecated").items()):
         if name not in skip:
             reasons = ", ".join(package.get("deprecationReasons", [])) or "deprecated"
@@ -67,15 +88,15 @@ def main():
     props = (ROOT / "Directory.Packages.props").read_text()
     pinned = props.split(f'Include="{ASPIRE}" Version="')[1].split('"')[0]
     latest_major = supported_aspire_major()
-    if int(pinned.split(".")[0]) < latest_major and "Aspire" not in skip:
+    if major(pinned) < latest_major and "Aspire" not in skip:
         problems.append(f"Aspire: {pinned} is not the supported line; Microsoft supports only the latest release ({latest_major}.x, https://aspire.dev/support/)")
 
     if problems:
         print("Package drift:\n" + "\n".join(f"- {problem}" for problem in problems))
         print("\nRaise the version in Directory.Packages.props, run `dotnet restore --force-evaluate`, and commit the props file with the lock files. "
-              "A package that cannot move yet gets a dated line in .package-drift-ignore.")
+              "A package that cannot move yet gets a dated line in .package-drift-ignore, as `<package>@<major>` when only its new major waits.")
         return 1
-    print("No package is behind within its major version, deprecated or unsupported.")
+    print("No package is behind within its major version, on an older major than it need be, deprecated or unsupported.")
     return 0
 
 
