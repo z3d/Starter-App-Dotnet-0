@@ -25,7 +25,7 @@ The consistency toolset (`StarterApp.Tests/Consistency/`) reports two measuremen
 |---------|--------------------|
 | `IlByteSize` | Complexity proxy across the handler and async state-machine methods |
 | `ConstructorDependencyCount` | Handlers should stay small; owner-scoped mutations add `IOwnerOnlyPolicy` as a standard dependency |
-| `HasLogger` | StarterApp uses static Serilog calls; handlers without diagnostics are drift |
+| `HasLogger` | Handlers log through an injected `ILogger<T>` (a static `Serilog.Log` call is banned in `BannedSymbols.txt`); handlers without diagnostics are drift |
 | `HasCacheInvalidator` | Mutations for cacheable entities should invalidate entity cache keys |
 | `HasTryCatch` | Explicit exception handling is rare and worth review |
 | `PrivateMethodCount` | Helper extraction changes handler shape and may signal complex orchestration |
