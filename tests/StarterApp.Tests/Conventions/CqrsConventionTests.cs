@@ -30,7 +30,7 @@ public partial class CqrsConventionTests : ConventionTestBase
 
     // The tests above forbid a command handler from taking IDbConnection, but a handler that
     // takes neither dependency would pass them and still write outside EF. Every command
-    // handler must take ApplicationDbContext.
+    // handler must take ApplicationDbContext or its module's DbContext.
     [Fact]
     public void CommandHandlers_MustDependOnApplicationDbContext()
     {
@@ -46,13 +46,13 @@ public partial class CqrsConventionTests : ConventionTestBase
 
         var violations = commandHandlers
             .Where(t => !t.GetConstructors()
-                .Any(ctor => ctor.GetParameters().Any(p => p.ParameterType == typeof(ApplicationDbContext))))
+                .Any(ctor => ctor.GetParameters().Any(p => typeof(DbContext).IsAssignableFrom(p.ParameterType))))
             .Select(t => t.FullName ?? t.Name)
             .OrderBy(name => name)
             .ToList();
 
         Assert.True(violations.Count == 0,
-            "Command handlers must inject ApplicationDbContext — writes flow through EF Core, not Dapper " +
+            "Command handlers must inject ApplicationDbContext or their module's DbContext — writes flow through EF Core, not Dapper " +
             "(CQRS: Commands → EF Core → DTOs). A handler injecting neither data-access type would otherwise " +
             "pass CommandHandlers_MustNotDependOnIDbConnection while silently bypassing the write path:\n" +
             string.Join("\n", violations));
@@ -486,10 +486,10 @@ public partial class CqrsConventionTests : ConventionTestBase
 
         var failures = queries
             .Where(q => !QueriesReturningDtos.ContainsKey(q.Request.Name))
-            .Where(q => !Leaves(q.Result!).All(t => t.Name.EndsWith("ReadModel", StringComparison.Ordinal)))
+            .Where(q => !Leaves(q.Result!).All(t => t.Name.EndsWith("ReadModel", StringComparison.Ordinal) || IsModuleContract(t)))
             .Select(q => $"{q.Request.Name} returns {q.Result!.Name}; a query returns a ReadModel")
             .Concat(commands
-                .Where(c => !Leaves(c.Result!).All(t => t == typeof(Unit) || t.Name.EndsWith("Dto", StringComparison.Ordinal)))
+                .Where(c => !Leaves(c.Result!).All(t => t == typeof(Unit) || t.Name.EndsWith("Dto", StringComparison.Ordinal) || IsModuleContract(t)))
                 .Select(c => $"{c.Request.Name} returns {c.Result!.Name}; a command returns a Dto or Unit"))
             .Concat(QueriesReturningDtos.Keys.Where(name => queries.All(q => q.Request.Name != name))
                 .Select(name => $"{name} is no longer a query; remove it from QueriesReturningDtos"))
@@ -497,6 +497,10 @@ public partial class CqrsConventionTests : ConventionTestBase
 
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
+
+    // A module's handler may return its own contract record (module-authoring skill), the type other modules read too.
+    private static bool IsModuleContract(Type type) =>
+        ModuleRegistry.Map.GetOwningModule(type) is { } module && ModuleRegistry.Map.IsContractsNamespace(type.Namespace, module);
 
     private static IEnumerable<Type> Leaves(Type type)
     {

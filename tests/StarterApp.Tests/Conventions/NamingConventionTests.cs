@@ -154,7 +154,9 @@ public class NamingConventionTests : ConventionTestBase
             if (requestType == null)
                 continue;
 
-            var expectedNamespace = requestType.GetInterfaces().Any(i => i == typeof(ICommand))
+            var expectedNamespace = IsModuleApplicationType(requestType)
+                ? requestType.Namespace
+                : requestType.GetInterfaces().Any(i => i == typeof(ICommand))
                 ? "StarterApp.Application.Commands"
                 : requestType.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQuery<>))
                     ? "StarterApp.Application.Queries"
@@ -172,10 +174,15 @@ public class NamingConventionTests : ConventionTestBase
     private static void AddNamespaceFailures(List<string> failures, IEnumerable<Type> types, string expectedNamespace)
     {
         failures.AddRange(types
-            .Where(t => !IsCompilerGenerated(t))
+            .Where(t => !IsCompilerGenerated(t) && !IsModuleApplicationType(t))
             .Where(t => t.Namespace != expectedNamespace)
             .Select(t => $"{t.FullName} must live in {expectedNamespace}."));
     }
+
+    // A module keeps its commands, queries, validators and handlers together in its Application folder (module-authoring skill).
+    private static bool IsModuleApplicationType(Type type) =>
+        ModuleRegistry.Map.GetOwningModule(type) is { } module &&
+        type.Namespace == ModuleRegistry.Map.ModulesNamespaceRoot + module + ".Application";
 
     private static Type? GetHandledRequestType(Type handlerType)
     {
