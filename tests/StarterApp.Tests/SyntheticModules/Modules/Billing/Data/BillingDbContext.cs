@@ -20,7 +20,7 @@ public class BillingDbContext : DbContext
             type => type.Namespace == typeof(Configurations.InvoiceConfiguration).Namespace);
 
         // DomainEventsInterceptor writes the events into the outbox in the same save, so the module maps the platform table.
-        new StarterApp.Application.Data.Configurations.OutboxMessageConfiguration().Configure(modelBuilder.Entity<OutboxMessage>());
-        modelBuilder.Entity<OutboxMessage>().ToTable("outbox_messages", "public");
+        new StarterApp.Application.Data.Configurations.OutboxMessageConfiguration().Configure(modelBuilder.Entity<StarterApp.Application.Infrastructure.Outbox.OutboxMessage>());
+        modelBuilder.Entity<StarterApp.Application.Infrastructure.Outbox.OutboxMessage>().ToTable("outbox_messages", "public");
     }
 }
