@@ -42,7 +42,7 @@ internal static class TwoIssuerTestIdentity
     };
 
     // The fixture's and appsettings.json's flat Identity settings would be the other shape at once, which start-up refuses.
-    private static readonly Dictionary<string, string?> NoFlatIssuer = new()
+    public static IReadOnlyDictionary<string, string?> NoFlatIssuer { get; } = new Dictionary<string, string?>
     {
         ["Identity:Audience"] = "",
         ["Identity:ClockSkewSeconds"] = "30",
@@ -64,15 +64,18 @@ internal static class TwoIssuerTestIdentity
             });
             builder.ConfigureTestServices(services =>
             {
-                services.PostConfigure<JwtBearerOptions>(CustomersScheme, options =>
-                {
-                    options.Authority = null;
-                    options.ConfigurationManager = null;
-                    options.TokenValidationParameters.ValidIssuer = CustomersIssuer;
-                    options.TokenValidationParameters.IssuerSigningKey = CustomersSigningKey;
-                });
+                ConfigureCustomersValidation(services);
                 extraServices?.Invoke(services);
             });
+        });
+
+    public static void ConfigureCustomersValidation(IServiceCollection services) =>
+        services.PostConfigure<JwtBearerOptions>(CustomersScheme, options =>
+        {
+            options.Authority = null;
+            options.ConfigurationManager = null;
+            options.TokenValidationParameters.ValidIssuer = CustomersIssuer;
+            options.TokenValidationParameters.IssuerSigningKey = CustomersSigningKey;
         });
 
     public static HttpClient Client(WebApplicationFactory<IApiMarker> host) =>

@@ -64,12 +64,13 @@ public static class ServiceCollectionExtensions
                 document.Info.Description = "A sample API for the Starter App built with .NET 10 Minimal APIs";
                 document.Info.Contact = new() { Name = "Starter App Team" };
 
-                JwtIdentityOpenApi.ApplySecuritySchemes(document);
+                JwtIdentityOpenApi.ApplySecuritySchemes(document, context.ApplicationServices.GetService<IdentityIssuers>());
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer((operation, context, cancellationToken) =>
             {
                 JwtIdentityOpenApi.ApplyAnonymousAccess(operation, context);
+                JwtIdentityOpenApi.ApplyIssuerRequirement(operation, context, context.ApplicationServices.GetService<IdentityIssuers>());
                 return Task.CompletedTask;
             });
         });

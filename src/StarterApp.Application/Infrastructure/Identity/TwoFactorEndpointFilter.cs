@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Options;
-
 namespace StarterApp.Application.Infrastructure.Identity;
 
 internal sealed class TwoFactorEndpointFilter : IEndpointFilter
@@ -29,7 +27,7 @@ internal sealed class TwoFactorEndpointFilter : IEndpointFilter
 
         // acr_values is a hint for the identity provider. The access check itself uses amr.
         var acrValues = context.HttpContext.RequestServices
-            .GetRequiredService<IOptions<JwtIdentityOptions>>().Value.StepUpAcrValues;
+            .GetRequiredService<IdentityIssuers>().Find(currentUser.Issuer)?.Options.StepUpAcrValues;
         return BearerChallenges.Forbidden(context, "Forbidden", "Two-factor authentication is required for this operation.",
             BearerChallenges.InsufficientUserAuthentication(acrValues));
     }

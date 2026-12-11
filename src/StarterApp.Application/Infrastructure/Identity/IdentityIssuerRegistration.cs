@@ -27,6 +27,7 @@ public static class IdentityIssuerRegistration
                 authentication.AddScheme(issuer.SchemeName, scheme => scheme.HandlerType = typeof(JwtBearerHandler));
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<JwtBearerOptions>, IssuerBearerOptionsSetup>());
+        services.AddTransient<IStartupFilter, IssuerRequirementCheck>();
 
         return services;
     }
