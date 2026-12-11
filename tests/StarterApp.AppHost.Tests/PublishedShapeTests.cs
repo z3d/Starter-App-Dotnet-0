@@ -192,6 +192,50 @@ public class PublishedShapeTests
         Assert.DoesNotContain(functions.Values, value => value.Contains("keyvault", StringComparison.Ordinal) || value.Contains("session-key-ring", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Published_TheDatabaseHasNoPublicAccess_AndNoRuleOpeningItToAllOfAzureOrTheInternet()
+    {
+        await using var appHost = await CreatePublishedAsync(acknowledged: "true");
+        var postgres = Assert.IsType<AzurePostgresFlexibleServerResource>(Resource(appHost, "postgres"));
+
+        var bicep = postgres.GetBicepTemplateString();
+        Assert.Contains("publicNetworkAccess: 'Disabled'", bicep, StringComparison.Ordinal);
+        foreach (var rule in Resources(bicep, "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules"))
+        {
+            Assert.DoesNotContain("startIpAddress: '0.0.0.0'", rule, StringComparison.Ordinal);
+            Assert.DoesNotContain("endIpAddress: '255.255.255.255'", rule, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Published_TheAppsReachTheDatabaseThroughAPrivateEndpoint_InTheEnvironmentsOwnNetwork()
+    {
+        await using var appHost = await CreatePublishedAsync(acknowledged: "true");
+        var postgres = Resource(appHost, "postgres");
+        var network = Resource(appHost, "vnet");
+
+        var endpoint = (AzureProvisioningResource)Resource(appHost, "private-endpoints-subnet-postgres-pe");
+        var endpointBicep = endpoint.GetBicepTemplateString();
+        Assert.Contains("'postgresqlServer'", endpointBicep, StringComparison.Ordinal);
+        Assert.Equal("{postgres.outputs.id}", Expression(endpoint.Parameters["postgres_outputs_id"]));
+        Assert.Equal("{vnet.outputs.private_endpoints_subnet_Id}", Expression(endpoint.Parameters["vnet_outputs_private_endpoints_subnet_id"]));
+        Assert.Single(postgres.Annotations, annotation => annotation.GetType().Name == "PrivateEndpointTargetAnnotation");
+
+        var zone = (AzureProvisioningResource)Resource(appHost, "privatelink-postgres-database-azure-com");
+        Assert.Contains("name: 'privatelink.postgres.database.azure.com'", zone.GetBicepTemplateString(), StringComparison.Ordinal);
+        Assert.Equal("{vnet.outputs.id}", Expression(zone.Parameters["vnet_outputs_id"]));
+
+        var environment = (AzureProvisioningResource)Resource(appHost, "aca");
+        Assert.Contains("infrastructureSubnetId: vnet_outputs_apps_subnet_id", environment.GetBicepTemplateString(), StringComparison.Ordinal);
+        Assert.Equal("{vnet.outputs.apps_subnet_Id}", Expression(environment.Parameters["vnet_outputs_apps_subnet_id"]));
+        Assert.IsAssignableFrom<AzureProvisioningResource>(network);
+    }
+
+    private static string Expression(object? parameter) => Assert.IsAssignableFrom<IManifestExpressionProvider>(parameter).ValueExpression;
+
+    private static IEnumerable<string> Resources(string bicep, string type) =>
+        bicep.Split("\nresource ", StringSplitOptions.None).Where(block => block.Contains($"'{type}@", StringComparison.Ordinal));
+
     private const string KeyVaultCryptoServiceEncryptionUser = "e147488a-f6f5-4113-8e2d-b22465e65bf6";
     private const string StorageBlobDataContributor = "ba92f5b4-2d11-453d-a403-e96b0029c9fe";
 

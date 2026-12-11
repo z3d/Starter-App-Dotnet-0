@@ -142,6 +142,55 @@
           "YamlDotNet": "18.1.0"
         }
       },
+      "Aspire.Hosting.Azure.Network": {
+        "type": "Direct",
+        "requested": "[17.0.1, )",
+        "resolved": "17.0.1",
+        "contentHash": "Oz+Z3An3puIRhbxTxIS9NWndmiCC09iXrvqNBSgUPcpr9p8EvHTOyBbktqPKk+Z8aZRXsN1JeCM0MCeSMMTw9A==",
+        "dependencies": {
+          "AspNetCore.HealthChecks.Uris": "9.0.0",
+          "Aspire.Hosting.Azure": "17.0.1",
+          "Azure.Core": "1.63.0",
+          "Azure.Identity": "1.21.0",
+          "Azure.Provisioning": "1.6.0",
+          "Azure.Provisioning.KeyVault": "1.1.0",
+          "Azure.Provisioning.Network": "1.1.0",
+          "Azure.Provisioning.PrivateDns": "1.0.0",
+          "Azure.ResourceManager.Authorization": "1.1.7",
+          "Azure.ResourceManager.KeyVault": "1.4.0",
+          "Azure.ResourceManager.Resources.Deployments": "1.0.0",
+          "Azure.Security.KeyVault.Secrets": "4.11.1",
+          "Google.Protobuf": "3.36.1",
+          "Grpc.AspNetCore": "2.83.0",
+          "Grpc.Net.ClientFactory": "2.83.0",
+          "Grpc.Tools": "2.83.0",
+          "Hex1b": "0.173.0",
+          "KubernetesClient": "19.0.2",
+          "MessagePack": "2.5.307",
+          "Microsoft.Extensions.Configuration.Abstractions": "10.0.15",
+          "Microsoft.Extensions.Configuration.Binder": "10.0.15",
+          "Microsoft.Extensions.Configuration.EnvironmentVariables": "10.0.15",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
+          "Microsoft.Extensions.Diagnostics.HealthChecks": "10.0.15",
+          "Microsoft.Extensions.FileSystemGlobbing": "10.0.15",
+          "Microsoft.Extensions.Hosting": "10.0.15",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.15",
+          "Microsoft.Extensions.Http": "10.0.15",
+          "Microsoft.Extensions.Logging": "10.0.15",
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.15",
+          "Microsoft.Extensions.Options": "10.0.15",
+          "Microsoft.Extensions.Primitives": "10.0.15",
+          "ModelContextProtocol": "1.4.1",
+          "Newtonsoft.Json": "13.0.4",
+          "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.18.0",
+          "OpenTelemetry.Extensions.Hosting": "1.18.0",
+          "Polly.Core": "8.7.0",
+          "Semver": "3.0.0",
+          "StreamJsonRpc": "2.25.29",
+          "System.IO.Hashing": "10.0.15",
+          "YamlDotNet": "18.1.0"
+        }
+      },
       "Aspire.Hosting.Azure.PostgreSQL": {
         "type": "Direct",
         "requested": "[17.0.1, )",
@@ -925,6 +974,15 @@
           "Azure.Provisioning": "1.1.0"
         }
       },
+      "Azure.Provisioning.Network": {
+        "type": "Transitive",
+        "resolved": "1.1.0",
+        "contentHash": "PXRA0uu1elbMvcx6gjjxVE6bAENOAP8t6Ek3BK+zm72m0z+RU+TpMO2uUw+lu+u/SaZOgz2jiHFNvOTxu2mSkg==",
+        "dependencies": {
+          "Azure.Core": "1.53.0",
+          "Azure.Provisioning": "1.5.0"
+        }
+      },
       "Azure.Provisioning.OperationalInsights": {
         "type": "Transitive",
         "resolved": "1.1.0",
@@ -941,6 +999,15 @@
         "dependencies": {
           "Azure.Core": "1.46.2",
           "Azure.Provisioning": "1.1.0"
+        }
+      },
+      "Azure.Provisioning.PrivateDns": {
+        "type": "Transitive",
+        "resolved": "1.0.0",
+        "contentHash": "14zmRT6h+WJrmlFZK3A4lwYWRuFahzIRFXTGFtUTGB0iQQNdVgbAmTYlvpBDAtZrzoBsKJhgUQIDkGQpzao2Vw==",
+        "dependencies": {
+          "Azure.Core": "1.51.1",
+          "Azure.Provisioning": "1.5.0"
         }
       },
       "Azure.Provisioning.Redis": {

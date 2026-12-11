@@ -7,12 +7,18 @@
     <!-- ASPIREAZURE002: PublishAsAzureContainerAppJob is marked evaluation-only in Aspire 13.2;
          it is the only way to publish a run-to-completion process (the migrator) as a Container
          App job rather than an always-restarting app. Revisit when the API graduates. -->
-    <NoWarn>$(NoWarn);ASPIREAZURE002</NoWarn>
+    <!-- ASPIREAZURE003: the virtual network, subnet and private endpoint APIs are marked
+         evaluation-only in Aspire 17.0.1; they are the only way the AppHost can give the published
+         PostgreSQL server a private path instead of the AllowAllAzureIps rule
+         (docs/decisions/2026-12-12-the-published-database-takes-no-connection-from-all-of-azure.md).
+         Revisit when they graduate. -->
+    <NoWarn>$(NoWarn);ASPIREAZURE002;ASPIREAZURE003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Azure.AppContainers" />
     <PackageReference Include="Aspire.Hosting.Azure.KeyVault" />
+    <PackageReference Include="Aspire.Hosting.Azure.Network" />
     <PackageReference Include="Aspire.Hosting.Azure.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.Azure.Redis" />
     <PackageReference Include="Aspire.Hosting.Azure.ServiceBus" />

@@ -55,6 +55,14 @@ var postgres = builder.AddAzurePostgresFlexibleServer("postgres")
 
 var db = postgres.AddDatabase("database");
 
+// Published, the server takes no connection from the internet or the rest of Azure: the apps reach it through a private endpoint in the environment's own network.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    var network = builder.AddAzureVirtualNetwork("vnet", "10.20.0.0/16");
+    aca.WithDelegatedSubnet(network.AddSubnet("apps-subnet", "10.20.0.0/23"));
+    network.AddSubnet("private-endpoints-subnet", "10.20.2.0/27").AddPrivateEndpoint(postgres);
+}
+
 // The migrator owns the schema; the API and the worker sign in as logins of their own that cannot bypass row-level security (docs/DECISIONS.md).
 const string ApiDatabaseLogin = "starterapp_api";
 const string FunctionsDatabaseLogin = "starterapp_functions";
