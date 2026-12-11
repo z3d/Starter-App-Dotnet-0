@@ -1,0 +1,7 @@
+# Some domain and persistence rules still check only the sample's Domain project or ApplicationDbContext, so a module's domain escapes them
+
+- **Found:** 2026-12-12
+- **Who can move it:** an agent
+- **Waits on:** nothing
+
+Seen in the trial derivation (`docs/reviews/REVIEW-2026-12-12-trial-derivation.md`, stall S16). The domain and persistence rules now select domain types by a `Domain` namespace, so a module's `Domain/` folder is checked for private setters, a non-public constructor, `DateTimeOffset`, Guid ids minted with `CreateVersion7` and events without entity references. Four rules still look only at the sample's Domain project or at `ApplicationDbContext`, and pass on nothing for a module: `ApiConventionTests.DomainTypes_MustNotDependOnApiAssembly` and `DomainAssembly_MustNotReferenceThirdPartyAssemblies` (an assembly-level check; a module's domain lives inside the application assembly), and `PersistenceConventionTests.MutableDomainEntities_MustUseXminRowVersionTokens`, `DomainEnumProperties_MustBeConfiguredWithStringConversion` and the three `AuditTimestampConventionTests` facts, which read `ApplicationDbContext`'s model and not the modules' DbContexts in `ModuleRegistry.Modules`. The trial's `Invoice` happens to satisfy each by hand; no test proves it. Unconfirmed: whether the assembly-level isolation rules should become a type-reference rule on module `Domain` namespaces or stay on the shared kernel only.
