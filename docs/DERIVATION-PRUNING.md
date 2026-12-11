@@ -6,7 +6,7 @@ that was there only to teach is vestigial, and vestigial code misleads the agent
 the project: they copy its shapes, keep its rules, and route new work through it.
 
 Pruning is one step of deriving a project; the whole order of work (copy, rename, record the template
-commit, the first module, this pruning, the teaching material)
+commit, the four decisions only a person makes, the first module, this pruning, the teaching material)
 is in `.claude/skills/derivation/SKILL.md`.
 
 ## When
@@ -121,6 +121,10 @@ second brand on the same deployment), and the policies stay: what changes is onl
 What is **not** prunable without a recorded decision: the payload capture/audit posture, the
 outbox (publish-after-write is how events get lost), validator coverage, and the convention
 fleet that enforces whatever subset you keep.
+That decision about the payload archive, like the identity provider, the secret store and session
+storage, is the person's: the derivation skill (`.claude/skills/derivation/SKILL.md`) has the agent
+put all four to them before the first module and record each answer in `docs/decisions/`, and
+`DerivationRecordsConventionTests` fails a project with a module until the four are there.
 
 `TenantSettings` (the tenant's colour theme, `/api/v1/settings/appearance`, the Settings page) is
 not sample. It sits in `<App>.Domain` only because the template has no module; when that project

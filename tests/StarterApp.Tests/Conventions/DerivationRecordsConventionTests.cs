@@ -130,6 +130,69 @@ public class DerivationRecordsConventionTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    // === A person settles what only a person can ===
+
+    internal static readonly string[] PersonDecisionEndings =
+        ["-identity-provider.md", "-secret-store.md", "-payload-archive.md", "-session-storage.md"];
+
+    internal static List<string> PersonDecisionProblems(string decisionsFolder)
+    {
+        var files = Directory.Exists(decisionsFolder) ? Directory.GetFiles(decisionsFolder, "*.md") : [];
+        var problems = new List<string>();
+
+        foreach (var ending in PersonDecisionEndings)
+        {
+            var matches = files.Where(file => file.EndsWith(ending, StringComparison.Ordinal)).ToList();
+            if (matches.Count == 0)
+            {
+                problems.Add($"no docs/decisions/YYYY-MM-DD{ending}");
+                continue;
+            }
+
+            foreach (var file in matches)
+            {
+                var decidedBy = File.ReadLines(file).FirstOrDefault(line => line.StartsWith("- **Decided by:**", StringComparison.Ordinal));
+                if (decidedBy is null || decidedBy.Contains("delegated", StringComparison.OrdinalIgnoreCase))
+                    problems.Add($"docs/decisions/{Path.GetFileName(file)} must name the person who decided, not a delegate");
+            }
+        }
+
+        return problems;
+    }
+
+    [DerivedProjectFact]
+    public void DerivedProject_WithAModule_RecordsThePersonsDecisions()
+    {
+        var problems = PersonDecisionProblems(Path.Combine(TestPaths.RepoRoot, "docs", "decisions"));
+
+        Assert.True(problems.Count == 0,
+            "The identity provider, the secret store, the payload archive and session storage are a person's decisions. Put " +
+            $"each question to the person and record the answer ({Skill}):\n" + string.Join("\n", problems));
+    }
+
+    [Fact]
+    public void ThePersonDecisionRule_BitesOnASyntheticTree()
+    {
+        var root = Directory.CreateTempSubdirectory("derivation-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "2026-12-11-identity-provider.md"), "# Entra ID\n\n- **Decided by:** the owner\n");
+            File.WriteAllText(Path.Combine(root, "2026-12-11-secret-store.md"), "# Key Vault\n\n- **Decided by:** delegated to the agent\n");
+
+            Assert.Equal(
+                [
+                    "docs/decisions/2026-12-11-secret-store.md must name the person who decided, not a delegate",
+                    "no docs/decisions/YYYY-MM-DD-payload-archive.md",
+                    "no docs/decisions/YYYY-MM-DD-session-storage.md",
+                ],
+                PersonDecisionProblems(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
 
 [AttributeUsage(AttributeTargets.Method)]
