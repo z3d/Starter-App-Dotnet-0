@@ -120,6 +120,7 @@ Each of these cost a session, and none shows up in a diff. The traps that bite o
 | Recurring async-failure patterns and known defects | `docs/investigations/README.md` |
 | Perf gate, security scan | `tests/k6/README.md`, `dast/README.md` |
 | Running the stack for the first time (human onboarding) | `docs/GETTING-STARTED.md` |
+| A derived project's modules, above all the first: folders, contracts, schema, registration, the tests that hold them | `.claude/skills/module-authoring/SKILL.md`, the pinned module in `docs/exemplars/modules/` |
 | Pruning this template into a derived project | `docs/DERIVATION-PRUNING.md` |
 | The web app, the generated API client and the browser tests; deployed, the API serves it (`WebAppHosting`) | `web/README.md` |
 | Read-only support SQL | `scripts/reporting/` |

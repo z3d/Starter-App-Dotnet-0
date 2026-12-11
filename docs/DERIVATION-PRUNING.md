@@ -7,7 +7,11 @@ the project: they copy its shapes, keep its rules, and route new work through it
 
 ## When
 
-- **At the first module, the sample goes, whole.** The day a derived project's first real module
+- **At the first module, the sample goes, whole.** The first module is written by
+  `.claude/skills/module-authoring/SKILL.md`: its folder is
+  `src/<App>.Application/Modules/<Name>/{Contracts,Domain,Application,Data}`, it gets a row in
+  `ModuleRegistry.Modules`, and from that commit `ModuleConventionTests` holds it (the module rules
+  ship with the template, skipped until a module exists). The day that module
   lands under `Application/Modules/`, the Customer/Product/Order sample is removed end to end in one
   change: entities, events, handlers, endpoints, EF configurations, Functions and their
   subscriptions, tests, k6 and DAST seeds, the sample sections of `scripts/smoke-test.sh`, reporting
@@ -27,7 +31,8 @@ the project: they copy its shapes, keep its rules, and route new work through it
   change a new file in `docs/decisions/` replaces it (its `Replaces:` line names
   `docs/DECISIONS.md` and the entry's title, so a search for the title finds both) and records the
   project as a modular monolith (one schema and one `Contracts/` namespace per module, held by
-  `ModuleConventionTests`), the alternative rejected and its own re-add trigger. Left unreplaced,
+  `ModuleConventionTests`, the rules listed in the module-authoring skill), the alternative rejected
+  and its own re-add trigger. Left unreplaced,
   the entry tells the next reader the opposite of what the code does; derived projects carried it
   for weeks before anyone noticed.
 - **The template's rules become the project's rules only where they fit.** The template's
