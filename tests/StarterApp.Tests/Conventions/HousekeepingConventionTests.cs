@@ -261,9 +261,16 @@ public class HousekeepingConventionTests : ConventionTestBase
             .ToList();
 
         Assert.All(files, file => Assert.Contains(named, entry => entry.File == file));
+
+        var appHost = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "dev", "StarterApp.AppHost", "PostgresVersion.cs"));
+        var tag = Regex.Match(appHost, "ImageTag = \"(?<value>[^\"]+)\"").Groups["value"].Value;
+        var azureServer = Regex.Match(appHost, @"PostgreSqlFlexibleServerVersion\.(?<value>\w+);").Groups["value"].Value;
+        var azureMajor = azureServer == "Sixteen" ? "16" : azureServer.Replace("Ver", "", StringComparison.Ordinal);
+        Assert.StartsWith(azureMajor + "-", tag, StringComparison.Ordinal);
+        named.Add(("dev/StarterApp.AppHost/PostgresVersion.cs", "postgres:" + tag));
         Assert.True(
             named.Select(entry => entry.Image).Distinct(StringComparer.Ordinal).Count() == 1,
-            "Every harness runs the same PostgreSQL image: " + string.Join(", ", named.Select(entry => $"{entry.File} {entry.Image}").Distinct()));
+            "The tests, the local stack and the Azure server run one PostgreSQL version: " + string.Join(", ", named.Select(entry => $"{entry.File} {entry.Image}").Distinct()));
     }
 
     // src/ is what deploys, dev/ is local orchestration, tests/ is the suites. The split only means

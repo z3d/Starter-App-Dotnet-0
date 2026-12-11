@@ -1,5 +1,6 @@
 using Aspire.Hosting.Azure;
 using Azure.Provisioning.AppContainers;
+using Azure.Provisioning.PostgreSql;
 using Azure.Provisioning.ServiceBus;
 using StarterApp.AppHost;
 
@@ -45,7 +46,12 @@ void RestrictIngressToOperator(AzureResourceInfrastructure infra, ContainerApp a
 // managed identity and has no password. DatabaseAuthentication reads that shape as "use the hosting
 // identity's token". Locally the container's generated password is used as given.
 var postgres = builder.AddAzurePostgresFlexibleServer("postgres")
-                      .RunAsContainer(container => container.WithLifetime(ContainerLifetime.Persistent));
+                      .ConfigureInfrastructure(infrastructure => infrastructure.GetProvisionableResources()
+                          .OfType<PostgreSqlFlexibleServer>()
+                          .Single().Version = PostgresVersion.AzureServer)
+                      .RunAsContainer(container => container
+                          .WithImageTag(PostgresVersion.ImageTag)
+                          .WithLifetime(ContainerLifetime.Persistent));
 
 var db = postgres.AddDatabase("database");
 
