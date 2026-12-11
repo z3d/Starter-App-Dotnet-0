@@ -12,9 +12,34 @@ public class ModuleConventionTests : ConventionTestBase
         .Select(map.GetOwningModule)
         .OfType<string>()
         .Distinct()
-        .Where(name => map.Modules.All(module => module.Name != name))
+        .Where(name => map.Modules.All(module => module.Name != name) && !map.ModulesWithNoData.ContainsKey(name))
         .Order(StringComparer.Ordinal)
         .ToList();
+
+    internal static List<string> NoDataFailures(IReadOnlyCollection<Type> types, ModuleMap map)
+    {
+        var failures = new List<string>();
+        foreach (var name in map.ModulesWithNoData.Keys.Order(StringComparer.Ordinal))
+        {
+            var moduleTypes = types.Where(t => map.GetOwningModule(t) == name).ToList();
+            if (moduleTypes.Count == 0)
+                failures.Add($"{name} is listed in ModulesWithNoData, but there is no module of that name: take it off the list.");
+            foreach (var context in moduleTypes.Where(t => typeof(DbContext).IsAssignableFrom(t)).Order(Comparer<Type>.Create((a, b) => string.CompareOrdinal(a.FullName, b.FullName))))
+                failures.Add($"{name} is listed in ModulesWithNoData, but it has a DbContext ({context.FullName}): give it a row in ModuleRegistry.Modules with its schema and take it off the list.");
+        }
+
+        return failures;
+    }
+
+    [DerivedProjectFact]
+    public void ModulesWithNoData_HaveNoDbContext()
+    {
+        var failures = NoDataFailures(Production(), ModuleRegistry.Map);
+
+        Assert.True(failures.Count == 0,
+            "A module listed in ModuleRegistry.ModulesWithNoData must exist and own no data (.claude/skills/module-authoring/SKILL.md):\n" +
+            string.Join("\n", failures));
+    }
 
     [DerivedProjectFact]
     public void EveryModule_HasARowInTheRegistry()
@@ -23,7 +48,8 @@ public class ModuleConventionTests : ConventionTestBase
 
         Assert.True(missing.Count == 0,
             "These modules have no row in ModuleRegistry.Modules, so the schema and SQL rules do not check them. Add one row " +
-            "each, with the module's schema and an offline DbContext (.claude/skills/module-authoring/SKILL.md):\n" + string.Join("\n", missing));
+            "each, with the module's schema and an offline DbContext, or, for a module that owns no data, list it in " +
+            "ModuleRegistry.ModulesWithNoData with the reason (.claude/skills/module-authoring/SKILL.md):\n" + string.Join("\n", missing));
     }
 
     // === Reference rule ===

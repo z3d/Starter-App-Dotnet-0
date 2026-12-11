@@ -13,6 +13,30 @@ public class ModuleRuleProofTests
     }
 
     [Fact]
+    public void TheRegistryRule_AcceptsAModuleListedAsOwningNoData()
+    {
+        Assert.Contains(Synthetic, t => t == typeof(SyntheticModules.Modules.Assistant.AssistantModule));
+        var unlisted = new ModuleMap(Map.ModulesNamespaceRoot, Map.EndpointModulesNamespaceRoot, Map.Modules);
+
+        Assert.Equal(["Assistant", "Ledger"], ModuleConventionTests.UnregisteredModules(Synthetic, unlisted));
+        Assert.Empty(ModuleConventionTests.NoDataFailures(Synthetic, Map));
+    }
+
+    [Fact]
+    public void TheNoDataRule_FailsAListedModuleWithADbContextAndAListedNameWithNoModule()
+    {
+        var listed = new ModuleMap(Map.ModulesNamespaceRoot, Map.EndpointModulesNamespaceRoot, Map.Modules,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["Assistant"] = "keeps nothing", ["Shipping"] = "claimed", ["Archive"] = "gone" });
+
+        Assert.Equal(
+            [
+                "Archive is listed in ModulesWithNoData, but there is no module of that name: take it off the list.",
+                $"Shipping is listed in ModulesWithNoData, but it has a DbContext ({typeof(SyntheticModules.Modules.Shipping.Data.ShippingDbContext).FullName}): give it a row in ModuleRegistry.Modules with its schema and take it off the list.",
+            ],
+            ModuleConventionTests.NoDataFailures(Synthetic, listed));
+    }
+
+    [Fact]
     public void TheReferenceRule_FailsOnlyTheTypesThatReachIntoAnotherModule()
     {
         Assert.Contains(Synthetic, t => t == typeof(SyntheticModules.Modules.Shipping.Application.UsesBillingContracts));

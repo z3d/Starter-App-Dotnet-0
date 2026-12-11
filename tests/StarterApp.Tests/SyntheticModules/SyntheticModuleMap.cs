@@ -28,7 +28,8 @@ internal static class SyntheticModuleMap
                     new DbContextOptionsBuilder<ShippingDbContext>()
                         .UseNpgsql("Host=convention-only;Database=convention-only;Username=x;Password=x")
                         .Options)),
-        ]);
+        ],
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["Assistant"] = "answers from a model and keeps nothing" });
 
     public static List<Type> Types() => typeof(SyntheticModuleMap).Assembly.GetTypes()
         .Where(t => t.Namespace?.StartsWith(Root + ".", StringComparison.Ordinal) == true)

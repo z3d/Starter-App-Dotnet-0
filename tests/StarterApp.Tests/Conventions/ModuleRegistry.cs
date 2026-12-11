@@ -7,19 +7,29 @@ internal static class ModuleRegistry
     // One row per module under Application/Modules; SyntheticModuleMap shows the shape of a row.
     public static readonly ModuleRegistration[] Modules = [];
 
+    // A module that owns no data (no schema, no DbContext), by name, with the reason; it takes no row in Modules.
+    public static readonly Dictionary<string, string> ModulesWithNoData = new(StringComparer.Ordinal);
+
     public static readonly ModuleMap Map = new(
         typeof(StarterApp.Application.IApplicationMarker).Assembly.GetName().Name + ".Modules.",
         typeof(IApiMarker).Assembly.GetName().Name + ".Modules.",
-        Modules);
+        Modules,
+        ModulesWithNoData);
 }
 
-internal sealed class ModuleMap(string modulesNamespaceRoot, string endpointModulesNamespaceRoot, IReadOnlyList<ModuleRegistration> modules)
+internal sealed class ModuleMap(
+    string modulesNamespaceRoot,
+    string endpointModulesNamespaceRoot,
+    IReadOnlyList<ModuleRegistration> modules,
+    IReadOnlyDictionary<string, string>? modulesWithNoData = null)
 {
     public string ModulesNamespaceRoot { get; } = modulesNamespaceRoot;
 
     public string EndpointModulesNamespaceRoot { get; } = endpointModulesNamespaceRoot;
 
     public IReadOnlyList<ModuleRegistration> Modules { get; } = modules;
+
+    public IReadOnlyDictionary<string, string> ModulesWithNoData { get; } = modulesWithNoData ?? new Dictionary<string, string>();
 
     public bool IsModuleType(Type type) => GetOwningModule(type) != null;
 

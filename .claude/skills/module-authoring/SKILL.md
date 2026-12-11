@@ -16,7 +16,7 @@ The template is a layered monolith with no module in it; a derived project becom
 - **One schema per module, mapped by its own DbContext.** `<Name>DbContext` calls `HasDefaultSchema`, applies only the configurations in its own `<Name>.Data.Configurations` namespace, and maps nothing of another module's. It also maps the platform `outbox_messages` table in `public`, because `DomainEventsInterceptor` writes the events into it in the same save. `ApplicationDbContext` maps only `src/StarterApp.Application/Data/Configurations/` and never a module.
 - **No SQL over another module's tables.** A cross-module read goes through that module's `Contracts/` interface. No foreign key or join crosses a schema.
 - **Registration is one method.** `Add<Name>Module(this IServiceCollection)` registers the DbContext on the process `NpgsqlDataSource` with `TenantConnectionInterceptor` and `DomainEventsInterceptor` (add `OwnerAuthorizationWriteGuard` only if the module keeps per-person owner scoping), and the module's `Contracts/` implementations. `AddApplication` calls it, so the API and the worker get the same services. The mediator and the validators are found by scanning the application assembly, so handlers need no registration.
-- **Every module has a row in `ModuleRegistry.Modules`** (`tests/StarterApp.Tests/Conventions/ModuleRegistry.cs`): its name, its schema and a function that builds its DbContext offline. The schema and SQL rules read only that list.
+- **Every module has a row in `ModuleRegistry.Modules`** (`tests/StarterApp.Tests/Conventions/ModuleRegistry.cs`): its name, its schema and a function that builds its DbContext offline. The schema and SQL rules read only that list. A module that owns no data (no schema, no DbContext, an assistant that only calls a model, say) takes no row; it goes in `ModuleRegistry.ModulesWithNoData` with the reason, and `ModulesWithNoData_HaveNoDbContext` fails once it gains a DbContext or a listed name has no module.
 
 ## Order of work for the first module
 
@@ -35,6 +35,7 @@ The template is a layered monolith with no module in it; a derived project becom
 | No SQL over another schema | `SqlLiterals_MustNotReferenceAnotherModulesSchema` |
 | Contracts immutable, events in `Contracts/` | `ContractTypes_MustBeImmutable`, `ModuleIntegrationEvents_MustLiveInContractsNamespaces` |
 | Every module in the registry | `EveryModule_HasARowInTheRegistry` |
+| A module listed as owning no data has none | `ModulesWithNoData_HaveNoDbContext` |
 | Tenant policy on every table | `TenantRowSecurityTests` |
 | The module runs: its table, its outbox write in the same save, its tenant isolation | `BillingModuleTests` for the pinned module; a real module's own integration tests |
 | The sample is gone | `DerivationConventionTests` |
