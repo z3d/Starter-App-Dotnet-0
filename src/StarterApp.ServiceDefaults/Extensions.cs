@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -33,8 +34,13 @@ public static class Extensions
         return builder;
     }
 
+    internal const string ServiceBusActivitySources = "Azure.Messaging.ServiceBus.*";
+
     private static IHostApplicationBuilder ConfigureOpenTelemetry(this IHostApplicationBuilder builder)
     {
+        // The Azure SDK starts no span for a message unless this is on before its first client is built.
+        AppContext.SetSwitch("Azure.Experimental.EnableActivitySource", true);
+
         builder.Logging.AddOpenTelemetry(logging =>
         {
             logging.IncludeFormattedMessage = true;
@@ -53,7 +59,9 @@ public static class Extensions
             .WithTracing(tracing =>
             {
                 tracing.AddAspNetCoreInstrumentation()
-                    .AddHttpClientInstrumentation();
+                    .AddHttpClientInstrumentation()
+                    .AddNpgsql()
+                    .AddSource(ServiceBusActivitySources);
             });
 
         builder.AddOpenTelemetryExporters();
