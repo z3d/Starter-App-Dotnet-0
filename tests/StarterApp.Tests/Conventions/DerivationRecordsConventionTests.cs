@@ -6,20 +6,21 @@ public class DerivationRecordsConventionTests
 
     // === The rename is complete ===
 
-    private static readonly string[] FrozenHistory =
-    [
-        "docs/DECISIONS.md",
-        "docs/ARCHITECTURE_REVIEW.md",
-        "docs/reviews/",
-        "docs/tracker/done/",
-    ];
+    // History that is never rewritten, so it keeps the template's name: a file, or a folder ending in '/', with the reason. A derived project adds its own.
+    internal static readonly Dictionary<string, string> FrozenHistory = new(StringComparer.Ordinal)
+    {
+        ["docs/DECISIONS.md"] = "the decisions made before 2026-12-01, frozen",
+        ["docs/ARCHITECTURE_REVIEW.md"] = "the tracker and reviews before 2026-12-01, frozen",
+        ["docs/reviews/"] = "dated review records, each true on its date",
+        ["docs/tracker/done/"] = "closed tracker entries, each true when it closed",
+    };
 
     // A path that must keep the template's name, with the reason; empty while every database of the project ran renamed scripts.
     internal static readonly Dictionary<string, string> KeepsTheTemplateName = new(StringComparer.Ordinal);
 
     internal static List<string> RenameLeftovers(string repoRoot, IEnumerable<string> trackedFiles, string templateName) => trackedFiles
         .Select(path => path.Replace('\\', '/'))
-        .Where(path => !FrozenHistory.Any(frozen => frozen.EndsWith('/') ? path.StartsWith(frozen, StringComparison.Ordinal) : path == frozen))
+        .Where(path => !FrozenHistory.Keys.Any(frozen => frozen.EndsWith('/') ? path.StartsWith(frozen, StringComparison.Ordinal) : path == frozen))
         .Where(path => !KeepsTheTemplateName.ContainsKey(path))
         .Where(path => File.Exists(Path.Combine(repoRoot, path)))
         .Where(path => path.Contains(templateName, StringComparison.OrdinalIgnoreCase) ||
@@ -47,7 +48,7 @@ public class DerivationRecordsConventionTests
 
         Assert.True(leftovers.Count == 0,
             $"These tracked files still name the template ({RenamedProjectFactAttribute.TemplateName}, any case) in their path or text. " +
-            $"Rename them to the project's name, or list one in KeepsTheTemplateName with its reason ({Skill}):\n" +
+            $"Rename them to the project's name, list one in KeepsTheTemplateName with its reason, or list a frozen history file or folder of the project's own in FrozenHistory with its reason ({Skill}):\n" +
             string.Join("\n", leftovers));
     }
 
