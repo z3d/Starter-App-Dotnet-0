@@ -599,7 +599,7 @@ public sealed class HookScriptTests : IDisposable
         return repo;
     }
 
-    private const string DocumentationTests = "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --filter FullyQualifiedName~RecordFolderConventionTests|FullyQualifiedName~AgentInstructionConventionTests";
+    private const string DocumentationTests = "dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj --filter FullyQualifiedName~RecordFolderConventionTests|FullyQualifiedName~AgentInstructionConventionTests|FullyQualifiedName~TeachingMaterialConventionTests";
 
     private string[] DotnetCommands() => [.. File.ReadAllLines(_toolLog).Where(line => line != "dotnet --version")];
 

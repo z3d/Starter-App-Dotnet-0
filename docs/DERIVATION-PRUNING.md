@@ -43,7 +43,9 @@ the project: they copy its shapes, keep its rules, and route new work through it
 `DerivationConventionTests` enforces the first two mechanically: in the template its rules are skipped as not
 applicable (no modules), and in a derived project it fails from the first module until the sample types, the
 `<App>.Domain` project, any unused `ICacheable` / owner-scoping markers and the web app's sample page
-(`web/src/sample`) are gone.
+(`web/src/sample`) are gone. Once the sample is deleted, `TeachingMaterialConventionTests` fails and lists every
+skill, rule, agent and exemplar that still names one of its handlers, commands, queries, tests or files: those are the teaching files to rewrite onto
+the first module.
 
 ## The discipline
 

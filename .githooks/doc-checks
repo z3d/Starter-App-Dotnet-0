@@ -5,4 +5,4 @@ root=$(git rev-parse --show-toplevel) || exit 1
 cd "$root" || exit 1
 dotnet --version >/dev/null 2>&1 || { export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; }
 exec dotnet test tests/StarterApp.Tests/StarterApp.Tests.csproj \
-  --filter "FullyQualifiedName~RecordFolderConventionTests|FullyQualifiedName~AgentInstructionConventionTests" "$@"
+  --filter "FullyQualifiedName~RecordFolderConventionTests|FullyQualifiedName~AgentInstructionConventionTests|FullyQualifiedName~TeachingMaterialConventionTests" "$@"
