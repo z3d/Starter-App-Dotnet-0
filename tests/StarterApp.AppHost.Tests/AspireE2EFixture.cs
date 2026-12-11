@@ -13,7 +13,7 @@ namespace StarterApp.AppHost.Tests;
 // docs/ARCHITECTURE_REVIEW.md) and paid ~4 cold starts of pure overhead; isolation between
 // facts is already structural — every test correlates by its own ids (GUID emails, order ids,
 // correlation ids), never by global state.
-public sealed class AspireE2EFixture : IAsyncLifetime
+public class AspireE2EFixture : IAsyncLifetime
 {
     public DistributedApplication App { get; private set; } = null!;
 
@@ -36,7 +36,7 @@ public sealed class AspireE2EFixture : IAsyncLifetime
             return;
 
         var appHost = await DistributedApplicationTestingBuilder
-            .CreateAsync<Projects.StarterApp_AppHost>(["--EndToEnd:TimersOff=true"]);
+            .CreateAsync<Projects.StarterApp_AppHost>(["--EndToEnd:TimersOff=true", .. AppHostSettings]);
         App = await appHost.BuildAsync();
 
         var boot = BootAsync();
@@ -50,6 +50,8 @@ public sealed class AspireE2EFixture : IAsyncLifetime
             throw new TimeoutException($"The distributed app did not start and answer on the API's readiness probe within {BootTimeout}.\nEvery resource in the stack:\n" + DescribeResources());
         }
     }
+
+    protected virtual IReadOnlyList<string> AppHostSettings => [];
 
     private async Task BootAsync()
     {
@@ -133,6 +135,7 @@ public sealed class AspireE2EFixture : IAsyncLifetime
     {
         if (App is not null)
             await App.DisposeAsync();
+        GC.SuppressFinalize(this);
     }
 
     // No bearer token: orchestrator probes (Docker, Kubernetes) carry none, so health

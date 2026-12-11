@@ -139,14 +139,53 @@ public class PublishedShapeTests
         AssertBuiltFrom(Resource(appHost, "functions"), "src/StarterApp.Functions/Dockerfile");
     }
 
-    private static async Task<IDistributedApplicationTestingBuilder> CreatePublishedAsync(string? acknowledged)
+    // Off by default: the API trusts one issuer, the starterapp realm, as it always has.
+    [Fact]
+    public async Task Published_ByDefault_TheApiTrustsOneIssuer()
+    {
+        await using var appHost = await CreatePublishedAsync(acknowledged: "true");
+
+        var environment = await PublishedEnvironmentAsync(appHost, "api");
+        Assert.Contains("Identity__Authority", environment.Keys);
+        Assert.Contains("Identity__Session__ClientId", environment.Keys);
+        Assert.DoesNotContain(environment.Keys, key => key.StartsWith("Identity__Issuers__", StringComparison.Ordinal) || key == "Identity__DefaultIssuer");
+    }
+
+    [Fact]
+    public async Task Publishing_TheSecondRealm_WithoutTheAcknowledgement_IsRefused_NamingBothRealms()
+    {
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => CreatePublishedAsync(acknowledged: null, "--Identity:SecondRealm=true"));
+
+        var refusal = Assert.IsType<InvalidOperationException>(exception.GetBaseException());
+        Assert.StartsWith("Refusing to publish", refusal.Message);
+        Assert.Contains("starterapp and starterapp-customers", refusal.Message);
+    }
+
+    [Fact]
+    public async Task Published_WithTheSecondRealm_TheApiTrustsEachRealmAsItsOwnIssuer_ThroughTheInternalName()
+    {
+        await using var appHost = await CreatePublishedAsync(acknowledged: "true", "--Identity:SecondRealm=true");
+
+        var environment = await PublishedEnvironmentAsync(appHost, "api");
+        Assert.Equal("starterapp", environment["Identity__DefaultIssuer"]);
+        Assert.Equal(string.Empty, environment["Identity__Audience"]);
+        foreach (var realm in new[] { "starterapp", "starterapp-customers" })
+        {
+            Assert.EndsWith($"/realms/{realm}/.well-known/openid-configuration", environment[$"Identity__Issuers__{realm}__MetadataAddress"]);
+            Assert.EndsWith($"/realms/{realm}", environment[$"Identity__Issuers__{realm}__Authority"]);
+            Assert.Contains($"Identity__Issuers__{realm}__Session__ClientId", environment.Keys);
+        }
+        Assert.DoesNotContain(environment.Keys, key => key is "Identity__Authority" or "Identity__MetadataAddress" or "Identity__Session__ClientId" or "Identity__Session__ClientSecret");
+    }
+
+    private static async Task<IDistributedApplicationTestingBuilder> CreatePublishedAsync(string? acknowledged, params string[] settings)
     {
         await AcknowledgementLock.WaitAsync();
         var previous = Environment.GetEnvironmentVariable(AcknowledgementVariable);
         Environment.SetEnvironmentVariable(AcknowledgementVariable, acknowledged);
         try
         {
-            return await DistributedApplicationTestingBuilder.CreateAsync<Projects.StarterApp_AppHost>(PublishArguments);
+            return await DistributedApplicationTestingBuilder.CreateAsync<Projects.StarterApp_AppHost>([.. PublishArguments, .. settings]);
         }
         finally
         {

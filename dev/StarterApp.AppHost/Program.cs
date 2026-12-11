@@ -186,7 +186,7 @@ else
     // The realm's users have well-known passwords and a fixed amr=mfa attribute. A derived project must never deploy it as its real identity provider.
     if (Environment.GetEnvironmentVariable("DEPLOY_ACK_DEV_IDP") != "true")
         throw new InvalidOperationException(
-            "Refusing to publish: the deployed Keycloak is the dev realm, whose well-known users mint valid tokens and whose " +
+            "Refusing to publish: the deployed Keycloak carries the dev realms (starterapp and starterapp-customers), whose well-known users mint valid tokens and whose " +
             "static amr attribute satisfies every MFA requirement. Set DEPLOY_ACK_DEV_IDP=true to acknowledge this is a test " +
             "environment, or replace the keycloak resource with your real identity provider.");
 
@@ -270,16 +270,19 @@ if (seq is not null)
 // Identity:Authority is both the issuer tokens must carry and where discovery is fetched. When
 // published, discovery at the public name would have to cross the allow-list, so the API gets the
 // public issuer to validate and the internal name to fetch metadata from.
+// Identity:SecondRealm=true (off by default) makes the API trust a second issuer, the starterapp-customers realm, beside starterapp.
+var secondRealm = string.Equals(builder.Configuration["Identity:SecondRealm"], "true", StringComparison.OrdinalIgnoreCase);
+string IdentitySetting(string setting) => secondRealm ? $"Identity__Issuers__starterapp__{setting}" : $"Identity__{setting}";
 api.WaitFor(keycloak);
 if (builder.ExecutionContext.IsRunMode)
 {
-    api.WithEnvironment("Identity__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/starterapp"))
-       .WithEnvironment("Identity__RequireHttpsMetadata", "false");
+    api.WithEnvironment(IdentitySetting("Authority"), ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/starterapp"))
+       .WithEnvironment(IdentitySetting("RequireHttpsMetadata"), "false");
 }
 else
 {
-    api.WithEnvironment("Identity__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/starterapp"))
-       .WithEnvironment("Identity__MetadataAddress", ReferenceExpression.Create($"{Internal("keycloak")}/realms/starterapp/.well-known/openid-configuration"));
+    api.WithEnvironment(IdentitySetting("Authority"), ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/starterapp"))
+       .WithEnvironment(IdentitySetting("MetadataAddress"), ReferenceExpression.Create($"{Internal("keycloak")}/realms/starterapp/.well-known/openid-configuration"));
 }
 
 // The web app (web/) runs as the Vite dev server in run mode, with the API and identity provider
@@ -302,11 +305,32 @@ else
     // Published, the web app is the API's own origin, outside this AppHost, so its address is a parameter.
     webOrigin = ReferenceExpression.Create($"{builder.AddParameter("web-origin")}");
 }
-api.WithEnvironment("Identity__Session__ClientId", builder.Configuration["Identity:Session:ClientId"] ?? "starterapp-session")
-   .WithEnvironment("Identity__Session__ClientSecret", builder.Configuration["Identity:Session:ClientSecret"] ?? "local-dev-session-secret-not-a-secret")
-   .WithEnvironment("Identity__Session__Scope", builder.Configuration["Identity:Session:Scope"]
-       ?? "openid products:read products:write customers:read customers:write orders:read orders:write settings:read settings:write assistant:use")
+var sessionScope = builder.Configuration["Identity:Session:Scope"]
+    ?? "openid products:read products:write customers:read customers:write orders:read orders:write settings:read settings:write assistant:use";
+api.WithEnvironment(IdentitySetting("Session__ClientId"), builder.Configuration["Identity:Session:ClientId"] ?? "starterapp-session")
+   .WithEnvironment(IdentitySetting("Session__ClientSecret"), builder.Configuration["Identity:Session:ClientSecret"] ?? "local-dev-session-secret-not-a-secret")
+   .WithEnvironment(IdentitySetting("Session__Scope"), sessionScope)
    .WithEnvironment("Identity__Session__WebOrigin", webOrigin);
+
+if (secondRealm)
+{
+    // appsettings.json's flat audience would be the single-issuer shape beside the list, which the API refuses.
+    api.WithEnvironment("Identity__Audience", "")
+       .WithEnvironment("Identity__DefaultIssuer", "starterapp")
+       .WithEnvironment("Identity__Issuers__starterapp__DisplayName", "StarterApp")
+       .WithEnvironment("Identity__Issuers__starterapp__Audience", "starterapp-api")
+       .WithEnvironment("Identity__Issuers__starterapp-customers__DisplayName", "StarterApp customers")
+       .WithEnvironment("Identity__Issuers__starterapp-customers__Audience", "starterapp-customers-api")
+       .WithEnvironment("Identity__Issuers__starterapp-customers__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/starterapp-customers"))
+       .WithEnvironment("Identity__Issuers__starterapp-customers__Session__ClientId", "starterapp-customers-session")
+       .WithEnvironment("Identity__Issuers__starterapp-customers__Session__ClientSecret", "local-dev-customers-session-secret-not-a-secret")
+       .WithEnvironment("Identity__Issuers__starterapp-customers__Session__Scope", sessionScope);
+    if (builder.ExecutionContext.IsRunMode)
+        api.WithEnvironment("Identity__Issuers__starterapp-customers__RequireHttpsMetadata", "false");
+    else
+        api.WithEnvironment("Identity__Issuers__starterapp-customers__MetadataAddress",
+            ReferenceExpression.Create($"{Internal("keycloak")}/realms/starterapp-customers/.well-known/openid-configuration"));
+}
 
 // The Service Bus subscribers run in the Functions base image locally too, so they behave the same
 // as the deployed worker.
