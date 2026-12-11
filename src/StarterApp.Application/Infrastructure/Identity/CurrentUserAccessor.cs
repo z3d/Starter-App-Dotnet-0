@@ -8,6 +8,8 @@ internal sealed class CurrentUserAccessor : ICurrentUser
 
     public string Subject => _currentUser.Subject;
 
+    public string Issuer => _currentUser.Issuer;
+
     public AuthenticatedPrincipalType PrincipalType => _currentUser.PrincipalType;
 
     public string TenantId => _currentUser.TenantId;

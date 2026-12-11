@@ -41,7 +41,7 @@ internal sealed partial class IdentityIssuersValidation : IValidateOptions<Ident
             return Result(failures);
         }
 
-        foreach (var setting in SingleIssuerSettings.Where(setting => !string.IsNullOrWhiteSpace(_configuration[setting])))
+        foreach (var setting in SingleIssuerSettings.Where(IsSet))
             failures.Add($"{setting} is a single-issuer setting, and {IdentityIssuersOptions.IssuersSection} is set too; move it into {IdentityIssuersOptions.IssuersSection}:<name>.");
 
         foreach (var raw in RawIssuerNames().Where(raw => !IssuerName().IsMatch(raw)))
@@ -109,6 +109,15 @@ internal sealed partial class IdentityIssuersValidation : IValidateOptions<Ident
                  }.Where(pair => pair.Item2 is not null && pair.Item2.Contains("REPLACE-ME", StringComparison.OrdinalIgnoreCase)))
             failures.Add($"{path}:{setting} still holds a REPLACE-ME placeholder; set it as an app setting before starting.");
     }
+
+    // appsettings.json ships the defaults of these two, which say nothing about an issuer.
+    private bool IsSet(string setting) => _configuration[setting] switch
+    {
+        null or "" => false,
+        var value when setting == "Identity:RequireHttpsMetadata" => !string.Equals(value, "true", StringComparison.OrdinalIgnoreCase),
+        var value when setting == "Identity:ClockSkewSeconds" => value != "30",
+        _ => true,
+    };
 
     private IEnumerable<string> RawIssuerNames() =>
         _configuration is IConfigurationRoot root

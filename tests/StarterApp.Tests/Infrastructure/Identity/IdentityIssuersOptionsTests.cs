@@ -191,9 +191,13 @@ public class IdentityIssuersOptionsTests
     }
 
     [Fact]
-    public void TwoValidIssuers_PassValidation_AndTheFlatOptionsStayQuiet()
+    public void TwoValidIssuers_PassValidation_BesideTheFlatDefaultsAppsettingsShips()
     {
-        using var provider = BuildProvider("Production", TwoIssuers());
+        var settings = TwoIssuers();
+        settings["Identity:RequireHttpsMetadata"] = "true";
+        settings["Identity:ClockSkewSeconds"] = "30";
+        settings["Identity:Audience"] = "";
+        using var provider = BuildProvider("Production", settings);
 
         Assert.Equal(2, provider.GetRequiredService<IOptions<IdentityIssuersOptions>>().Value.Issuers.Count);
         Assert.Null(provider.GetRequiredService<IOptions<JwtIdentityOptions>>().Value.Authority);
