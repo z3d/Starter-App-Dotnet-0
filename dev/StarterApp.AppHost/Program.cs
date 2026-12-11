@@ -345,6 +345,16 @@ if (apiIdentity is not null && functionsIdentity is not null)
 {
     api.WithAzureUserAssignedIdentity(apiIdentity);
     functions.WithAzureUserAssignedIdentity(functionsIdentity);
+
+    // The browser session key ring: a blob container of its own, wrapped by a Key Vault key only the API's identity may use (docs/runbooks/session-encryption.md).
+    storage.AddBlobContainer(SessionKeyRing.ContainerName);
+    storage.ConfigureInfrastructure(infrastructure => SessionKeyRing.GrantContainer(infrastructure, apiIdentity.Resource.PrincipalId));
+    var keyVault = builder.AddAzureKeyVault("keyvault")
+        .ConfigureInfrastructure(infrastructure => SessionKeyRing.AddKey(infrastructure, apiIdentity.Resource.PrincipalId))
+        .ClearDefaultRoleAssignments();
+    api.WithEnvironment("Identity__Session__KeyRing__BlobUri",
+            ReferenceExpression.Create($"{storage.GetOutput("blobEndpoint")}{SessionKeyRing.ContainerName}/{SessionKeyRing.BlobName}"))
+       .WithEnvironment("Identity__Session__KeyRing__KeyVaultKeyUri", keyVault.GetOutput(SessionKeyRing.KeyUriOutput));
 }
 
 // The end-to-end tests switch the timers off, so none fires mid-test; a test that needs one runs it itself.

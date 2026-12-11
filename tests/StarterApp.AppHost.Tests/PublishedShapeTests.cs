@@ -41,6 +41,7 @@ public class PublishedShapeTests
         Assert.IsType<AzureManagedRedisResource>(Resource(appHost, "redis"));
         Assert.IsType<AzureStorageResource>(Resource(appHost, "storage"));
         Assert.IsType<AzureServiceBusResource>(Resource(appHost, "servicebus"));
+        Assert.IsType<AzureKeyVaultResource>(Resource(appHost, "keyvault"));
         Assert.DoesNotContain(appHost.Resources, resource => resource.Name is "seq" or "web");
         Assert.DoesNotContain(appHost.Resources, resource => resource.Name.EndsWith("-password", StringComparison.Ordinal) && resource.Name != "keycloak-admin-password");
     }
@@ -137,6 +138,71 @@ public class PublishedShapeTests
 
         AssertBuiltFrom(Resource(appHost, "api"), "src/StarterApp.Api/Dockerfile");
         AssertBuiltFrom(Resource(appHost, "functions"), "src/StarterApp.Functions/Dockerfile");
+    }
+
+    [Fact]
+    public async Task Published_TheVaultHoldsTheSessionKeyRingKey_AndOnlyTheApisIdentityMayWrapWithIt()
+    {
+        await using var appHost = await CreatePublishedAsync(acknowledged: "true");
+        var vault = Assert.IsType<AzureKeyVaultResource>(Resource(appHost, "keyvault"));
+
+        var bicep = vault.GetBicepTemplateString();
+        Assert.Contains("resource session_key_ring_key 'Microsoft.KeyVault/vaults/keys@", bicep, StringComparison.Ordinal);
+        Assert.Contains("name: 'session-key-ring'", bicep, StringComparison.Ordinal);
+        Assert.Contains("'wrapKey'", bicep, StringComparison.Ordinal);
+        Assert.Contains("'unwrapKey'", bicep, StringComparison.Ordinal);
+        Assert.Contains("output sessionKeyRingKeyUri string = session_key_ring_key.properties.keyUri", bicep, StringComparison.Ordinal);
+        var assignment = Assert.Single(RoleAssignments(bicep));
+        Assert.Contains($"'{KeyVaultCryptoServiceEncryptionUser}'", assignment, StringComparison.Ordinal);
+        Assert.Contains("principalId: api_principal_id", assignment, StringComparison.Ordinal);
+        Assert.Contains("scope: session_key_ring_key", assignment, StringComparison.Ordinal);
+        AssertIsThePrincipalOf(appHost, vault.Parameters["api_principal_id"], "api-identity");
+
+        Assert.Empty(vault.Annotations.OfType<DefaultRoleAssignmentsAnnotation>());
+        Assert.DoesNotContain(appHost.Resources, resource => resource.Annotations.OfType<RoleAssignmentAnnotation>().Any(role => role.Target == vault));
+        Assert.DoesNotContain(appHost.Resources.OfType<AzureProvisioningResource>().Where(resource => resource != vault),
+            resource => resource.GetBicepTemplateString().Contains(KeyVaultCryptoServiceEncryptionUser, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Published_TheSessionKeyRingHasABlobContainerOfItsOwn_WhichTheApisIdentityMayWrite()
+    {
+        await using var appHost = await CreatePublishedAsync(acknowledged: "true");
+        var storage = Assert.IsType<AzureStorageResource>(Resource(appHost, "storage"));
+
+        var bicep = storage.GetBicepTemplateString();
+        Assert.Contains("name: 'session-key-ring'", bicep, StringComparison.Ordinal);
+        var assignment = Assert.Single(RoleAssignments(bicep), role => role.Contains("scope: session_key_ring", StringComparison.Ordinal));
+        Assert.Contains($"'{StorageBlobDataContributor}'", assignment, StringComparison.Ordinal);
+        Assert.Contains("principalId: api_principal_id", assignment, StringComparison.Ordinal);
+        AssertIsThePrincipalOf(appHost, storage.Parameters["api_principal_id"], "api-identity");
+    }
+
+    [Fact]
+    public async Task Published_TheApiIsGivenTheKeyRingsBlobAndKey_AndTheWorkerNeither()
+    {
+        await using var appHost = await CreatePublishedAsync(acknowledged: "true");
+
+        var api = await PublishedEnvironmentAsync(appHost, "api");
+        Assert.Equal("{storage.outputs.blobEndpoint}session-key-ring/keys.xml", api["Identity__Session__KeyRing__BlobUri"]);
+        Assert.Equal("{keyvault.outputs.sessionKeyRingKeyUri}", api["Identity__Session__KeyRing__KeyVaultKeyUri"]);
+
+        var functions = await PublishedEnvironmentAsync(appHost, "functions");
+        Assert.DoesNotContain(functions.Keys, key => key.StartsWith("Identity__Session__KeyRing", StringComparison.Ordinal));
+        Assert.DoesNotContain(functions.Values, value => value.Contains("keyvault", StringComparison.Ordinal) || value.Contains("session-key-ring", StringComparison.Ordinal));
+    }
+
+    private const string KeyVaultCryptoServiceEncryptionUser = "e147488a-f6f5-4113-8e2d-b22465e65bf6";
+    private const string StorageBlobDataContributor = "ba92f5b4-2d11-453d-a403-e96b0029c9fe";
+
+    private static IEnumerable<string> RoleAssignments(string bicep) =>
+        bicep.Split("\nresource ", StringSplitOptions.None).Where(block => block.Contains("'Microsoft.Authorization/roleAssignments@", StringComparison.Ordinal));
+
+    private static void AssertIsThePrincipalOf(IDistributedApplicationTestingBuilder appHost, object? parameter, string identity)
+    {
+        var output = Assert.IsType<BicepOutputReference>(parameter);
+        Assert.Equal("principalId", output.Name);
+        Assert.Same(Resource(appHost, identity), output.Resource);
     }
 
     private static async Task<IDistributedApplicationTestingBuilder> CreatePublishedAsync(string? acknowledged)

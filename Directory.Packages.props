@@ -14,6 +14,7 @@
     <PackageVersion Include="Anthropic" Version="13.20.0" />
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Azure.KeyVault" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Azure.PostgreSQL" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Azure.Redis" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.1" />
