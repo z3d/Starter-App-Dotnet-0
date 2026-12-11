@@ -23,7 +23,9 @@ speculation; findings are adversarially verified afterward.
   (and the `OwnerAuthorizationBehavior` assertion path is intact); cross-owner reads are hidden,
   cross-owner writes return 403; owner-scoped cache keys include verified tenant/subject and
   mutations invalidate the owner-scoped key. **A cross-owner read/write path is CRITICAL.**
-- **Payload archive / PII.** Full-fidelity archive/audit blobs may contain PII by design, but
+- **Payload archive / PII.** Archive and audit blobs keep personal data in full by design; only secrets are
+  masked there (secret-named fields and card numbers by `PayloadSecretMasker`, and personal or secret
+  query-string parameters by `PayloadCaptureSink`), so a secret that reaches a blob is a finding. But
   **logs must stay redacted** (shared JSON redactor + `Serilog.Enrichers.Sensitive`; never log raw
   `{Body}`). Verify sensitive `*Id` values (e.g. `nationalId`) never become blob path segments or
   entity-index names. A secret/PII leak into logs or OTel is CRITICAL.

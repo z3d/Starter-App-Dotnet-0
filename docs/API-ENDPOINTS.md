@@ -177,7 +177,7 @@ The payload capture middleware archives bounded HTTP request/response payloads a
 - Audit: `audit/{yyyy-MM-dd}/{HH}/{mm}/payload-audit.jsonl`
 - Entity index: `entity-index/{entityType}/{entityId}/{yyyy-MM-dd}/{HH}/{mm}/{correlationId}.jsonl`
 
-Operational logs remain redacted. Production-like orchestration sets `PayloadCapture:RequireArchiveStore=true` and `PayloadCapture:FailureMode=FailClosed`.
+An archived body has only its secrets masked (secret-named fields and card numbers, `PayloadSecretMasker`) and keeps personal data such as names and email addresses in full; an archived query string also has its personal and secret parameters masked. Operational logs show only the fields `payload-log-fields.txt` keeps. The AppHost sets `PayloadCapture:RequireArchiveStore=true` and `PayloadCapture:ServiceBusFailureMode=FailClosed`; HTTP capture stays `FailOpen`.
 
 ## Example Curl
 
