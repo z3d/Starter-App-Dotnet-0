@@ -1,9 +1,3 @@
-using StarterApp.Tests.SyntheticModules.Modules.Billing;
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Contracts;
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Data.Configurations;
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Domain;
-using StarterApp.Tests.SyntheticModules.Modules.Shipping.Domain;
-
 namespace StarterApp.Tests.SyntheticModules.Modules.Shipping.Contracts
 {
     internal sealed class ParcelSummary
@@ -29,17 +23,17 @@ namespace StarterApp.Tests.SyntheticModules.Modules.Shipping.Domain
 
 namespace StarterApp.Tests.SyntheticModules.Modules.Shipping.Application
 {
-    public sealed class UsesBillingContracts(IInvoiceReads invoices)
+    public sealed class UsesBillingContracts(Billing.Contracts.IInvoiceReads invoices)
     {
-        public Task<InvoiceSummary?> FindAsync(Guid invoiceId, CancellationToken cancellationToken) =>
+        public Task<Billing.Contracts.InvoiceSummary?> FindAsync(Guid invoiceId, CancellationToken cancellationToken) =>
             invoices.GetByIdAsync(invoiceId, cancellationToken);
 
-        public static IServiceCollection Register(IServiceCollection services) => services.AddBillingModule();
+        public static IServiceCollection Register(IServiceCollection services) => Billing.BillingModule.AddBillingModule(services);
     }
 
     public sealed class ReachesIntoBilling
     {
-        public static Guid IdOf(Invoice invoice) => invoice.Id;
+        public static Guid IdOf(Billing.Domain.Invoice invoice) => invoice.Id;
     }
 
     public static class ReadsBillingTables
@@ -60,8 +54,8 @@ namespace StarterApp.Tests.SyntheticModules.Modules.Shipping.Data
         {
             base.OnModelCreating(modelBuilder);
             modelBuilder.HasDefaultSchema(Schema);
-            modelBuilder.Entity<Parcel>().ToTable("parcels", "billing");
-            modelBuilder.ApplyConfiguration(new InvoiceConfiguration());
+            modelBuilder.Entity<Domain.Parcel>().ToTable("parcels", "billing");
+            modelBuilder.ApplyConfiguration(new Billing.Data.Configurations.InvoiceConfiguration());
         }
     }
 }

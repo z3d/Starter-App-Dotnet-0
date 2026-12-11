@@ -1,34 +1,29 @@
-using Microsoft.Extensions.Logging;
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Contracts;
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Data;
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Domain;
-
 namespace StarterApp.Tests.SyntheticModules.Modules.Billing.Application;
 
-public record IssueInvoiceCommand(decimal Amount, string Currency) : ICommand, IRequest<InvoiceSummary>;
+public record IssueInvoiceCommand(decimal Amount, string Currency) : ICommand, IRequest<Contracts.InvoiceSummary>;
 
-public class IssueInvoiceCommandHandler : IRequestHandler<IssueInvoiceCommand, InvoiceSummary>
+public class IssueInvoiceCommandHandler : IRequestHandler<IssueInvoiceCommand, Contracts.InvoiceSummary>
 {
-    private readonly BillingDbContext _dbContext;
+    private readonly Data.BillingDbContext _dbContext;
     private readonly ICurrentUser _currentUser;
-    private readonly ILogger<IssueInvoiceCommandHandler> _logger;
+    private readonly Microsoft.Extensions.Logging.ILogger<IssueInvoiceCommandHandler> _logger;
 
-    public IssueInvoiceCommandHandler(BillingDbContext dbContext, ICurrentUser currentUser, ILogger<IssueInvoiceCommandHandler> logger)
+    public IssueInvoiceCommandHandler(Data.BillingDbContext dbContext, ICurrentUser currentUser, Microsoft.Extensions.Logging.ILogger<IssueInvoiceCommandHandler> logger)
     {
         _dbContext = dbContext;
         _currentUser = currentUser;
         _logger = logger;
     }
 
-    public async Task<InvoiceSummary> HandleAsync(IssueInvoiceCommand command, CancellationToken cancellationToken)
+    public async Task<Contracts.InvoiceSummary> HandleAsync(IssueInvoiceCommand command, CancellationToken cancellationToken)
     {
-        var invoice = new Invoice(_currentUser.TenantId, Money.Create(command.Amount, command.Currency));
+        var invoice = new Domain.Invoice(_currentUser.TenantId, Money.Create(command.Amount, command.Currency));
 
         _dbContext.Invoices.Add(invoice);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation("Issued invoice {InvoiceId}", invoice.Id);
+        Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(_logger, "Issued invoice {InvoiceId}", invoice.Id);
 
-        return new InvoiceSummary(invoice.Id, invoice.Amount.Amount, invoice.Amount.Currency);
+        return new Contracts.InvoiceSummary(invoice.Id, invoice.Amount.Amount, invoice.Amount.Currency);
     }
 }

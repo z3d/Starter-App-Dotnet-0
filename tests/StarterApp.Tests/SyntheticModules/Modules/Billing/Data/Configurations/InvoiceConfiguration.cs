@@ -1,11 +1,8 @@
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Domain;
-
 namespace StarterApp.Tests.SyntheticModules.Modules.Billing.Data.Configurations;
 
-public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
+public class InvoiceConfiguration : IEntityTypeConfiguration<Domain.Invoice>
 {
-    public void Configure(EntityTypeBuilder<Invoice> builder)
+    public void Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Domain.Invoice> builder)
     {
         builder.ToTable("invoices");
         builder.HasKey(i => i.Id);

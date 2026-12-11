@@ -1,5 +1,3 @@
-using StarterApp.Tests.SyntheticModules.Modules.Billing.Contracts;
-
 namespace StarterApp.Tests.SyntheticModules.Modules.Billing.Domain;
 
 public class Invoice : AggregateRoot
@@ -28,5 +26,5 @@ public class Invoice : AggregateRoot
     }
 
     internal override void RecordCreation() =>
-        RaiseDomainEvent(new InvoiceIssuedDomainEvent(Id, TenantId, Amount.Amount, Amount.Currency));
+        RaiseDomainEvent(new Contracts.InvoiceIssuedDomainEvent(Id, TenantId, Amount.Amount, Amount.Currency));
 }
