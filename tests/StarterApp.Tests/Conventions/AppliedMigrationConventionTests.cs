@@ -19,7 +19,8 @@ public class AppliedMigrationConventionTests
             if (!ledger.TryGetValue(name, out var recorded))
                 failures.Add($"  {name} is not recorded. Add this line to applied.sha256:\n    {checksum}  {name}");
             else if (!string.Equals(recorded, checksum, StringComparison.OrdinalIgnoreCase))
-                failures.Add($"  {name} has changed since it was recorded. A database that already ran it keeps the old version; put the change in a new script.");
+                failures.Add($"  {name} has changed since it was recorded. A database that already ran it keeps the old version; put the change in a new script. " +
+                             $"Only at derivation, when the rename touched it and no database of the project has run it, re-record its line instead:\n    {checksum}  {name}");
         }
 
         Assert.True(failures.Count == 0,
