@@ -22,7 +22,7 @@ Review the project at `$ARGUMENTS`, or the current working directory if no argum
 
 ## Findings format
 
-```
+```markdown
 ### N. [SHORT TITLE]
 **Severity: High|Medium|Low** | Files: `file.cs:line`
 [1-3 sentences: problem and impact]

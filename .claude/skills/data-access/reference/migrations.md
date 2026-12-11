@@ -100,8 +100,8 @@ Two resolvers, deliberately different:
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
-var postgres = builder.AddPostgres("postgres")
-                      .WithLifetime(ContainerLifetime.Persistent);
+var postgres = builder.AddAzurePostgresFlexibleServer("postgres")
+                      .RunAsContainer(container => container.WithLifetime(ContainerLifetime.Persistent));
 var database = postgres.AddDatabase("database");
 
 var api = builder.AddDotnetProject("api", "../../src/StarterApp.Api/StarterApp.Api.csproj")

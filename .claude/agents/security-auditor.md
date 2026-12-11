@@ -18,7 +18,7 @@ speculation; findings are adversarially verified afterward.
   `HttpContext.User`/claims (convention-enforced); no unsigned/bypass identity mode exists in
   any environment; bearer tokens are not sender-constrained yet — the open replay finding in
   `docs/ARCHITECTURE_REVIEW.md` tracks that, don't re-raise it without new evidence.
-- **Owner-scoped resources (authorization / IDOR).** Customer, Product, Order are owner-scoped.
+- **Owner-scoped resources (authorization / IDOR).** `Customer`, `Product` and `Order` are owner-scoped.
   Confirm: query handlers filter by verified owner; non-create mutations consult `IOwnerOnlyPolicy`
   (and the `OwnerAuthorizationBehavior` assertion path is intact); cross-owner reads are hidden,
   cross-owner writes return 403; owner-scoped cache keys include verified tenant/subject and

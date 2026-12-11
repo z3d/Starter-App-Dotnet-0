@@ -89,7 +89,7 @@ AppHost-specific conventions live in `tests/StarterApp.AppHost.Tests`:
 [Fact]
 public void MyTypes_MustFollowRule()
 {
-    var types = ApiAssembly.GetTypes()
+    var types = HostAssembly.GetTypes()
         .Where(t => t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t));
 
     types

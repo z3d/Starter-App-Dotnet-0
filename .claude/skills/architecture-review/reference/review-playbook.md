@@ -5,7 +5,7 @@
 Ordered by how often each has actually produced findings here:
 
 1. **Exception → HTTP status, end-to-end.** Trace every exception type from throw site through the middleware to its status code. The #1 source of bugs in .NET APIs. Endpoint-local try-catches are themselves a finding — some routes catch, some don't; fix the global handler and delete them.
-2. **Convention-test scan scope.** A test scanning only `ApiAssembly` misses `DomainAssembly` violations. Verify cohort discovery covers what the rule intends, and that the name says what it actually covers (`ApiTypes_MustNot...`, not `Types_MustNot...`).
+2. **Convention-test scan scope.** A test scanning only `HostAssembly` misses `DomainAssembly` violations. Verify cohort discovery covers what the rule intends, and that the name says what it actually covers (`ApiTypes_MustNot...`, not `Types_MustNot...`).
 3. **Domain guards vs application validators** — drift or missing coverage between the pair.
 4. **CQRS boundaries** — EF leaking into queries, Dapper into commands.
 5. **Dead code** — unused attributes, unreachable branches, ghost database columns a migration half-dropped (Dapper queries can silently reference leftovers via fallbacks), no-op methods.

@@ -1,6 +1,6 @@
 # Owner Scoping in Handlers
 
-Customer, Product, and Order are owner-scoped resources. The validated JWT establishes *who* the caller is; owner scoping establishes *which rows they may see or change*. Route metadata cannot do this — it can enforce identity, scope, and MFA before dispatch, but it has no idea who owns a specific row. So the checks live in query predicates and command handlers.
+`Customer`, `Product` and `Order` are owner-scoped resources. The validated JWT establishes *who* the caller is; owner scoping establishes *which rows they may see or change*. Route metadata cannot do this — it can enforce identity, scope, and MFA before dispatch, but it has no idea who owns a specific row. So the checks live in query predicates and command handlers.
 
 ## The four convention rules
 

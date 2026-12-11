@@ -10,6 +10,15 @@ public class DerivationConventionTests : ConventionTestBase
         "OrderConfirmationEmailFunction", "InventoryReservationFunction"
     ];
 
+    private static readonly HashSet<string> SampleWords = new(StringComparer.Ordinal)
+    {
+        "Customer", "Customers", "Product", "Products", "Order", "Orders",
+    };
+
+    internal static bool IsSampleTypeName(string name) =>
+        SampleDomainTypeNames.Contains(name) ||
+        Regex.Matches(name, "[A-Z][a-z0-9]*", RegexOptions.CultureInvariant).Any(word => SampleWords.Contains(word.Value));
+
     private static readonly string[] SupportMarkerNames = ["ICacheable", "IOwnerScopedRequest", "IOwnerAuthorizedMutation"];
 
     private static bool IsModuleType(Type type) =>

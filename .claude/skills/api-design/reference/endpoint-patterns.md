@@ -92,4 +92,4 @@ builder.Services.AddProblemDetails(options =>
 });
 ```
 
-Status mapping is owned by the closed table in `ExceptionHandlingMiddleware` / `ResolveExceptionStatusCode`: `ArgumentException` → 400, `EntityNotFoundException` → 404, `DomainRuleException` → 409, everything else — including bare `InvalidOperationException` / `KeyNotFoundException`, which are treated as server bugs — → 500. Rationale for that last mapping is in `docs/DECISIONS.md`.
+Status mapping is owned by the closed table in `WebApplicationExtensions.ResolveExceptionStatusCode`, the `StatusCodeSelector` of `UseExceptionHandler`: `ArgumentException` → 400, `EntityNotFoundException` → 404, `DomainRuleException` → 409, everything else — including bare `InvalidOperationException` / `KeyNotFoundException`, which are treated as server bugs — → 500. Rationale for that last mapping is in `docs/DECISIONS.md`.
