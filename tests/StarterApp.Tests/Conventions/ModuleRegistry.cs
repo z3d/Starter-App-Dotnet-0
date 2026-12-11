@@ -1,23 +1,31 @@
 namespace StarterApp.Tests.Conventions;
 
-// The convention-test view of the module map (docs/ARCHITECTURE.md). Adding a module = adding one row
-// here; every module-boundary rule (reference rule, schema rule, tenant rules, retention rule,
-// cross-schema SQL rule) then covers it mechanically. CreateModelContext builds the module's EF model
-// offline (no database) so model-shape rules run as plain unit tests.
 internal sealed record ModuleRegistration(string Name, string Schema, Type DbContextType, Func<DbContext> CreateModelContext);
 
 internal static class ModuleRegistry
 {
-    public const string ModulesNamespaceRoot = "StarterApp.Application.Modules.";
-    public const string EndpointModulesNamespaceRoot = "StarterApp.Api.Modules.";
-
+    // One row per module under Application/Modules; SyntheticModuleMap shows the shape of a row.
     public static readonly ModuleRegistration[] Modules = [];
 
-    public static bool IsModuleType(Type type) => GetOwningModule(type) != null;
+    public static readonly ModuleMap Map = new(
+        typeof(StarterApp.Application.IApplicationMarker).Assembly.GetName().Name + ".Modules.",
+        typeof(IApiMarker).Assembly.GetName().Name + ".Modules.",
+        Modules);
+}
 
-    public static string? GetOwningModule(Type type) => GetOwningModule(type.Namespace);
+internal sealed class ModuleMap(string modulesNamespaceRoot, string endpointModulesNamespaceRoot, IReadOnlyList<ModuleRegistration> modules)
+{
+    public string ModulesNamespaceRoot { get; } = modulesNamespaceRoot;
 
-    public static string? GetOwningModule(string? typeNamespace)
+    public string EndpointModulesNamespaceRoot { get; } = endpointModulesNamespaceRoot;
+
+    public IReadOnlyList<ModuleRegistration> Modules { get; } = modules;
+
+    public bool IsModuleType(Type type) => GetOwningModule(type) != null;
+
+    public string? GetOwningModule(Type type) => GetOwningModule(type.Namespace);
+
+    public string? GetOwningModule(string? typeNamespace)
     {
         var root = new[] { ModulesNamespaceRoot, EndpointModulesNamespaceRoot }
             .FirstOrDefault(r => typeNamespace?.StartsWith(r, StringComparison.Ordinal) == true);
@@ -29,16 +37,15 @@ internal static class ModuleRegistry
         return dot < 0 ? rest : rest[..dot];
     }
 
-    public static bool IsContractsNamespace(string? typeNamespace, string module)
+    public bool IsContractsNamespace(string? typeNamespace, string module)
     {
         var contractsRoot = $"{ModulesNamespaceRoot}{module}.Contracts";
         return typeNamespace == contractsRoot ||
                typeNamespace?.StartsWith(contractsRoot + ".", StringComparison.Ordinal) == true;
     }
 
-    // The composition root must be able to call Add<Module>Module(); the static registration class at
-    // the module's root namespace is therefore reachable from outside alongside Contracts.
-    public static bool IsModuleRegistrationType(Type type, string module)
+    // The composition root calls Add<Module>Module(), so the registration class at the module root is visible beside Contracts.
+    public bool IsModuleRegistrationType(Type type, string module)
     {
         return type.Name == module + "Module" && type.Namespace == ModulesNamespaceRoot + module;
     }

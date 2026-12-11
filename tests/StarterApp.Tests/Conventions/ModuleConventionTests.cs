@@ -1,30 +1,28 @@
 namespace StarterApp.Tests.Conventions;
 
-// Module-boundary rules from docs/ARCHITECTURE.md: modules communicate through Contracts namespaces and
-// integration events only; each module's EF model maps exclusively to its own schema; hand-written SQL
-// never crosses schemas; and tenant-owned entities carry the full tenancy machinery. ModuleRegistry is
-// the single place a new module registers to inherit all of these rules.
+// Each rule is a function over a set of types and a ModuleMap: the facts run it over the production code and ModuleRegistry, ModuleRuleProofTests over the synthetic modules.
 public class ModuleConventionTests : ConventionTestBase
 {
+    private static List<Type> Production() => ApplicationTypes().ToList();
+
     // === Reference rule ===
 
-    [DerivedProjectFact]
-    public void TypesOutsideAModule_MustReferenceOnlyItsContractsAndRegistration()
+    internal static List<string> ReferenceFailures(IEnumerable<Type> types, ModuleMap map)
     {
         var failures = new List<string>();
 
-        foreach (var type in ApplicationTypes().Where(t => !IsCompilerGenerated(t)))
+        foreach (var type in types.Where(t => !IsCompilerGenerated(t)))
         {
-            var owningModule = ModuleRegistry.GetOwningModule(type);
+            var owningModule = map.GetOwningModule(type);
 
             foreach (var referenced in GetReferencedTypes(type))
             {
-                var referencedModule = ModuleRegistry.GetOwningModule(referenced);
+                var referencedModule = map.GetOwningModule(referenced);
                 if (referencedModule == null || referencedModule == owningModule)
                     continue;
 
-                if (ModuleRegistry.IsContractsNamespace(referenced.Namespace, referencedModule) ||
-                    ModuleRegistry.IsModuleRegistrationType(referenced, referencedModule))
+                if (map.IsContractsNamespace(referenced.Namespace, referencedModule) ||
+                    map.IsModuleRegistrationType(referenced, referencedModule))
                     continue;
 
                 failures.Add($"{type.FullName} references {referenced.FullName} — only Modules/{referencedModule}/Contracts/* " +
@@ -32,24 +30,31 @@ public class ModuleConventionTests : ConventionTestBase
             }
         }
 
+        return failures.Distinct().ToList();
+    }
+
+    [DerivedProjectFact]
+    public void TypesOutsideAModule_MustReferenceOnlyItsContractsAndRegistration()
+    {
+        var failures = ReferenceFailures(Production(), ModuleRegistry.Map);
+
         Assert.True(failures.Count == 0,
-            "Module internals must not be referenced from outside the module:\n" + string.Join("\n", failures.Distinct()));
+            "Module internals must not be referenced from outside the module:\n" + string.Join("\n", failures));
     }
 
     // === Schema rule ===
 
-    [DerivedProjectFact]
-    public void ModuleDbContexts_MustMapOnlyTheirOwnSchemaAndTheirOwnEntities()
+    internal static List<string> SchemaFailures(ModuleMap map)
     {
         var failures = new List<string>();
 
-        foreach (var module in ModuleRegistry.Modules)
+        foreach (var module in map.Modules)
         {
             using var context = module.CreateModelContext();
 
             foreach (var entityType in context.Model.GetEntityTypes())
             {
-                // The two shared platform tables a module maps: the outbox its events are captured into and the idempotency records of its keyed creates (docs/DECISIONS.md).
+                // The two shared platform tables a module maps: the outbox its events are captured into and the idempotency records of its keyed creates.
                 if (entityType.ClrType is var platform && (platform == typeof(OutboxMessage) || platform == typeof(StarterApp.Application.Infrastructure.Idempotency.IdempotencyRecord)) && entityType.GetSchema() == "public")
                     continue;
 
@@ -58,14 +63,27 @@ public class ModuleConventionTests : ConventionTestBase
                     failures.Add($"{module.Name}: {entityType.ClrType.Name} maps to schema '{schema ?? "public"}' — the module owns '{module.Schema}' only.");
 
                 var sharedKernelValueObject = entityType.IsOwned() && entityType.ClrType.Assembly == typeof(Money).Assembly;
-                if (!sharedKernelValueObject && ModuleRegistry.GetOwningModule(entityType.ClrType) != module.Name)
+                if (!sharedKernelValueObject && map.GetOwningModule(entityType.ClrType) != module.Name)
                     failures.Add($"{module.Name}: {entityType.ClrType.FullName} is mapped by {module.DbContextType.Name} but lives outside the module.");
             }
         }
 
+        return failures;
+    }
+
+    [DerivedProjectFact]
+    public void ModuleDbContexts_MustMapOnlyTheirOwnSchemaAndTheirOwnEntities()
+    {
+        var failures = SchemaFailures(ModuleRegistry.Map);
+
         Assert.True(failures.Count == 0,
             "Each module's EF model must map only its own schema and its own entities:\n" + string.Join("\n", failures));
     }
+
+    internal static List<string> ModuleEntitiesMappedBy(DbContext context, ModuleMap map) => context.Model.GetEntityTypes()
+        .Where(entityType => map.GetOwningModule(entityType.ClrType) != null)
+        .Select(entityType => entityType.ClrType.FullName!)
+        .ToList();
 
     [DerivedProjectFact]
     public void ApplicationDbContext_MustNotMapModuleEntities()
@@ -76,33 +94,29 @@ public class ModuleConventionTests : ConventionTestBase
 
         using var context = new ApplicationDbContext(options);
 
-        var leaked = context.Model.GetEntityTypes()
-            .Where(entityType => ModuleRegistry.GetOwningModule(entityType.ClrType) != null)
-            .Select(entityType => entityType.ClrType.FullName)
-            .ToList();
+        var leaked = ModuleEntitiesMappedBy(context, ModuleRegistry.Map);
 
         Assert.True(leaked.Count == 0,
             "ApplicationDbContext (the platform outbox, public schema) must not map module entities — its configuration " +
-            "sweep is namespace-filtered and must stay that way:\n" + string.Join("\n", leaked!));
+            "sweep is namespace-filtered and must stay that way:\n" + string.Join("\n", leaked));
     }
 
     // === Cross-schema SQL rule ===
 
-    [DerivedProjectFact]
-    public void SqlLiterals_MustNotReferenceAnotherModulesSchema()
+    internal static List<string> CrossSchemaSqlFailures(IEnumerable<Type> types, ModuleMap map)
     {
         var failures = new List<string>();
 
-        foreach (var type in ApplicationTypes().Where(t => !IsCompilerGenerated(t)))
+        foreach (var type in types.Where(t => !IsCompilerGenerated(t)))
         {
-            var owningModule = ModuleRegistry.GetOwningModule(type);
+            var owningModule = map.GetOwningModule(type);
 
             var sqlLiterals = ExtractStringLiterals(type)
                 .Where(literal => Regex.IsMatch(literal, @"\b(SELECT|INSERT|UPDATE|DELETE|FROM|JOIN)\b", RegexOptions.IgnoreCase));
 
             foreach (var literal in sqlLiterals)
             {
-                foreach (var module in ModuleRegistry.Modules)
+                foreach (var module in map.Modules)
                 {
                     if (module.Name == owningModule)
                         continue;
@@ -114,23 +128,28 @@ public class ModuleConventionTests : ConventionTestBase
             }
         }
 
+        return failures.Distinct().ToList();
+    }
+
+    [DerivedProjectFact]
+    public void SqlLiterals_MustNotReferenceAnotherModulesSchema()
+    {
+        var failures = CrossSchemaSqlFailures(Production(), ModuleRegistry.Map);
+
         Assert.True(failures.Count == 0,
-            "Hand-written SQL must not reference another module's schema-qualified tables:\n" + string.Join("\n", failures.Distinct()));
+            "Hand-written SQL must not reference another module's schema-qualified tables:\n" + string.Join("\n", failures));
     }
 
     // === Contracts shape rules ===
 
-    [DerivedProjectFact]
-    public void ContractTypes_MustBeImmutable()
+    internal static List<Type> ContractTypes(IEnumerable<Type> types, ModuleMap map) => types
+        .Where(t => !IsCompilerGenerated(t) &&
+               map.GetOwningModule(t) is { } module &&
+               map.IsContractsNamespace(t.Namespace, module))
+        .ToList();
+
+    internal static List<string> MutableContractFailures(IEnumerable<Type> contractTypes)
     {
-        var contractTypes = ApplicationTypes()
-            .Where(t => !IsCompilerGenerated(t) &&
-                   ModuleRegistry.GetOwningModule(t) is { } module &&
-                   ModuleRegistry.IsContractsNamespace(t.Namespace, module))
-            .ToList();
-
-        Assert.NotEmpty(contractTypes);
-
         var failures = new List<string>();
 
         foreach (var type in contractTypes)
@@ -153,25 +172,36 @@ public class ModuleConventionTests : ConventionTestBase
             }
         }
 
+        return failures;
+    }
+
+    [DerivedProjectFact]
+    public void ContractTypes_MustBeImmutable()
+    {
+        var contractTypes = ContractTypes(Production(), ModuleRegistry.Map);
+
+        Assert.NotEmpty(contractTypes);
+
+        var failures = MutableContractFailures(contractTypes);
+
         Assert.True(failures.Count == 0,
             "Module contract types must be immutable:\n" + string.Join("\n", failures));
     }
 
+    // A domain event is the wire contract, so a module's event is public module surface.
+    internal static List<string> EventsOutsideContracts(IEnumerable<Type> types, ModuleMap map) => types
+        .Where(t => t.IsClass && !t.IsAbstract && typeof(IDomainEvent).IsAssignableFrom(t))
+        .Where(t => map.GetOwningModule(t) is not { } module || !map.IsContractsNamespace(t.Namespace, module))
+        .Select(t => t.FullName!)
+        .ToList();
+
     [DerivedProjectFact]
     public void ModuleIntegrationEvents_MustLiveInContractsNamespaces()
     {
-        // Module-raised domain events ARE the integration/wire contracts (recorded decision in
-        // AGENTS.md), so they must be public module surface: Contracts namespace, immutable (covered
-        // by ContractTypes_MustBeImmutable once they land there). Empty cohort today — the rule exists
-        // so the first module event cannot land as a module internal.
-        var offenders = ApplicationTypes()
-            .Where(t => t.IsClass && !t.IsAbstract && typeof(StarterApp.SharedKernel.Abstractions.IDomainEvent).IsAssignableFrom(t))
-            .Where(t => ModuleRegistry.GetOwningModule(t) is not { } module || !ModuleRegistry.IsContractsNamespace(t.Namespace, module))
-            .Select(t => t.FullName)
-            .ToList();
+        var offenders = EventsOutsideContracts(Production(), ModuleRegistry.Map);
 
         Assert.True(offenders.Count == 0,
-            "Module integration events must live in the module's Contracts namespace:\n" + string.Join("\n", offenders!));
+            "Module integration events must live in the module's Contracts namespace:\n" + string.Join("\n", offenders));
     }
 
     // === Helpers ===
