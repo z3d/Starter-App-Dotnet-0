@@ -44,6 +44,21 @@ Each step is held by a test that is skipped in the template and runs in the deri
 | Pruned | `DerivationConventionTests` |
 | Teaching material rewritten | `TeachingMaterialConventionTests` |
 
+## Taking later template commits
+
+The template has no version tags and no changelog: its commit messages and the decision, runbook and tracker files they add are the record (`docs/decisions/2026-12-11-no-version-tags-or-changelog.md`). Take them on a branch of the project's own.
+
+1. **See what changed.** Add the template as a remote once (`git remote add template <url>`), then `git fetch template`. Read `last-taken` from `docs/template-commit.txt` and list the commits since: `git log --reverse --date=short --format='%h %ad %s' <last-taken>..template/main`. Read each commit's message, and every file the range adds or changes under `docs/decisions/` and `docs/runbooks/` (`git diff --stat <last-taken> template/main -- docs/decisions docs/runbooks`), before changing anything. A runbook written for a change (`docs/runbooks/ci-test-split.md`, `docs/runbooks/worker-in-process.md`) is the procedure for that change, and its steps come before the ones below.
+2. **Bring the change in as it was.** A project copied without the template's history takes the range's diff with the names renamed and leaves what does not apply as `.rej` files: `git diff <last-taken> template/main -- . ':!docs/DECISIONS.md' ':!docs/ARCHITECTURE_REVIEW.md' ':!docs/reviews' ':!docs/tracker' | sed -e 's/StarterApp/<App>/g' -e 's/starterapp/<app>/g' -e 's/STARTERAPP_/<APP>_/g' | git apply --reject`. A project that kept the history runs `git merge template/main` instead. Either way the first commit is the template's change, with conflicts settled only as step 3 says, and its message names the range; every other change the project needs follows in a commit of its own that says why (`AGENTS.md`, "A port copies first").
+3. **Settle each conflict by these rules.**
+   - A template sample file the project deleted at pruning stays deleted. Apply its change to the project's own equivalent (the module's handler, endpoint, test or page that took its place), or drop it when it touched only the sample, and name which in the commit.
+   - A `StarterApp`, `starterapp` or `STARTERAPP_` name left in a brought-in path or file is renamed; `DerivationRecordsConventionTests` lists any.
+   - A lock file is never merged by hand. Take the template's package versions in `Directory.Packages.props` where the project has not chosen its own, then run `dotnet restore --force-evaluate`, and `npm install` in `web/`, and commit the regenerated files.
+   - A migration script the template adds takes the project's next number after its own scripts, with its line in `Scripts/applied.sha256` from the failing `AppliedMigrationConventionTests`; a script the project's databases already ran is never edited.
+   - Teaching material the project rewrote onto its own code keeps its text; a new rule or trap from the template is added, rewritten onto the project's code.
+4. **Run the whole gate**, as `.githooks/pre-push` does: `dotnet format --verify-no-changes`, `dotnet build`, `dotnet test` for every test project with the container engine up, and the web app's checks. Then do what the derived-project tests ask. They are skipped in the template, so its own CI never ran them against the new commits: `DerivationConventionTests` (a sample type or an unused support capability brought back), `TeachingMaterialConventionTests` (new teaching text naming a pruned type), `ModuleConventionTests` and `DerivationRecordsConventionTests`.
+5. **Record it.** Set `last-taken` to the newest template commit taken, in the same change, and never change `derived-from`. The change's message or pull request lists the range and each commit skipped or adapted, with why. A template decision the project does not take is a decision file of the project's own that says so.
+
 ## Related skills
 
 - `module-authoring` — the first module
