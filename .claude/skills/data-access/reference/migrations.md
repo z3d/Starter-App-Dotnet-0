@@ -104,11 +104,11 @@ var postgres = builder.AddPostgres("postgres")
                       .WithLifetime(ContainerLifetime.Persistent);
 var database = postgres.AddDatabase("database");
 
-var api = builder.AddProject<Projects.StarterApp_Api>("api")
+var api = builder.AddDotnetProject("api", "../../src/StarterApp.Api/StarterApp.Api.csproj")
                  .WithReference(database)
                  .WaitFor(database);
 
-var migrator = builder.AddProject<Projects.StarterApp_DbMigrator>("migrator")
+var migrator = builder.AddDotnetProject("migrator", "../../src/StarterApp.DbMigrator/StarterApp.DbMigrator.csproj")
                       .WithReference(database)
                       .WaitFor(database);
 

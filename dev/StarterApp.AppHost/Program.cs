@@ -208,7 +208,7 @@ else
     keycloak = keycloakContainer;
 }
 
-var migrator = builder.AddProject<Projects.StarterApp_DbMigrator>("migrator")
+var migrator = builder.AddDotnetProject("migrator", "../../src/StarterApp.DbMigrator/StarterApp.DbMigrator.csproj")
        // Published from the project's own Dockerfile, the one CI checks. The SDK's container publish
        // restores for linux-x64 and cannot use the locked lock files.
        .PublishAsDockerFile(container => container.WithDockerfile(repoRoot, "src/StarterApp.DbMigrator/Dockerfile"))
@@ -234,7 +234,7 @@ else
 }
 
 // No WithReference(db): that would make the API's identity a server administrator, and an administrator can switch row-level security off.
-var api = builder.AddProject<Projects.StarterApp_Api>("api")
+var api = builder.AddDotnetProject("api", "../../src/StarterApp.Api/StarterApp.Api.csproj")
        .PublishAsDockerFile(container => container.WithDockerfile(repoRoot, "src/StarterApp.Api/Dockerfile"))
        .WithEnvironment("ConnectionStrings__database", ApplicationConnectionString(ApiDatabaseLogin, apiDatabasePassword, apiIdentity))
        .WithReference(redis)

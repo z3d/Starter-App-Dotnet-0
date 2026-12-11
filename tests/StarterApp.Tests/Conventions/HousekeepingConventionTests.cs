@@ -225,21 +225,22 @@ public class HousekeepingConventionTests : ConventionTestBase
     }
 
     [Fact]
-    public void AppHostSdkVersion_MustMatchAspirePackageVersion()
+    public void AspireHostingPackages_MustShareOneVersion_AndTheAppHostUsesThePlainSdk()
     {
         var root = TestPaths.RepoRoot;
-        var centralPackages = XDocument.Load(Path.Combine(root, "Directory.Packages.props"));
-        var expectedVersion = centralPackages.Descendants()
+        var versions = XDocument.Load(Path.Combine(root, "Directory.Packages.props")).Descendants()
             .Where(element => element.Name.LocalName == "PackageVersion")
-            .Single(element => (string?)element.Attribute("Include") == "Aspire.Hosting.AppHost")
-            .Attribute("Version")?.Value;
+            .Where(element => ((string?)element.Attribute("Include"))?.StartsWith("Aspire.Hosting.", StringComparison.Ordinal) == true)
+            .Select(element => (string?)element.Attribute("Version"))
+            .Distinct()
+            .ToList();
+
+        Assert.Single(versions);
 
         var appHostProject = XDocument.Load(Path.Combine(root, "dev", "StarterApp.AppHost", "StarterApp.AppHost.csproj"));
-        var actualVersion = appHostProject.Root?.Elements()
-            .Single(element => element.Name.LocalName == "Sdk" && (string?)element.Attribute("Name") == "Aspire.AppHost.Sdk")
-            .Attribute("Version")?.Value;
-
-        Assert.Equal(expectedVersion, actualVersion);
+        Assert.Equal("Microsoft.NET.Sdk", (string?)appHostProject.Root?.Attribute("Sdk"));
+        Assert.DoesNotContain(appHostProject.Descendants(), element => element.Name.LocalName == "Sdk");
+        Assert.DoesNotContain(appHostProject.Descendants(), element => element.Name.LocalName == "ProjectReference");
     }
 
     [Fact]
