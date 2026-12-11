@@ -119,6 +119,7 @@ Each of these cost a session, and none shows up in a diff. The traps that bite o
 | A derived project taking the in-process worker: what moves, the three quiet breaks, removing a worker that calls the API | `docs/runbooks/worker-in-process.md` |
 | A derived project taking the CI test split, the build hand-over, the longer waits, the job limits, the format job and the per-runner Trivy install: what it must tag, size and set | `docs/runbooks/ci-test-split.md` |
 | A derived project taking xUnit v3: the package names, the `IAsyncLifetime`, `ITestOutputHelper` and `FactAttribute` changes in its own tests | `docs/runbooks/xunit-v3.md` |
+| A derived project taking the two-issuer identity, or adding a second issuer (staff and customers on different providers): what stays the same, what to decide per issuer | `docs/runbooks/two-issuers.md` |
 | A deployment that forces a tenant policy or moves the API and worker to their own logins (not a rolling one) | `docs/runbooks/deployment.md` |
 | Recurring async-failure patterns and known defects | `docs/investigations/README.md` |
 | Perf gate, security scan | `tests/k6/README.md`, `dast/README.md` |

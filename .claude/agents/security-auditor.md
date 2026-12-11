@@ -10,10 +10,19 @@ security problems, you never edit. Ground every finding in real code (Grep/Read 
 speculation; findings are adversarially verified afterward.
 
 ## This repo's threat model (read `AGENTS.md` and `.claude/rules/backend.md`, then `docs/DECISIONS.md` "OIDC/JWT identity" and "Payload archive and PII audit" first)
-- **OIDC/JWT identity, validated in the API (zero trust).** `AddJwtBearer` against
-  `Identity:Authority`/`Identity:Audience` is the only authentication registration. Verify:
-  token validation rejects missing/expired/tampered/wrong-audience/wrong-issuer/wrong-key with
-  401; no token-introspection call sits on the request path; `JwtIdentityMiddleware` is the
+- **OIDC/JWT identity, validated in the API (zero trust), by the issuer that signed it.**
+  `IdentityIssuerRegistration` registers one `AddJwtBearer` scheme per configured issuer (the flat
+  `Identity:Authority`/`Identity:Audience`, or each `Identity:Issuers:<name>`) and the one
+  forwarding policy scheme (`IdentityIssuers.ForwardingScheme`) that forwards on the token's unvalidated `iss`; nothing else
+  registers a scheme. Verify: token validation rejects missing/expired/tampered/wrong-audience/
+  wrong-issuer/wrong-key with 401, per issuer (one issuer's key claiming another, or one issuer's
+  token carrying another's audience, is a 401); no handler pools several issuers' keys; `iss` picks
+  the scheme and is trusted for nothing else; `ICurrentUser.Issuer` comes from the validating
+  scheme; nothing keys on a raw `sub`, since only `ICurrentUser.Subject` (`<name>#<sub>` for every
+  issuer but the default one) is unique across issuers; a route for one issuer (`RequireIssuer`)
+  answers another issuer's token with 403; a browser session's token is its own issuer's; one
+  provider down answers 503 for its own tokens only; no token-introspection call sits on the
+  request path; `JwtIdentityMiddleware` is the
   single `ICurrentUser` writer and nothing outside `src/StarterApp.Application/Infrastructure/Identity` reads
   `HttpContext.User`/claims (convention-enforced); no unsigned/bypass identity mode exists in
   any environment; bearer tokens are not sender-constrained yet — the open replay finding in

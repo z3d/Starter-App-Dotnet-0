@@ -51,6 +51,12 @@ starts slowly. It is ready when its `/api/health/readiness` answers 200; a 503 n
 database it cannot reach. Its `/api/health/liveness` answers 200 as soon as the host runs, and checks nothing. If the Service Bus emulator crash-loops or a container is stuck, follow
 `.claude/skills/development-workflow/SKILL.md`.
 
+To run the API with two issuers, as a project whose staff and customers sign in with different
+providers would, set `Identity__SecondRealm=true` in the environment of that command. The API then also trusts the
+`starterapp-customers` realm (user `dev-customer`, password `dev-password`), and the web app's
+sign-in offers both. Without it, the stack trusts the `starterapp` realm alone, as it always has
+(`docs/runbooks/two-issuers.md`).
+
 Pass `--devtunnel` (or set `ENABLE_DEV_TUNNEL=true`) to expose the API through a dev tunnel for
 webhook or mobile testing. The tunnel is never registered unless explicitly enabled.
 
@@ -168,7 +174,8 @@ docker build -f src/StarterApp.Functions/Dockerfile .
 ```
 
 Production-like environments supply connection strings and the `Identity:Authority` and
-`Identity:Audience` settings through the platform. OpenAPI and Scalar are exposed only in
+`Identity:Audience` settings through the platform, or one `Identity:Issuers:<name>` entry per
+issuer when the API trusts several (`docs/runbooks/two-issuers.md`). OpenAPI and Scalar are exposed only in
 Development.
 
 ## Publishing to Azure
