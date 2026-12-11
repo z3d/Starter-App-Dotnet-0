@@ -15,7 +15,7 @@ a verdict.
    confirm it against the real lines.
 2. Check whether the concern is already handled elsewhere: a convention test in
    `tests/StarterApp.Tests/Conventions/`, a domain guard, a validator, a mediator pipeline behavior
-   (caching, owner-authorization, feature-toggle), gateway-identity metadata, or an existing test.
+   (caching, owner-authorization, feature-toggle), route identity metadata (scope, MFA), or an existing test.
    This repo encodes many invariants as convention tests — a "missing check" the reviewer flagged
    may be mechanically enforced already.
 3. Decide:

@@ -1,0 +1,33 @@
+name: Packages
+
+# Dependabot cannot update NuGet here (it leaves the lock files stale, .github/dependabot.yml), so
+# nothing else says when a package falls behind. This fails when one is behind within its major
+# version, deprecated on NuGet, or on an Aspire line Microsoft no longer supports; the session-start
+# hook (ci-status.sh) then names the red run to the next agent.
+on:
+  schedule:
+    - cron: '0 5 * * 1'   # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drift:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/dotnet-build
+      with:
+        build: 'false'
+
+    - name: Package drift
+      shell: bash
+      run: scripts/dependencies/check-package-drift.py | tee -a "$GITHUB_STEP_SUMMARY"

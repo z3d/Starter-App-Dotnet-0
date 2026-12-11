@@ -11,8 +11,8 @@ COPY ["src/StarterApp.DbMigrator/StarterApp.DbMigrator.csproj", "src/StarterApp.
 COPY ["src/StarterApp.DbMigrator/packages.lock.json", "src/StarterApp.DbMigrator/"]
 
 # --locked-mode: fail the build if the resolved graph diverges from packages.lock.json,
-# matching CI, so the image ships exactly the audited dependency closure. Required here
-# because the RestoreLockedMode MSBuild prop is gated on $(CI), unset inside docker build.
+# matching CI, so the image ships exactly the audited dependency closure. Locked mode is also
+# the default in Directory.Build.props; the flag says it here.
 RUN dotnet restore "src/StarterApp.DbMigrator/StarterApp.DbMigrator.csproj" --locked-mode
 
 COPY src/ src/

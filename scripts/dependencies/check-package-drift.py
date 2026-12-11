@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Fails when a package is behind within its major version, deprecated, or on an Aspire line
+Microsoft no longer supports. Run after `dotnet restore`. Entries in .package-drift-ignore are
+skipped until their date: `<package> until YYYY-MM-DD <reason>`."""
+import datetime
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SOLUTION = "StarterApp.slnx"
+ASPIRE = "Aspire.Hosting.AppHost"
+
+
+def listed(flag, *extra):
+    out = subprocess.run(
+        ["dotnet", "list", SOLUTION, "package", flag, *extra, "--format", "json"],
+        cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    found = {}
+    for project in json.loads(out).get("projects", []):
+        for framework in project.get("frameworks", []):
+            for package in framework.get("topLevelPackages", []):
+                found[package["id"]] = package
+    return found
+
+
+def ignored(today):
+    path = ROOT / ".package-drift-ignore"
+    names, expired = set(), []
+    if not path.exists():
+        return names, expired
+    for line in path.read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if not line:
+            continue
+        name, word, until, *reason = line.split()
+        if word != "until" or not reason:
+            sys.exit(f".package-drift-ignore: '{line}' is not '<package> until YYYY-MM-DD <reason>'")
+        if datetime.date.fromisoformat(until) >= today:
+            names.add(name)
+        else:
+            expired.append(f"{name}: its entry in .package-drift-ignore ended on {until}")
+    return names, expired
+
+
+def supported_aspire_major():
+    url = f"https://api.nuget.org/v3-flatcontainer/{ASPIRE.lower()}/index.json"
+    # curl, because some Python installs on macOS carry no CA bundle.
+    index = subprocess.run(["curl", "-fsS", "--max-time", "30", url], check=True, capture_output=True, text=True).stdout
+    stable = [v for v in json.loads(index)["versions"] if "-" not in v]
+    return max(int(v.split(".")[0]) for v in stable)
+
+
+def main():
+    skip, problems = ignored(datetime.date.today())
+
+    for name, package in sorted(listed("--outdated", "--highest-minor").items()):
+        if name not in skip:
+            problems.append(f"{name}: {package['resolvedVersion']} is behind {package['latestVersion']}")
+
+    for name, package in sorted(listed("--deprecated").items()):
+        if name not in skip:
+            reasons = ", ".join(package.get("deprecationReasons", [])) or "deprecated"
+            problems.append(f"{name}: {package['resolvedVersion']} is deprecated on NuGet ({reasons})")
+
+    props = (ROOT / "Directory.Packages.props").read_text()
+    pinned = props.split(f'Include="{ASPIRE}" Version="')[1].split('"')[0]
+    latest_major = supported_aspire_major()
+    if int(pinned.split(".")[0]) < latest_major and "Aspire" not in skip:
+        problems.append(f"Aspire: {pinned} is not the supported line; Microsoft supports only the latest release ({latest_major}.x, https://aspire.dev/support/)")
+
+    if problems:
+        print("Package drift:\n" + "\n".join(f"- {problem}" for problem in problems))
+        print("\nRaise the version in Directory.Packages.props, run `dotnet restore --force-evaluate`, and commit the props file with the lock files. "
+              "A package that cannot move yet gets a dated line in .package-drift-ignore.")
+        return 1
+    print("No package is behind within its major version, deprecated or unsupported.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

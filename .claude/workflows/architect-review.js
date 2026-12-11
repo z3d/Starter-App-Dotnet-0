@@ -15,7 +15,7 @@ const planPath = a.planPath || null
 
 const LENSES = {
   backend: { agentType: 'backend-architect', what: 'the .NET backend under src/ — AGENTS.md rule adherence (CQRS separation, DDD, owner-scope, outbox, concurrency) and real bugs' },
-  security: { agentType: 'security-auditor', what: 'backend security — OWASP Top 10 mapped to this stack, gateway-identity verification, owner-scope/IDOR, payload-archive PII handling' },
+  security: { agentType: 'security-auditor', what: 'backend security — OWASP Top 10 mapped to this stack, OIDC token validation in the API, the browser session, owner-scope/IDOR, payload-archive PII handling' },
 }
 
 const FINDINGS_SCHEMA = {

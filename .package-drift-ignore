@@ -1,0 +1,4 @@
+# Packages the weekly drift check (scripts/dependencies/check-package-drift.py) skips, each until the date beside it:
+# <package> until YYYY-MM-DD <reason>. When the date passes the check fails again, so nothing is ignored by being forgotten.
+
+xunit until 2027-01-31 the 2.x line is marked Legacy on NuGet; the move to xunit.v3 touches every test project and is a task of its own

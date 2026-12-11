@@ -17,8 +17,8 @@ COPY src/StarterApp.Domain/packages.lock.json src/StarterApp.Domain/
 COPY src/StarterApp.SharedKernel/StarterApp.SharedKernel.csproj src/StarterApp.SharedKernel/
 COPY src/StarterApp.SharedKernel/packages.lock.json src/StarterApp.SharedKernel/
 # --locked-mode: fail the build if the resolved graph diverges from packages.lock.json,
-# matching CI, so the image ships exactly the audited dependency closure. Required here
-# because the RestoreLockedMode MSBuild prop is gated on $(CI), unset inside docker build.
+# matching CI, so the image ships exactly the audited dependency closure. Locked mode is also
+# the default in Directory.Build.props; the flag says it here.
 RUN dotnet restore src/StarterApp.Functions/StarterApp.Functions.csproj --locked-mode
 
 # The worker runs the application's handlers in its own process, so it builds the application project, which embeds the migrator's scripts, and ships the API's appsettings.json.

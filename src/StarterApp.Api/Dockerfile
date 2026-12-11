@@ -35,8 +35,8 @@ COPY ["src/StarterApp.ServiceDefaults/packages.lock.json", "src/StarterApp.Servi
 # Restore dependencies. --locked-mode makes the image build fail if the resolved graph
 # diverges from packages.lock.json (the lock files are COPY'd in above), matching what CI
 # enforces — so the deployed artifact contains exactly the audited dependency closure and
-# cannot silently pull a different transitive version. (The MSBuild RestoreLockedMode prop
-# is gated on $(CI), which is not set inside docker build, so the flag is required here.)
+# cannot silently pull a different transitive version. (Locked mode is also the default in
+# Directory.Build.props; the flag says it here, where the restore is the audited step.)
 RUN dotnet restore "src/StarterApp.Api/StarterApp.Api.csproj" --locked-mode
 
 # Copy the rest of the source code
