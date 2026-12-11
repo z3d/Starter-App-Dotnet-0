@@ -29,6 +29,7 @@ keep idleMinutes
 keep instance
 keep isActive
 keep isError
+keep issuer
 keep items
 keep kind
 keep label

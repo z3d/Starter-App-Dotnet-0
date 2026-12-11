@@ -1,7 +1,6 @@
 namespace StarterApp.Application.Infrastructure.Identity;
 
 // A route that requires an issuer this deployment does not configure would refuse everyone; refuse to start instead.
-// Runs once the pipeline is built, when every route is known.
 internal sealed class IssuerRequirementCheck : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>

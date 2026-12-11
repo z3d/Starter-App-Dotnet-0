@@ -32,7 +32,6 @@ internal sealed class JwtIdentityMiddleware
 
     private static CurrentUser? Map(HttpContext context, ClaimsPrincipal principal)
     {
-        // Which scheme validated the token names the issuer; no claim in the token can.
         var issuers = context.RequestServices?.GetService<IdentityIssuers>();
         var issuer = issuers is null
             ? OnlyIssuer

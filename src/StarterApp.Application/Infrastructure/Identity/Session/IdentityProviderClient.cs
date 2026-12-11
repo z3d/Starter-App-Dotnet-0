@@ -28,7 +28,6 @@ public sealed class IdentityProviderClient
     public Task<OpenIdConnectConfiguration> ConfigurationAsync(CancellationToken cancellationToken) =>
         ConfigurationAsync(_issuers.Default, cancellationToken);
 
-    // The issuer's own bearer scheme fetched and caches its discovery document; the session uses the same copy.
     public async Task<OpenIdConnectConfiguration> ConfigurationAsync(IdentityIssuer issuer, CancellationToken cancellationToken)
     {
         var manager = _bearerOptions.Get(issuer.SchemeName).ConfigurationManager

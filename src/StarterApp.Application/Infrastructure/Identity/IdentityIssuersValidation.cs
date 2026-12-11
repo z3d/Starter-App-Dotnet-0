@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace StarterApp.Application.Infrastructure.Identity;
 
-// Each failure names the setting to change. The single-issuer settings keep their own checks in AddJwtIdentity.
 internal sealed partial class IdentityIssuersValidation : IValidateOptions<IdentityIssuersOptions>
 {
     // Lower case only: configuration keys ignore case, so "Staff" from one source and "staff" from another would silently merge.

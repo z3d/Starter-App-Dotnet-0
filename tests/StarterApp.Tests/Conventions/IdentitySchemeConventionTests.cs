@@ -1,7 +1,3 @@
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Moq;
-
 namespace StarterApp.Tests.Conventions;
 
 // The API authenticates one way: a self-contained JWT, validated by the bearer scheme of the issuer that signed it, chosen by the one
@@ -56,12 +52,12 @@ public class IdentitySchemeConventionTests : ConventionTestBase
     public async Task EveryScheme_IsABearerSchemeForAConfiguredIssuer_OrTheOneForwardingScheme(string shape, Dictionary<string, string?> settings)
     {
         using var provider = BuildProvider(settings);
-        var schemes = provider.GetRequiredService<IAuthenticationSchemeProvider>();
+        var schemes = provider.GetRequiredService<Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider>();
         var issuers = provider.GetRequiredService<IdentityIssuers>();
 
         var failures = (await schemes.GetAllSchemesAsync())
-            .Where(scheme => !(scheme.HandlerType == typeof(JwtBearerHandler) && issuers.ForScheme(scheme.Name) is not null)
-                && !(scheme.HandlerType == typeof(PolicySchemeHandler) && scheme.Name == IdentityIssuers.ForwardingScheme))
+            .Where(scheme => !(scheme.HandlerType == typeof(Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler) && issuers.ForScheme(scheme.Name) is not null)
+                && !(scheme.HandlerType == typeof(Microsoft.AspNetCore.Authentication.PolicySchemeHandler) && scheme.Name == IdentityIssuers.ForwardingScheme))
             .Select(scheme => $"{scheme.Name} ({scheme.HandlerType.Name})")
             .ToList();
 
@@ -83,7 +79,7 @@ public class IdentitySchemeConventionTests : ConventionTestBase
     private static ServiceProvider BuildProvider(Dictionary<string, string?> settings)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        var environment = new Mock<IHostEnvironment>();
+        var environment = new Moq.Mock<IHostEnvironment>();
         environment.SetupGet(e => e.EnvironmentName).Returns("Production");
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);

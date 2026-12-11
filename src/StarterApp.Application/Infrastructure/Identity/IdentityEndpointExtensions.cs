@@ -20,7 +20,6 @@ public static class IdentityEndpointExtensions
         return builder;
     }
 
-    // For a route or a group that is only for some issuers' users, such as staff; another issuer's valid token gets 403, not 401.
     public static RouteHandlerBuilder RequireIssuer(this RouteHandlerBuilder builder, params string[] issuers)
     {
         builder.WithMetadata(IssuerRequirement(issuers))

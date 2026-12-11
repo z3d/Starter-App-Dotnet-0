@@ -29,7 +29,6 @@ public static class JwtIdentityOpenApi
             AddScheme(document, issuer.SchemeName, $"OIDC access token from {issuer.DisplayName} (issuer '{issuer.Name}').");
     }
 
-    // A route that requires issuers lists only theirs; a caller may use any one of them.
     public static void ApplyIssuerRequirement(OpenApiOperation operation, OpenApiOperationTransformerContext context, IdentityIssuers? issuers)
     {
         ArgumentNullException.ThrowIfNull(operation);

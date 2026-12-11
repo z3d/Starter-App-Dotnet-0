@@ -1,6 +1,5 @@
 namespace StarterApp.Application.Infrastructure.Identity;
 
-// The browser-session client one issuer signs people in with. The session's own limits and the web origin stay under Identity:Session.
 public sealed class IdentityIssuerSessionOptions
 {
     public string? ClientId { get; set; }

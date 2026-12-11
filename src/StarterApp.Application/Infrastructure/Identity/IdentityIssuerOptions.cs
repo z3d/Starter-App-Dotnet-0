@@ -1,6 +1,5 @@
 namespace StarterApp.Application.Infrastructure.Identity;
 
-// One entry of Identity:Issuers:<name>. Every setting the single issuer has under Identity, plus how its claims map.
 public sealed class IdentityIssuerOptions
 {
     public string? DisplayName { get; set; }
@@ -9,7 +8,6 @@ public sealed class IdentityIssuerOptions
 
     public string? MetadataAddress { get; set; }
 
-    // The iss its tokens carry, when that is not Authority.
     public string? Issuer { get; set; }
 
     public string? Audience { get; set; }
@@ -29,7 +27,6 @@ public sealed class IdentityIssuerOptions
 
     public List<string>? AuthenticationMethodClaims { get; set; }
 
-    // A value in one of AuthenticationMethodClaims that proves a second factor; the template's requirement is then met.
     public List<string>? MfaValues { get; set; }
 
     public IdentityIssuerSessionOptions Session { get; set; } = new();

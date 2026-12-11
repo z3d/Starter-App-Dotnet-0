@@ -4,7 +4,6 @@ using StarterApp.Application.Infrastructure.Identity.Session;
 
 namespace StarterApp.Application.Infrastructure.Identity;
 
-// The issuers the API trusts, read once from Identity:Issuers or, for a project with one issuer, from the flat Identity settings.
 public sealed class IdentityIssuers
 {
     public const string DefaultName = "default";
