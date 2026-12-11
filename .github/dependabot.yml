@@ -61,6 +61,10 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # A routine bump waits until the version is a week old, by when a hijacked release has usually been pulled.
+    # A security update is not held back (docs/decisions/2026-12-11-npm-installs-run-no-scripts.md).
+    cooldown:
+      default-days: 7
     ignore:
       # @types/node follows the Node line CI runs (setup-node '26'); move both together by hand.
       - dependency-name: "@types/node"

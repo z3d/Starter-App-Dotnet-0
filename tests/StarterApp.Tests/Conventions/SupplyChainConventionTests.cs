@@ -174,6 +174,18 @@ public class SupplyChainConventionTests : ConventionTestBase
 
     // src/ only: those images ship. The dev Keycloak image under dev/ is a test-environment IdP on its vendor's user model.
     [Fact]
+    public void WebPackages_RunNoInstallScripts_AreSignatureChecked_AndRoutineBumpsWaitAWeek()
+    {
+        string Read(params string[] path) => File.ReadAllText(Path.Combine([TestPaths.RepoRoot, .. path]));
+
+        Assert.Contains("\nignore-scripts=true\n", "\n" + Read("web", ".npmrc").ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("web/.npmrc", Read("src", "StarterApp.Api", "Dockerfile"), StringComparison.Ordinal);
+        Assert.Contains("run: npm audit signatures", Read(".github", "workflows", "ci.yml"), StringComparison.Ordinal);
+        var npm = Read(".github", "dependabot.yml").Split("package-ecosystem: \"npm\"")[1];
+        Assert.Matches(@"cooldown:\s+default-days: 7\b", npm);
+    }
+
+    [Fact]
     public void ShippingDockerfiles_MustRunTheFinalStageAsNonRoot()
     {
         var failures = new List<string>();

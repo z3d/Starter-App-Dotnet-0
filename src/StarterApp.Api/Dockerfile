@@ -2,7 +2,7 @@
 # The web app's bundle, which the API serves on its own origin (docs/decisions/2026-12-04-the-api-serves-the-web-app.md).
 FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web
 WORKDIR /src
-COPY web/package.json web/package-lock.json ./
+COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 # The commit the image is built from; the bundle sends it on every call, so the API can tell a stale tab to reload.
