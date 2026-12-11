@@ -13,30 +13,34 @@ public sealed class IdentityProviderClient
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IOptionsMonitor<JwtBearerOptions> _bearerOptions;
-    private readonly IOptions<JwtIdentityOptions> _identityOptions;
-    private readonly IOptions<BrowserSessionOptions> _sessionOptions;
+    private readonly IdentityIssuers _issuers;
 
     public IdentityProviderClient(
         IHttpClientFactory httpClientFactory,
         IOptionsMonitor<JwtBearerOptions> bearerOptions,
-        IOptions<JwtIdentityOptions> identityOptions,
-        IOptions<BrowserSessionOptions> sessionOptions)
+        IdentityIssuers issuers)
     {
         _httpClientFactory = httpClientFactory;
         _bearerOptions = bearerOptions;
-        _identityOptions = identityOptions;
-        _sessionOptions = sessionOptions;
+        _issuers = issuers;
     }
 
-    public async Task<OpenIdConnectConfiguration> ConfigurationAsync(CancellationToken cancellationToken)
+    public Task<OpenIdConnectConfiguration> ConfigurationAsync(CancellationToken cancellationToken) =>
+        ConfigurationAsync(_issuers.Default, cancellationToken);
+
+    // The issuer's own bearer scheme fetched and caches its discovery document; the session uses the same copy.
+    public async Task<OpenIdConnectConfiguration> ConfigurationAsync(IdentityIssuer issuer, CancellationToken cancellationToken)
     {
-        var manager = _bearerOptions.Get(JwtBearerDefaults.AuthenticationScheme).ConfigurationManager
+        var manager = _bearerOptions.Get(issuer.SchemeName).ConfigurationManager
             ?? throw new InvalidOperationException("The bearer handler has no configuration manager, so the identity provider's endpoints are unknown.");
         return await manager.GetConfigurationAsync(cancellationToken);
     }
 
     public Task<IdentityProviderTokens> ExchangeCodeAsync(string code, string codeVerifier, Uri redirectUri, CancellationToken cancellationToken) =>
-        RequestTokensAsync(new Dictionary<string, string>
+        ExchangeCodeAsync(_issuers.Default, code, codeVerifier, redirectUri, cancellationToken);
+
+    public Task<IdentityProviderTokens> ExchangeCodeAsync(IdentityIssuer issuer, string code, string codeVerifier, Uri redirectUri, CancellationToken cancellationToken) =>
+        RequestTokensAsync(issuer, new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code",
             ["code"] = code,
@@ -45,18 +49,24 @@ public sealed class IdentityProviderClient
         }, cancellationToken);
 
     public Task<IdentityProviderTokens> RefreshAsync(string refreshToken, CancellationToken cancellationToken) =>
-        RequestTokensAsync(new Dictionary<string, string>
+        RefreshAsync(_issuers.Default, refreshToken, cancellationToken);
+
+    public Task<IdentityProviderTokens> RefreshAsync(IdentityIssuer issuer, string refreshToken, CancellationToken cancellationToken) =>
+        RequestTokensAsync(issuer, new Dictionary<string, string>
         {
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = refreshToken,
         }, cancellationToken);
 
-    public async Task RevokeAsync(string refreshToken, CancellationToken cancellationToken)
+    public Task RevokeAsync(string refreshToken, CancellationToken cancellationToken) =>
+        RevokeAsync(_issuers.Default, refreshToken, cancellationToken);
+
+    public async Task RevokeAsync(IdentityIssuer issuer, string refreshToken, CancellationToken cancellationToken)
     {
-        var configuration = await ConfigurationAsync(cancellationToken);
+        var configuration = await ConfigurationAsync(issuer, cancellationToken);
         if (configuration.AdditionalData.TryGetValue("revocation_endpoint", out var endpoint) && endpoint is string address)
         {
-            using var response = await SendAsync(address, new Dictionary<string, string>
+            using var response = await SendAsync(issuer, address, new Dictionary<string, string>
             {
                 ["token"] = refreshToken,
                 ["token_type_hint"] = "refresh_token",
@@ -64,10 +74,10 @@ public sealed class IdentityProviderClient
         }
     }
 
-    private async Task<IdentityProviderTokens> RequestTokensAsync(Dictionary<string, string> form, CancellationToken cancellationToken)
+    private async Task<IdentityProviderTokens> RequestTokensAsync(IdentityIssuer issuer, Dictionary<string, string> form, CancellationToken cancellationToken)
     {
-        var configuration = await ConfigurationAsync(cancellationToken);
-        using var response = await SendAsync(configuration.TokenEndpoint, form, cancellationToken);
+        var configuration = await ConfigurationAsync(issuer, cancellationToken);
+        using var response = await SendAsync(issuer, configuration.TokenEndpoint, form, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -107,11 +117,11 @@ public sealed class IdentityProviderClient
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string address, Dictionary<string, string> form, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(IdentityIssuer issuer, string address, Dictionary<string, string> form, CancellationToken cancellationToken)
     {
-        var session = _sessionOptions.Value;
+        var session = issuer.Session;
         form["client_id"] = session.ClientId!;
-        using var request = new HttpRequestMessage(HttpMethod.Post, BackChannel(address)) { Content = new FormUrlEncodedContent(form) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, BackChannel(issuer, address)) { Content = new FormUrlEncodedContent(form) };
         if (!string.IsNullOrEmpty(session.ClientSecret))
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(
                 System.Text.Encoding.UTF8.GetBytes($"{Uri.EscapeDataString(session.ClientId!)}:{Uri.EscapeDataString(session.ClientSecret)}")));
@@ -119,9 +129,9 @@ public sealed class IdentityProviderClient
     }
 
     // Discovery fetched over an internal hostname still names the public one, which the API may not be able to reach.
-    private string BackChannel(string address)
+    private static string BackChannel(IdentityIssuer issuer, string address)
     {
-        var metadata = _identityOptions.Value.MetadataAddress;
+        var metadata = issuer.Options.MetadataAddress;
         if (string.IsNullOrWhiteSpace(metadata))
             return address;
         var internalOrigin = new Uri(metadata);

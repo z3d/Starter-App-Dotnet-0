@@ -24,12 +24,13 @@ internal sealed class BrowserSessionMiddleware
         BrowserSessionStore store,
         IdentityProviderClient provider,
         IOptions<BrowserSessionOptions> sessionOptions,
+        IdentityIssuers issuers,
         TimeProvider timeProvider,
         ILogger<BrowserSessionMiddleware> logger)
     {
         var options = sessionOptions.Value;
         var cookie = context.Request.Cookies[BrowserSessionCookies.Session];
-        if (!options.Enabled
+        if (!issuers.AnySession
             || string.IsNullOrEmpty(cookie)
             || context.Request.Headers.ContainsKey("Authorization")
             || BrowserSessionEndpoints.IsSessionRoute(context.Request.Path))
@@ -61,7 +62,7 @@ internal sealed class BrowserSessionMiddleware
 
         if (endReason is null && RefreshIsDue(session, now, options))
         {
-            (session, endReason) = await RefreshOneAtATimeAsync(cookie, store, provider, options, now, logger, cancellationToken);
+            (session, endReason) = await RefreshOneAtATimeAsync(cookie, store, provider, issuers, options, now, logger, cancellationToken);
             if (session is not { EndedBecause: null })
             {
                 await WithoutSessionAsync(context, session);
@@ -71,7 +72,7 @@ internal sealed class BrowserSessionMiddleware
 
         if (endReason is not null)
         {
-            await EndAsync(cookie, session, endReason, store, provider, logger, cancellationToken);
+            await EndAsync(cookie, session, endReason, store, provider, issuers, logger, cancellationToken);
             context.Response.Headers[BrowserSessionEndpoints.EndedHeader] = endReason;
             await _next(context);
             return;
@@ -103,7 +104,7 @@ internal sealed class BrowserSessionMiddleware
 
     // Read again inside the gate and after a refusal: a request that got there first, here or on another instance, has already spent this refresh token.
     private static async Task<(BrowserSessionRecord? Session, string? EndReason)> RefreshOneAtATimeAsync(
-        string cookie, BrowserSessionStore store, IdentityProviderClient provider, BrowserSessionOptions options, DateTimeOffset now,
+        string cookie, BrowserSessionStore store, IdentityProviderClient provider, IdentityIssuers issuers, BrowserSessionOptions options, DateTimeOffset now,
         Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
     {
         var gate = RefreshGates[(uint)string.GetHashCode(cookie, StringComparison.Ordinal) % RefreshGates.Length];
@@ -114,7 +115,7 @@ internal sealed class BrowserSessionMiddleware
             if (session is not { EndedBecause: null } || !RefreshIsDue(session, now, options))
                 return (session, null);
 
-            var endReason = await RefreshAsync(session, provider, now, logger, cancellationToken);
+            var endReason = await RefreshAsync(session, provider, issuers, now, logger, cancellationToken);
             if (endReason is null)
             {
                 session.LastSeenAt = now;
@@ -132,14 +133,14 @@ internal sealed class BrowserSessionMiddleware
     }
 
     private static async Task<string?> RefreshAsync(
-        BrowserSessionRecord session, IdentityProviderClient provider, DateTimeOffset now, Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
+        BrowserSessionRecord session, IdentityProviderClient provider, IdentityIssuers issuers, DateTimeOffset now, Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
     {
         if (session.RefreshToken is null)
             return session.AccessTokenExpiresAt <= now ? "expired" : null;
 
         try
         {
-            var tokens = await provider.RefreshAsync(session.RefreshToken, cancellationToken);
+            var tokens = await provider.RefreshAsync(issuers.Find(session.Issuer) ?? issuers.Default, session.RefreshToken, cancellationToken);
             session.AccessToken = tokens.AccessToken;
             session.RefreshToken = tokens.RefreshToken ?? session.RefreshToken;
             session.IdToken = tokens.IdToken ?? session.IdToken;
@@ -161,7 +162,7 @@ internal sealed class BrowserSessionMiddleware
     }
 
     private static async Task EndAsync(
-        string cookie, BrowserSessionRecord session, string reason, BrowserSessionStore store, IdentityProviderClient provider, Microsoft.Extensions.Logging.ILogger logger,
+        string cookie, BrowserSessionRecord session, string reason, BrowserSessionStore store, IdentityProviderClient provider, IdentityIssuers issuers, Microsoft.Extensions.Logging.ILogger logger,
         CancellationToken cancellationToken)
     {
         var refreshToken = session.RefreshToken;
@@ -174,7 +175,7 @@ internal sealed class BrowserSessionMiddleware
 
         try
         {
-            await provider.RevokeAsync(refreshToken, cancellationToken);
+            await provider.RevokeAsync(issuers.Find(session.Issuer) ?? issuers.Default, refreshToken, cancellationToken);
         }
         catch (Exception ex) when (IdentityProviderClient.Failed(ex, cancellationToken))
         {

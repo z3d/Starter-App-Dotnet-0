@@ -4,6 +4,8 @@ public sealed class BrowserSessionResponse
 {
     public string Subject { get; set; } = string.Empty;
 
+    public string Issuer { get; set; } = string.Empty;
+
     public string TenantId { get; set; } = string.Empty;
 
     public string? DisplayName { get; set; }

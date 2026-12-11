@@ -41,6 +41,10 @@ internal sealed class JwtIdentityMiddleware
         if (issuer is null)
             return null;
 
+        // A browser session's token must come from the issuer the session signed in with.
+        if (Session.BrowserSessionMiddleware.CurrentSession(context) is { } session && (session.Issuer ?? issuers?.Default.Name ?? issuer.Name) != issuer.Name)
+            return null;
+
         // A token without sub or a tenant gives no identity at all, rather than rows stamped with an empty owner.
         var subject = principal.FindFirstValue("sub");
         var tenantId = string.IsNullOrWhiteSpace(issuer.Options.TenantId) ? principal.FindFirstValue(issuer.TenantClaim) : issuer.Options.TenantId;
