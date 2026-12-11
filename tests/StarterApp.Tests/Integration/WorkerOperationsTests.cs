@@ -14,7 +14,7 @@ public class WorkerOperationsTests : IAsyncLifetime
 
     private IWorkerOperations Operations => _worker.Services.GetRequiredService<IWorkerOperations>();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _fixture.ResetDatabaseAsync();
 
@@ -25,7 +25,7 @@ public class WorkerOperationsTests : IAsyncLifetime
         await _worker.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _worker.StopAsync();
         _worker.Dispose();

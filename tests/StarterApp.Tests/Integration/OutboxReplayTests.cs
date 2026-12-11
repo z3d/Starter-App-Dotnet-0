@@ -13,13 +13,13 @@ public class OutboxReplayTests : IAsyncLifetime
         _output = output;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _output.WriteLine("Resetting database for outbox replay test");
         await _fixture.ResetDatabaseAsync();
     }
 
-    public async Task DisposeAsync() => await Task.CompletedTask;
+    public async ValueTask DisposeAsync() => await Task.CompletedTask;
 
     [Fact]
     public async Task ReplayVerb_ResetsErroredRow_EndToEnd()

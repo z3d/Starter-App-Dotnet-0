@@ -18,9 +18,9 @@ public class OutboxProcessorTests : IAsyncLifetime
 
     public OutboxProcessorTests(ApiTestFixture fixture) => _fixture = fixture;
 
-    public Task InitializeAsync() => _fixture.ResetDatabaseAsync();
+    public ValueTask InitializeAsync() => new(_fixture.ResetDatabaseAsync());
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private ApplicationDbContext CreateDbContext()
     {

@@ -13,7 +13,7 @@ public class ProductApiTests : IAsyncLifetime
         _output = output;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // Reset database before each test
         try
@@ -30,7 +30,7 @@ public class ProductApiTests : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         // Explicit cleanup to ensure resources are released
         try

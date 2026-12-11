@@ -13,7 +13,7 @@ public class DbUpApiTests : IAsyncLifetime
         _output = output;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // Reset database before each test
         try
@@ -29,7 +29,7 @@ public class DbUpApiTests : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         // The catalog tests read every table in this shared database, so the journal these tests make must not outlive them.
         await using var connection = new NpgsqlConnection(_fixture.ConnectionString);

@@ -15,9 +15,9 @@ public class OutboxClaimConcurrencyIntegrationTests : IAsyncLifetime
 
     public OutboxClaimConcurrencyIntegrationTests(ApiTestFixture fixture) => _fixture = fixture;
 
-    public Task InitializeAsync() => _fixture.ResetDatabaseAsync();
+    public ValueTask InitializeAsync() => new(_fixture.ResetDatabaseAsync());
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // Proves SKIP LOCKED specifically (not just "no double-claim"): a plain FOR UPDATE would also
     // avoid double-claims, but by BLOCKING. Here one transaction holds row locks open while a second

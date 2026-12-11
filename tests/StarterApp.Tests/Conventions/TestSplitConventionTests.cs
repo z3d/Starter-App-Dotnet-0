@@ -68,8 +68,8 @@ public partial class TestSplitConventionTests
     [Fact]
     public void TheFilter_ReadsAsVsTestDoes()
     {
-        var plain = new DiscoveredTest("A.B", "A.B.Method", typeof(object), null, new Dictionary<string, List<string>>());
-        var tagged = plain with { Traits = new Dictionary<string, List<string>> { ["Category"] = ["Integration"] } };
+        var plain = new DiscoveredTest("A.B", "A.B.Method", typeof(object), null, new Dictionary<string, IReadOnlyCollection<string>>());
+        var tagged = plain with { Traits = new Dictionary<string, IReadOnlyCollection<string>> { ["Category"] = ["Integration"] } };
 
         Assert.True(Filter.Parse("Category!=Integration")(plain));
         Assert.False(Filter.Parse("Category!=Integration")(tagged));
@@ -113,25 +113,25 @@ public partial class TestSplitConventionTests
 
     private static IReadOnlyList<DiscoveredTest> Discover()
     {
-        using var sink = new DiscoverySink();
-        using var discoverer = new Xunit.Sdk.XunitTestFrameworkDiscoverer(Xunit.Sdk.Reflector.Wrap(typeof(TestSplitConventionTests).Assembly), new NoSourceInformation(), new Xunit.Sdk.NullMessageSink(), null);
-        discoverer.Find(includeSourceInformation: false, sink, new DiscoveryOptions());
-        if (!sink.Finished.Wait(TimeSpan.FromMinutes(2)))
+        var testCases = new System.Collections.Concurrent.ConcurrentQueue<Xunit.v3.IXunitTestCase>();
+        var discoverer = ((Xunit.v3.ITestFramework)new Xunit.v3.XunitTestFramework()).GetDiscoverer(typeof(TestSplitConventionTests).Assembly);
+        var find = Task.Run(() => discoverer.Find(testCase =>
+        {
+            testCases.Enqueue((Xunit.v3.IXunitTestCase)testCase);
+            return new ValueTask<bool>(true);
+        }, new DiscoveryOptions()).AsTask());
+        if (!find.Wait(TimeSpan.FromMinutes(2)))
             throw new TimeoutException("xUnit's discovery of the test assembly did not finish in two minutes.");
 
-        return sink.TestCases.Select(testCase =>
-        {
-            var testClass = testCase.TestMethod.TestClass;
-            return new DiscoveredTest(
-                testClass.Class.Name,
-                $"{testClass.Class.Name}.{testCase.TestMethod.Method.Name}",
-                ((IReflectionTypeInfo)testClass.Class).Type,
-                (testClass.TestCollection.CollectionDefinition as IReflectionTypeInfo)?.Type,
-                testCase.Traits);
-        }).ToList();
+        return testCases.Select(testCase => new DiscoveredTest(
+            testCase.TestClass.TestClassName,
+            $"{testCase.TestClass.TestClassName}.{testCase.TestMethod.MethodName}",
+            testCase.TestClass.Class,
+            testCase.TestCollection.CollectionDefinition,
+            testCase.Traits)).ToList();
     }
 
-    private sealed record DiscoveredTest(string ClassName, string FullyQualifiedName, Type Class, Type? CollectionDefinition, Dictionary<string, List<string>> Traits);
+    private sealed record DiscoveredTest(string ClassName, string FullyQualifiedName, Type Class, Type? CollectionDefinition, IReadOnlyDictionary<string, IReadOnlyCollection<string>> Traits);
 
     // VSTest's filter grammar, as far as these filters use it; & and | mixed at one level are refused rather than left to precedence.
     private sealed class Filter(string text)
@@ -194,38 +194,14 @@ public partial class TestSplitConventionTests
         }
     }
 
-    private sealed class DiscoverySink : Xunit.LongLivedMarshalByRefObject, IMessageSink, IDisposable
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<ITestCase> TestCases { get; } = new();
-        public ManualResetEventSlim Finished { get; } = new();
-
-        public bool OnMessage(IMessageSinkMessage message)
-        {
-            if (message is ITestCaseDiscoveryMessage discovered)
-                TestCases.Enqueue(discovered.TestCase);
-            if (message is IDiscoveryCompleteMessage)
-                Finished.Set();
-            return true;
-        }
-
-        public void Dispose() => Finished.Dispose();
-    }
-
-    private sealed class DiscoveryOptions : ITestFrameworkDiscoveryOptions
+    private sealed class DiscoveryOptions : Xunit.Sdk.ITestFrameworkDiscoveryOptions
     {
         private readonly Dictionary<string, object?> _values = new() { ["xunit.discovery.PreEnumerateTheories"] = false };
 
         public TValue GetValue<TValue>(string name) => _values.TryGetValue(name, out var value) && value is TValue typed ? typed : default!;
 
         public void SetValue<TValue>(string name, TValue value) => _values[name] = value;
-    }
 
-    private sealed class NoSourceInformation : Xunit.LongLivedMarshalByRefObject, ISourceInformationProvider
-    {
-        public ISourceInformation GetSourceInformation(ITestCase testCase) => new Xunit.Sdk.SourceInformation();
-
-        public void Dispose()
-        {
-        }
+        public string ToJson() => "{}";
     }
 }

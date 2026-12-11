@@ -13,14 +13,14 @@ public class IdempotencyRecordPurgeTests : IAsyncLifetime
         _fixture = fixture;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _fixture.ResetDatabaseAsync();
         _dataSource = NpgsqlDataSource.Create(_fixture.ConnectionString);
         _worker = NpgsqlDataSource.Create(_fixture.WorkerConnectionString);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _dataSource.DisposeAsync();
         await _worker.DisposeAsync();

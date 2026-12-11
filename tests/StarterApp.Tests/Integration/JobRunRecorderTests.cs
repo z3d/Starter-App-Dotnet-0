@@ -13,9 +13,9 @@ public class JobRunRecorderTests : IAsyncLifetime
         _fixture = fixture;
     }
 
-    public async Task InitializeAsync() => await _fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await _fixture.ResetDatabaseAsync();
 
-    public async Task DisposeAsync() => await Task.CompletedTask;
+    public async ValueTask DisposeAsync() => await Task.CompletedTask;
 
     private NpgsqlJobRunRecorder CreateRecorder(int retentionDays = 30) =>
         new(NpgsqlDataSource.Create(_fixture.WorkerConnectionString), retentionDays, new LoggerFactory().CreateLogger<NpgsqlJobRunRecorder>(), TimeProvider.System);

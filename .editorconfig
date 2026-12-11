@@ -97,6 +97,8 @@ dotnet_diagnostic.IDE0060.severity = none
 
 [tests/StarterApp.Tests/*.cs]
 dotnet_diagnostic.RS0030.severity = none
+dotnet_diagnostic.CA1816.severity = none
+dotnet_diagnostic.xUnit1051.severity = suggestion
 
 [src/StarterApp.ServiceDefaults/AzureClientAuthentication.cs]
 # The one place Azure clients are constructed.
@@ -129,6 +131,10 @@ dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CA1869.severity = none
 dotnet_diagnostic.CA2000.severity = none
 dotnet_diagnostic.CA2234.severity = none
+# xUnit v3's IAsyncLifetime is IAsyncDisposable, so every test class with a per-test reset would need a GC.SuppressFinalize it has no finalizer for.
+dotnet_diagnostic.CA1816.severity = none
+# xUnit v3 asks for TestContext.Current.CancellationToken on every call that takes a token; a suggestion, so a derived project's own tests still build after the merge (docs/decisions/2026-12-11-tests-run-on-xunit-v3.md).
+dotnet_diagnostic.xUnit1051.severity = suggestion
 
 [tests/StarterApp.AppHost.Tests/**/*.cs]
 dotnet_diagnostic.RS0030.severity = none
@@ -139,6 +145,7 @@ dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1869.severity = none
 dotnet_diagnostic.CA2000.severity = none
 dotnet_diagnostic.CA2234.severity = none
+dotnet_diagnostic.xUnit1051.severity = suggestion
 
 [tests/StarterApp.AppHost.Tests/*.cs]
 dotnet_diagnostic.RS0030.severity = none
@@ -148,3 +155,4 @@ dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1869.severity = none
 dotnet_diagnostic.CA2000.severity = none
 dotnet_diagnostic.CA2234.severity = none
+dotnet_diagnostic.xUnit1051.severity = suggestion

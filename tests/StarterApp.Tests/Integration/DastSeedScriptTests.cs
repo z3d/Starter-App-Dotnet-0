@@ -15,13 +15,13 @@ public class DastSeedScriptTests : IAsyncLifetime
         _output = output;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _output.WriteLine("Resetting database for dast-seed test");
         await _fixture.ResetDatabaseAsync();
     }
 
-    public async Task DisposeAsync() => await Task.CompletedTask;
+    public async ValueTask DisposeAsync() => await Task.CompletedTask;
 
     [Fact]
     public async Task DastSeedScript_SeedsBothOwners_AndIsIdempotent()

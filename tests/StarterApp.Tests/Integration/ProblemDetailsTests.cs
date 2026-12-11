@@ -14,7 +14,7 @@ public class ProblemDetailsTests : IAsyncLifetime
         _output = output;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         try
         {
@@ -29,7 +29,7 @@ public class ProblemDetailsTests : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await Task.CompletedTask;
     }

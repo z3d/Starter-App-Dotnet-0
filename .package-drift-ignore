@@ -1,9 +1,7 @@
 # Packages the weekly drift check (scripts/dependencies/check-package-drift.py) skips, each until the date beside it:
 # <package> until YYYY-MM-DD <reason>, or <package>@<major> to skip only that new major. When the date passes the check fails again, so nothing is ignored by being forgotten.
 
-xunit until 2027-01-31 the 2.x line is marked Legacy on NuGet; the move to xunit.v3 touches every test project and is a task of its own
 Npgsql@11 until 2027-06-30 Npgsql 11 brings the Microsoft.Extensions 11 abstractions into a .NET 10 app, and Npgsql.EntityFrameworkCore.PostgreSQL 11 targets only net11.0 (EF Core 11); .NET 11 is not LTS, so the Npgsql family stays on 10 with EF Core
 Npgsql.EntityFrameworkCore.PostgreSQL@11 until 2027-06-30 targets only net11.0 and EF Core 11; .NET 11 is not LTS
 Npgsql.OpenTelemetry@11 until 2027-06-30 moves with Npgsql, which waits for the reason on its line
 Serilog.AspNetCore@11 until 2027-06-30 on net10.0 it pulls the Microsoft.Extensions 11 abstractions (through Serilog.Extensions.Hosting 11); its major follows ASP.NET Core's, and .NET 11 is not LTS
-xunit.runner.visualstudio@4 until 2027-01-31 moves with the xunit.v3 migration under way in its own task, as the xunit line above

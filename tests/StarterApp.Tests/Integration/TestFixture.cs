@@ -41,7 +41,7 @@ public class TestDatabaseFixture : IAsyncLifetime
             .Build();
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         try
         {
@@ -89,7 +89,7 @@ public class TestDatabaseFixture : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         try
         {
@@ -212,7 +212,7 @@ public class ApiTestFixture : WebApplicationFactory<IApiMarker>, IAsyncLifetime
             TestJwtIdentity.ConfigureTestJwtValidation(services);
         });
     }
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         try
         {
@@ -235,9 +235,7 @@ public class ApiTestFixture : WebApplicationFactory<IApiMarker>, IAsyncLifetime
             throw;
         }
     }
-    Task IAsyncLifetime.DisposeAsync() => DisposeAsync().AsTask();
 
-    // xUnit disposes a collection fixture twice (IAsyncLifetime, then IAsyncDisposable); a second pass re-stops hosts that are already gone.
     public override async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1)

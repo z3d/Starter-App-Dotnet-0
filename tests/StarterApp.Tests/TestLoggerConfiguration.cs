@@ -7,7 +7,7 @@ public static class TestLoggerConfiguration
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Is(minimumLevel)
             .WriteTo.Console()
-            .WriteTo.TestOutput(output)
+            .WriteTo.Sink(new TestOutputSink(output))
             .Enrich.FromLogContext()
             .CreateLogger();
     }

@@ -14,9 +14,9 @@ public class CreateOrderConcurrencyIntegrationTests : IAsyncLifetime
 
     public CreateOrderConcurrencyIntegrationTests(ApiTestFixture fixture) => _fixture = fixture;
 
-    public Task InitializeAsync() => _fixture.ResetDatabaseAsync();
+    public ValueTask InitializeAsync() => new(_fixture.ResetDatabaseAsync());
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CreateOrder_WhenTransientFaultAfterCommit_RetriesWithoutCreatingSecondOrderOrDoubleReservingStock()

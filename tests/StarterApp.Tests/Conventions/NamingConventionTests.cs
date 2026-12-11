@@ -92,13 +92,13 @@ public class NamingConventionTests : ConventionTestBase
     [Fact]
     public void TestClasses_ShouldFollowNamingConventions()
     {
-        var propertyAttributeType = Type.GetType("FsCheck.Xunit.PropertyAttribute, FsCheck.Xunit");
+        var propertyAttributeType = typeof(FsCheck.Xunit.PropertyAttribute);
 
         var testTypes = Assembly.GetExecutingAssembly().GetTypes()
             .Where(t => t.IsClass && !t.IsAbstract &&
                    t.GetMethods().Any(m =>
                        m.GetCustomAttributes(typeof(FactAttribute), false).Length != 0 ||
-                       (propertyAttributeType != null && m.GetCustomAttributes(propertyAttributeType, false).Length != 0)));
+                       m.GetCustomAttributes(propertyAttributeType, false).Length != 0));
 
         testTypes
             .MustConformTo(Convention.NameMustEndWith("Tests").Or(Convention.NameMustEndWith("Test")))

@@ -46,6 +46,7 @@ for project in $PROJECTS; do
   name=${project%.csproj}
   rm -rf "$root/tests/mutation/reports/$name"
   dotnet stryker \
+    --test-runner mtp \
     --project "$project" \
     --test-case-filter "$FILTER" \
     --reporter html --reporter json --reporter progress \
@@ -69,6 +70,7 @@ if [ -n "$MODULES" ]; then
   done
   rm -rf "$root/tests/mutation/reports/Modules"
   dotnet stryker \
+    --test-runner mtp \
     --solution StarterApp.slnx \
     --project StarterApp.Application.csproj \
     "${mutate[@]}" \

@@ -29,10 +29,9 @@ public sealed class AspireE2EFixture : IAsyncLifetime
 
     private Task? _functionsReady;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
-        // xUnit builds the collection fixture even when every fact in the collection is skipped,
-        // so the opt-in has to be honoured here too or a plain `dotnet test` still boots the rig.
+        // One fact in the collection without [AspireFact] builds this fixture, so a plain `dotnet test` would boot the rig.
         if (!AspireFactAttribute.Enabled)
             return;
 
@@ -130,7 +129,7 @@ public sealed class AspireE2EFixture : IAsyncLifetime
         return string.Join("\n", lines);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (App is not null)
             await App.DisposeAsync();

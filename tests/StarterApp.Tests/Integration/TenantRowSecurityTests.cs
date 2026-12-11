@@ -33,9 +33,9 @@ public class TenantRowSecurityTests : IAsyncLifetime
         _fixture = fixture;
     }
 
-    public Task InitializeAsync() => _fixture.ResetDatabaseAsync();
+    public ValueTask InitializeAsync() => new(_fixture.ResetDatabaseAsync());
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task EveryTableWithATenantId_IsForcedUnderItsTenantPolicy_AndEveryOtherTableHasAStatedReason()

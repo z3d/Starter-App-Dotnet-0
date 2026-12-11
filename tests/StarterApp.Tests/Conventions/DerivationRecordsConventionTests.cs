@@ -236,7 +236,8 @@ public sealed class RenamedProjectFactAttribute : FactAttribute
     // Built in two parts so the derivation's find-and-replace cannot rename it.
     public static readonly string TemplateName = "Starter" + "App";
 
-    public RenamedProjectFactAttribute()
+    public RenamedProjectFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (typeof(StarterApp.Application.IApplicationMarker).Assembly.GetName().Name!.Split('.')[0] == TemplateName)
             Skip = "Not applicable in the template: this is the template, so there is no rename to check and no template commit to record (.claude/skills/derivation/SKILL.md).";

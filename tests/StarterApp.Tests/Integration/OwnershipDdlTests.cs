@@ -11,9 +11,9 @@ public class OwnershipDdlTests : IAsyncLifetime
         _fixture = fixture;
     }
 
-    public async Task InitializeAsync() => await _fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await _fixture.ResetDatabaseAsync();
 
-    public async Task DisposeAsync() => await Task.CompletedTask;
+    public async ValueTask DisposeAsync() => await Task.CompletedTask;
 
     // Migration 0004 dropped the 'legacy-owner'/'legacy-tenant' column DEFAULTs: raw SQL
     // that forgets the owner columns must fail with not_null_violation (23502) instead of

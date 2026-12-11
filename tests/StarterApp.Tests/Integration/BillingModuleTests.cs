@@ -26,7 +26,7 @@ public class BillingModuleTests : IAsyncLifetime
         _fixture = fixture;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _fixture.ResetDatabaseAsync();
         await DropSchemaAsync();
@@ -50,7 +50,7 @@ public class BillingModuleTests : IAsyncLifetime
         _services = services.BuildServiceProvider();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _services.DisposeAsync();
         await DropSchemaAsync();

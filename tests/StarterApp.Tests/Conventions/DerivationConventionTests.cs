@@ -146,7 +146,8 @@ public sealed class DerivedProjectFactAttribute : FactAttribute
     public static bool HasModules { get; } =
         typeof(StarterApp.Application.IApplicationMarker).Assembly.GetTypes().Concat(typeof(IApiMarker).Assembly.GetTypes()).Any(type => type.Namespace?.Split('.').Contains("Modules") == true);
 
-    public DerivedProjectFactAttribute()
+    public DerivedProjectFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!HasModules)
             Skip = NotApplicable;
