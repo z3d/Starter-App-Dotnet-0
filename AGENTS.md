@@ -121,7 +121,7 @@ Each of these cost a session, and none shows up in a diff. The traps that bite o
 | Perf gate, security scan | `tests/k6/README.md`, `dast/README.md` |
 | Running the stack for the first time (human onboarding) | `docs/GETTING-STARTED.md` |
 | A derived project's modules, above all the first: folders, contracts, schema, registration, the tests that hold them | `.claude/skills/module-authoring/SKILL.md`, the pinned module in `docs/exemplars/modules/` |
-| Pruning this template into a derived project | `docs/DERIVATION-PRUNING.md` |
+| Deriving a project from this template, or taking later template commits into one; pruning it | `.claude/skills/derivation/SKILL.md`, `docs/DERIVATION-PRUNING.md` |
 | The web app, the generated API client and the browser tests; deployed, the API serves it (`WebAppHosting`) | `web/README.md` |
 | Read-only support SQL | `scripts/reporting/` |
 | Reviewer subagents and the branch-review workflow | `.claude/agents/`, `.claude/workflows/architect-review.js` |

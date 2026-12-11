@@ -5,6 +5,10 @@ convention fleet is the product. **A derived project MUST prune.** Once it is de
 that was there only to teach is vestigial, and vestigial code misleads the agents that maintain
 the project: they copy its shapes, keep its rules, and route new work through it.
 
+Pruning is one step of deriving a project; the whole order of work (copy, rename, record the template
+commit, the first module, this pruning, the teaching material)
+is in `.claude/skills/derivation/SKILL.md`.
+
 ## When
 
 - **At the first module, the sample goes, whole.** The first module is written by

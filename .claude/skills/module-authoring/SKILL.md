@@ -44,3 +44,4 @@ The template is a layered monolith with no module in it; a derived project becom
 
 - `cqrs-patterns`, `ddd-implementation`, `data-access`, `api-design` — the parts of a module
 - `testing-strategy` — proving a new module rule fails
+- `derivation` — the steps before and after the first module in a newly derived project

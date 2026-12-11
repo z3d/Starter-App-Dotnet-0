@@ -1,0 +1,146 @@
+namespace StarterApp.Tests.Conventions;
+
+public class DerivationRecordsConventionTests
+{
+    private const string Skill = ".claude/skills/derivation/SKILL.md";
+
+    // === The rename is complete ===
+
+    private static readonly string[] FrozenHistory =
+    [
+        "docs/DECISIONS.md",
+        "docs/ARCHITECTURE_REVIEW.md",
+        "docs/reviews/",
+        "docs/tracker/done/",
+    ];
+
+    // A path that must keep the template's name, with the reason; empty while every database of the project ran renamed scripts.
+    internal static readonly Dictionary<string, string> KeepsTheTemplateName = new(StringComparer.Ordinal);
+
+    internal static List<string> RenameLeftovers(string repoRoot, IEnumerable<string> trackedFiles, string templateName) => trackedFiles
+        .Select(path => path.Replace('\\', '/'))
+        .Where(path => !FrozenHistory.Any(frozen => frozen.EndsWith('/') ? path.StartsWith(frozen, StringComparison.Ordinal) : path == frozen))
+        .Where(path => !KeepsTheTemplateName.ContainsKey(path))
+        .Where(path => File.Exists(Path.Combine(repoRoot, path)))
+        .Where(path => path.Contains(templateName, StringComparison.OrdinalIgnoreCase) ||
+                       File.ReadAllText(Path.Combine(repoRoot, path)).Contains(templateName, StringComparison.OrdinalIgnoreCase))
+        .Order(StringComparer.Ordinal)
+        .ToList();
+
+    private static List<string> TrackedFiles(string repoRoot)
+    {
+        using var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", ["-C", repoRoot, "ls-files", "-z"])
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        })!;
+        var output = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        Assert.Equal(0, git.ExitCode);
+        return output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
+
+    [RenamedProjectFact]
+    public void DerivedProject_KeepsNoTemplateNameOutsideFrozenHistory()
+    {
+        var leftovers = RenameLeftovers(TestPaths.RepoRoot, TrackedFiles(TestPaths.RepoRoot), RenamedProjectFactAttribute.TemplateName);
+
+        Assert.True(leftovers.Count == 0,
+            $"These tracked files still name the template ({RenamedProjectFactAttribute.TemplateName}, any case) in their path or text. " +
+            $"Rename them to the project's name, or list one in KeepsTheTemplateName with its reason ({Skill}):\n" +
+            string.Join("\n", leftovers));
+    }
+
+    [Fact]
+    public void TheRenameRule_BitesOnASyntheticTree()
+    {
+        var template = RenamedProjectFactAttribute.TemplateName;
+        var root = Directory.CreateTempSubdirectory("derivation-").FullName;
+        try
+        {
+            var files = new Dictionary<string, string>
+            {
+                ["src/Derived.Api/Program.cs"] = "namespace Derived.Api;",
+                ["docs/DECISIONS.md"] = $"Once called {template}.",
+                ["docs/tracker/done/2026-12-01-x.md"] = $"src/{template}.Api",
+                ["scripts/grant.sh"] = $"GRANT x TO {template.ToLowerInvariant()}_app",
+                ["README.md"] = $"{template.ToUpperInvariant()}_ASPIRE_TESTS=true",
+                [$"src/{template}.Domain/Empty.cs"] = "",
+            };
+            foreach (var (path, text) in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, path))!);
+                File.WriteAllText(Path.Combine(root, path), text);
+            }
+
+            Assert.Equal(["README.md", "scripts/grant.sh", $"src/{template}.Domain/Empty.cs"], RenameLeftovers(root, files.Keys, template));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // === The template commit is recorded ===
+
+    internal const string TemplateCommitFile = "docs/template-commit.txt";
+
+    private static readonly Regex TemplateCommitLine = new(@"^(derived-from|last-taken): [0-9a-f]{7,40}$", RegexOptions.CultureInvariant);
+
+    internal static List<string> TemplateCommitProblems(string repoRoot)
+    {
+        var path = Path.Combine(repoRoot, TemplateCommitFile);
+        if (!File.Exists(path))
+            return [$"{TemplateCommitFile} is missing"];
+
+        var lines = File.ReadAllLines(path).Where(line => line.Length > 0).ToList();
+        return new[] { "derived-from", "last-taken" }
+            .Where(key => lines.Count(line => line.StartsWith(key + ":", StringComparison.Ordinal) && TemplateCommitLine.IsMatch(line)) != 1)
+            .Select(key => $"{TemplateCommitFile} needs one line '{key}: <template commit hash>'")
+            .ToList();
+    }
+
+    [RenamedProjectFact]
+    public void DerivedProject_RecordsTheTemplateCommits()
+    {
+        var problems = TemplateCommitProblems(TestPaths.RepoRoot);
+
+        Assert.True(problems.Count == 0,
+            "A derived project records the template commit it was derived from and the last one it took, so the next sync " +
+            $"knows where to start ({Skill}):\n" + string.Join("\n", problems));
+    }
+
+    [Fact]
+    public void TheTemplateCommitRule_BitesOnASyntheticTree()
+    {
+        var root = Directory.CreateTempSubdirectory("derivation-").FullName;
+        try
+        {
+            Assert.Equal([$"{TemplateCommitFile} is missing"], TemplateCommitProblems(root));
+
+            Directory.CreateDirectory(Path.Combine(root, "docs"));
+            File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: 0a1fa91\nlast-taken: main\n");
+            Assert.Equal([$"{TemplateCommitFile} needs one line 'last-taken: <template commit hash>'"], TemplateCommitProblems(root));
+
+            File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: 0a1fa91\nlast-taken: 5db02f5\n");
+            Assert.Empty(TemplateCommitProblems(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class RenamedProjectFactAttribute : FactAttribute
+{
+    // Built in two parts so the derivation's find-and-replace cannot rename it.
+    public static readonly string TemplateName = "Starter" + "App";
+
+    public RenamedProjectFactAttribute()
+    {
+        if (typeof(StarterApp.Application.IApplicationMarker).Assembly.GetName().Name!.Split('.')[0] == TemplateName)
+            Skip = "Not applicable in the template: this is the template, so there is no rename to check and no template commit to record (.claude/skills/derivation/SKILL.md).";
+    }
+}
