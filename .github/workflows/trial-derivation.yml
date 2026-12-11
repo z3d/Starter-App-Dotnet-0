@@ -1,0 +1,60 @@
+name: Trial derivation
+
+# Derives a throwaway project from this commit the way the derivation skill says, then runs the
+# derived-project rules on it (scripts/derivation/trial-derivation.sh). It keeps the skill, the pruning
+# guide and the rules honest against a real derived tree, which the template's own CI never builds.
+# On the paths a derivation depends on, weekly, and on demand.
+on:
+  pull_request:
+    paths:
+      - '.claude/skills/**'
+      - '.claude/rules/**'
+      - 'docs/DERIVATION-PRUNING.md'
+      - 'docs/exemplars/**'
+      - 'tests/StarterApp.Tests/Conventions/**'
+      - 'tests/StarterApp.Tests/Consistency/**'
+      - 'tests/StarterApp.Tests/SyntheticModules/**'
+      - 'scripts/derivation/**'
+      - 'src/**'
+      - '.github/workflows/trial-derivation.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.claude/skills/**'
+      - '.claude/rules/**'
+      - 'docs/DERIVATION-PRUNING.md'
+      - 'docs/exemplars/**'
+      - 'tests/StarterApp.Tests/Conventions/**'
+      - 'tests/StarterApp.Tests/Consistency/**'
+      - 'tests/StarterApp.Tests/SyntheticModules/**'
+      - 'scripts/derivation/**'
+      - 'src/**'
+      - '.github/workflows/trial-derivation.yml'
+  schedule:
+    - cron: '0 5 * * 0'   # Sundays 05:00 UTC, after the weekly mutation run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial-derivation:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/dotnet-build
+      with:
+        build: 'false'
+
+    - name: Restore the pinned tools
+      run: dotnet tool restore
+
+    - name: Derive Trial and run the derived-project rules
+      run: scripts/derivation/trial-derivation.sh "$RUNNER_TEMP/trial-derivation"
