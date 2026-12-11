@@ -1,6 +1,3 @@
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
-
 namespace StarterApp.Tests.Conventions;
 
 public class TeachingMaterialConventionTests : ConventionTestBase
@@ -263,11 +260,11 @@ public class TeachingMaterialConventionTests : ConventionTestBase
     private static IEnumerable<BuiltType> ReadTypes(string path)
     {
         using var stream = File.OpenRead(path);
-        using var pe = new PEReader(stream);
+        using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
         if (!pe.HasMetadata)
             return [];
 
-        var reader = pe.GetMetadataReader();
+        var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
         var types = new List<BuiltType>();
         foreach (var handle in reader.TypeDefinitions)
         {
@@ -304,9 +301,9 @@ public class TeachingMaterialConventionTests : ConventionTestBase
     private static List<string> Clean(IEnumerable<string> names) =>
         names.Where(part => !part.Contains('<', StringComparison.Ordinal) && !part.Contains('.', StringComparison.Ordinal)).Select(part => part.Split('`')[0]).ToList();
 
-    private static bool IsEnum(MetadataReader reader, TypeDefinition type) =>
-        type.BaseType.Kind == HandleKind.TypeReference &&
-        reader.GetTypeReference((TypeReferenceHandle)type.BaseType) is var baseType &&
+    private static bool IsEnum(System.Reflection.Metadata.MetadataReader reader, System.Reflection.Metadata.TypeDefinition type) =>
+        type.BaseType.Kind == System.Reflection.Metadata.HandleKind.TypeReference &&
+        reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)type.BaseType) is var baseType &&
         reader.GetString(baseType.Name) == "Enum" && reader.GetString(baseType.Namespace) == "System";
 
     [Fact]
