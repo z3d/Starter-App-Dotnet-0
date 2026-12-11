@@ -81,7 +81,7 @@ starterapp/
 
 ## Deriving a project from this template
 
-Copy the repository, rename the solution, then follow [docs/DERIVATION-PRUNING.md](docs/DERIVATION-PRUNING.md): at its first module a derived project removes the sample domain and every capability no module uses, and `DerivationConventionTests` fails while any of it remains. Every seam that survives there is a real boundary with a module consumer.
+Derive with the derivation skill ([.claude/skills/derivation/SKILL.md](.claude/skills/derivation/SKILL.md)): it gives the order of work (copy, rename, record the template commit, the four decisions only a person can make, the first module, then pruning) and the test that holds each step. The pruning itself is in [docs/DERIVATION-PRUNING.md](docs/DERIVATION-PRUNING.md): at its first module a derived project removes the sample domain and every capability no module uses, and `DerivationConventionTests` fails while any of it remains. Every seam that survives there is a real boundary with a module consumer.
 
 ## Working on it
 
