@@ -177,7 +177,8 @@ The AppHost describes the Azure shape in publish mode and nothing else in this r
 
 | Resource | Locally | Published |
 |---|---|---|
-| `postgres` | container (password) | Azure Database for PostgreSQL, Entra-only; each app's managed identity is the user |
+| `postgres` | container (password) | Azure Database for PostgreSQL, Entra-only; each app's managed identity is the user; no public access, reached through a private endpoint |
+| `vnet` | not used | a virtual network: `apps-subnet` for the Container Apps environment, `private-endpoints-subnet` for the database's private endpoint, and the `privatelink.postgres.database.azure.com` DNS zone linked to it |
 | `storage`, `servicebus` | emulators (keyed connection strings) | the Azure services, endpoints + managed identity |
 | `redis` | container | Azure Managed Redis (Balanced B0), Entra auth only — access keys disabled; the by-id query cache only, browser sessions are in Postgres |
 | `seq` | container | not published; logs and traces reach the Aspire dashboard and Log Analytics over OTLP |
@@ -191,8 +192,9 @@ Every deployed dependency is reached with the app's managed identity: there is n
 connection string anywhere in the environment (Postgres has password authentication disabled, Redis has
 access keys disabled, and the Key Vault holds a key, not a secret). The one exception is the Keycloak *realm*, whose well-known dev users are the point,
 and whose session client secret reaches the API as a plain setting (`Identity__Session__ClientSecret`). The
-published Postgres server also carries Aspire's `AllowAllAzureIps` firewall rule, so any address inside Azure
-reaches it; sign-in is still Entra-only.
+published Postgres server has public network access disabled and no firewall rule: the apps reach it through a
+private endpoint in the virtual network the Container Apps environment runs in, so nothing outside that network,
+in Azure or not, can open a connection (`docs/decisions/2026-12-12-the-published-database-takes-no-connection-from-all-of-azure.md`).
 Because that realm's users carry `amr: ["pwd","mfa"]` as a static attribute, publish mode refuses to run unless
 `DEPLOY_ACK_DEV_IDP=true` acknowledges the deployment is a test environment; a derived project replaces
 the `keycloak` resource with its real identity provider instead.
