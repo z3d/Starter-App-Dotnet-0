@@ -1,6 +1,6 @@
-# .NET 10 Clean Architecture Template
+# .NET 10 Layered Monolith Template
 
-Aspire-orchestrated Clean Architecture / CQRS / DDD solution over PostgreSQL, with Azure Functions consuming domain events off a Service Bus topic.
+Aspire-orchestrated layered monolith (CQRS, DDD) over PostgreSQL, with Azure Functions consuming domain events off a Service Bus topic.
 
 This codebase is maintained by AI agents, so it favours **mechanical rules over architectural taste**. The convention tests in `tests/StarterApp.Tests/Conventions/` are the authority on structure — read them rather than a prose summary of them. Everything below is the part they *can't* enforce.
 

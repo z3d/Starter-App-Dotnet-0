@@ -242,6 +242,29 @@ public class HousekeepingConventionTests : ConventionTestBase
         Assert.Equal(expectedVersion, actualVersion);
     }
 
+    [Fact]
+    public void PostgresImage_MustBeTheSameEverywhereItIsNamed()
+    {
+        string[] files =
+        [
+            ".github/actions/pull-postgres/action.yml",
+            "dast/run-dast.sh",
+            "tests/k6/run-perf.sh",
+            "web/e2e/run-e2e.sh",
+            "tests/StarterApp.Tests/Integration/TestFixture.cs",
+        ];
+
+        var named = files
+            .SelectMany(file => Regex.Matches(File.ReadAllText(Path.Combine(TestPaths.RepoRoot, file)), @"postgres:[0-9][\w.-]*")
+                .Select(match => (File: file, Image: match.Value)))
+            .ToList();
+
+        Assert.All(files, file => Assert.Contains(named, entry => entry.File == file));
+        Assert.True(
+            named.Select(entry => entry.Image).Distinct(StringComparer.Ordinal).Count() == 1,
+            "Every harness runs the same PostgreSQL image: " + string.Join(", ", named.Select(entry => $"{entry.File} {entry.Image}").Distinct()));
+    }
+
     // src/ is what deploys, dev/ is local orchestration, tests/ is the suites. The split only means
     // something if the dependency runs one way: a reference pointing back into dev/ or tests/ would
     // put the Aspire host or a test fixture in a published image.

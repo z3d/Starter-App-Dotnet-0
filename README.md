@@ -1,6 +1,6 @@
 # Starter App Project with .NET Aspire
 
-A production-grade template for a .NET 10 service: Clean Architecture, CQRS and DDD over PostgreSQL, orchestrated locally by .NET Aspire, with domain events published through a transactional outbox to Azure Service Bus and consumed by Azure Functions, and a React web app that signs in with OIDC and calls the API through a generated client. Licensed under the MIT License; see [LICENSE](LICENSE).
+A production-grade template for a .NET 10 service: a layered monolith with CQRS and DDD over PostgreSQL, orchestrated locally by .NET Aspire, with domain events published through a transactional outbox to Azure Service Bus and consumed by Azure Functions, and a React web app that signs in with OIDC and calls the API through a generated client. Licensed under the MIT License; see [LICENSE](LICENSE).
 
 It is maintained by AI agents, so it favours mechanical rules over architectural taste. The convention tests under `tests/StarterApp.Tests/Conventions/` are the authority on structure; [AGENTS.md](AGENTS.md) holds the rules they cannot enforce; [docs/DECISIONS.md](docs/DECISIONS.md) records why each notable choice was made and what would justify revisiting it. A project derived from this template prunes the sample domain and every capability its first module does not use ([docs/DERIVATION-PRUNING.md](docs/DERIVATION-PRUNING.md)).
 
@@ -85,7 +85,7 @@ Copy the repository, rename the solution, then follow [docs/DERIVATION-PRUNING.m
 
 ## Working on it
 
-Every change is formatted, built and tested before it is committed, and every agent commit carries `Harness:` and `Model:` trailers, enforced by `.githooks/commit-msg`. Several agents may share one checkout, so work happens in a worktree that ends merged or abandoned; the hooks under `.claude/hooks/` say when one is parked. [AGENTS.md](AGENTS.md) has the commands and the rules.
+Every change is formatted, built and tested before it is committed, and every agent commit carries `Harness:` and `Model:` trailers, enforced by `.githooks/commit-msg`. Several agents may share one checkout, so work happens in a worktree that ends merged or abandoned; the hooks under `.claude/hooks/` say when one is parked. A clone should know what these do to it: `dotnet build` sets `core.hooksPath` to `.githooks`, the pre-push hook then runs the whole gate (format, build, every test project, the web checks) before any push, and at the start of an agent session `worktree-cleanup.sh` removes worktrees and local branches already merged into `origin/main` with nothing uncommitted. [AGENTS.md](AGENTS.md) has the commands and the rules.
 
 CI checks formatting in a `format` job beside the build, and builds once: on a self-hosted runner the build job hands its Release output to the integration shards and the browser tests, which do not compile again; on a GitHub-hosted runner each job builds for itself ([docs/runbooks/ci-test-split.md](docs/runbooks/ci-test-split.md)). CI runs locally with [act](https://github.com/nektos/act): plain `act` uses the flags in `.actrc`; run a targeted job when the local engine cannot carry the whole workflow.
 
