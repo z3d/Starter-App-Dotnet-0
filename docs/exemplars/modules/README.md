@@ -1,6 +1,6 @@
 # Module Exemplar
 
-The template has no module, so the pinned module is a synthetic one in the test project: `Billing`, under `tests/StarterApp.Tests/SyntheticModules/Modules/Billing/`. It is compiled with the tests and `ModuleRuleProofTests` holds it to every rule in `ModuleConventionTests`, so it cannot drift from the rules, and it uses none of the template's sample types, so it stays valid after the sample is pruned. In a derived project the module lives under `src/<App>.Application/Modules/<Name>/` with the same parts; how to write one is in `.claude/skills/module-authoring/SKILL.md`.
+The template has no module, so the pinned module is a synthetic one in the test project: `Billing`, under `tests/StarterApp.Tests/SyntheticModules/Modules/Billing/`. It is compiled with the tests and `ModuleRuleProofTests` holds it to every rule in `ModuleConventionTests`, so it cannot drift from the rules; `BillingModuleTests` runs it against PostgreSQL; and it uses none of the template's sample types, so it stays valid after the sample is pruned. In a derived project the module lives under `src/<App>.Application/Modules/<Name>/` with the same parts; how to write one is in `.claude/skills/module-authoring/SKILL.md`.
 
 ## The files
 
@@ -16,7 +16,9 @@ The template has no module, so the pinned module is a synthetic one in the test 
 | EF configuration | `tests/StarterApp.Tests/SyntheticModules/Modules/Billing/Data/Configurations/InvoiceConfiguration.cs` | `tenant_id` with its index, the `Money` value object owned, `xmin` as the row version |
 | Registration | `tests/StarterApp.Tests/SyntheticModules/Modules/Billing/BillingModule.cs` | `AddBillingModule`: the DbContext on the process data source with the tenant and outbox interceptors, and the contract implementation |
 | Registry row | `tests/StarterApp.Tests/SyntheticModules/SyntheticModuleMap.cs` | The row a derived project adds to `ModuleRegistry.Modules` for each module |
+| Migration script | `tests/StarterApp.Tests/SyntheticModules/Scripts/Expand_CreateBillingSchema.sql` | The Expand script that creates the schema and its table: `tenant_id`, the `tenant_isolation_invoices` policy, `ENABLE` and `FORCE ROW LEVEL SECURITY`, and no grant, because the migrator's role setup grants the API every table in every schema after the scripts run |
+| Tests that run it | `tests/StarterApp.Tests/Integration/BillingModuleTests.cs` | The script and the role setup on the shared PostgreSQL fixture, then `AddBillingModule` on the API's login: the invoice lands in `billing.invoices` and its event in `public.outbox_messages` in one save, another tenant reads neither through `IInvoiceReads` nor the DbContext, a save refused at commit leaves neither row, and the table passes the tenant catalog and grant rules |
 
 ## What a real module adds
 
-The synthetic module has no migration and no endpoint, because the template's migrations and API are real and the synthetic code is not run against them. A real module also has the Expand migration that creates its schema and tables with their tenant policies (`.claude/rules/backend.md`), a validator for each command and query, and its endpoints in `src/<App>.Api/Modules/<Name>/`.
+In a derived project the script goes in `src/<App>.DbMigrator/Scripts/` with the next number (`NNNN_Expand_CreateBillingSchema.sql`) and its line in `Scripts/applied.sha256`; the test project keeps it under `SyntheticModules/Scripts/` and `BillingModuleTests` runs it itself and drops the schema after each test, so the migration journal and the other tests never see it. A real module also has a validator for each command and query, and its endpoints in `src/<App>.Api/Modules/<Name>/`.

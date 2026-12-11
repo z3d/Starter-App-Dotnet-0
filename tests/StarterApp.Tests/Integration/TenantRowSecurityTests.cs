@@ -324,7 +324,7 @@ public class TenantRowSecurityTests : IAsyncLifetime
         return (a, b);
     }
 
-    private static async Task<(IReadOnlyList<Table> Tables, IReadOnlyList<Policy> Policies)> ReadCatalogAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction)
+    internal static async Task<(IReadOnlyList<Table> Tables, IReadOnlyList<Policy> Policies)> ReadCatalogAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction)
     {
         var tables = new List<Table>();
         await using (var command = new NpgsqlCommand(TablesSql, connection, transaction))
@@ -346,7 +346,7 @@ public class TenantRowSecurityTests : IAsyncLifetime
         return (tables, policies);
     }
 
-    private static async Task<IReadOnlyList<string>> UnusableTablesAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction)
+    internal static async Task<IReadOnlyList<string>> UnusableTablesAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction)
     {
         await using var command = new NpgsqlCommand($"""
             SELECT n.nspname || '.' || c.relname, role.name,

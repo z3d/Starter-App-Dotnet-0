@@ -6,7 +6,7 @@ user-invocable: false
 
 # Module Authoring
 
-The template is a layered monolith with no module in it; a derived project becomes a modular monolith at its first module. Copy the shape of the pinned module in `docs/exemplars/modules/README.md`: it is compiled and checked by the same rules as a real one.
+The template is a layered monolith with no module in it; a derived project becomes a modular monolith at its first module. Copy the shape of the pinned module in `docs/exemplars/modules/README.md`: it is compiled and checked by the same rules as a real one, and `BillingModuleTests` runs its migration script, registration, handler and read against PostgreSQL on the API's login.
 
 ## The rules
 
@@ -20,7 +20,7 @@ The template is a layered monolith with no module in it; a derived project becom
 
 ## Order of work for the first module
 
-1. Decide the name and the schema (lower case, one word). Write the Expand migration that creates the schema and its tables, each with `tenant_id`, its tenant policy and forced row-level security (`.claude/rules/backend.md`, `data-access`).
+1. Decide the name and the schema (lower case, one word). Write the Expand migration that creates the schema and its tables, each with `tenant_id`, its tenant policy and forced row-level security (`.claude/rules/backend.md`, `data-access`), in the shape of `tests/StarterApp.Tests/SyntheticModules/Scripts/Expand_CreateBillingSchema.sql`. It grants nothing: the migrator's role setup grants the API every table in every schema after the scripts run, and the worker only its `WorkerGrants`.
 2. Write `Contracts/`, then `Domain/` (`ddd-implementation`), then `Data/`, then `Application/` (`cqrs-patterns`), then the endpoints (`api-design`), then `<Name>Module.cs`, and call it from `AddApplication`.
 3. Add the row to `ModuleRegistry.Modules`. The skipped rules in `ModuleConventionTests` and `DerivationConventionTests` now run.
 4. In the same change, prune as `docs/DERIVATION-PRUNING.md` says: the sample and the `<App>.Domain` project go, each support capability is kept by a module or removed with a re-add trigger, and a decision file replaces the "Layered monolith" entry.
@@ -36,6 +36,7 @@ The template is a layered monolith with no module in it; a derived project becom
 | Contracts immutable, events in `Contracts/` | `ContractTypes_MustBeImmutable`, `ModuleIntegrationEvents_MustLiveInContractsNamespaces` |
 | Every module in the registry | `EveryModule_HasARowInTheRegistry` |
 | Tenant policy on every table | `TenantRowSecurityTests` |
+| The module runs: its table, its outbox write in the same save, its tenant isolation | `BillingModuleTests` for the pinned module; a real module's own integration tests |
 | The sample is gone | `DerivationConventionTests` |
 
 `ModuleRuleProofTests` shows each rule failing on a synthetic module; read a failing case there before changing a rule.
