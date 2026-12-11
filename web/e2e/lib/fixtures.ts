@@ -100,10 +100,9 @@ export async function signInAtKeycloak(page: Page, user: { username: string; pas
   await page.locator('#kc-login').click()
 }
 
-// The API directly, as a person, for setting up and tidying after a test. The dev API serves
-// HTTPS with the development certificate, which Node does not trust by itself.
-// Only for an API on this machine: a certificate anywhere else is checked.
-if (/^https:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(apiUrl)) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
+// The API directly, as a person, for setting up and tidying after a test. Every certificate is
+// checked: an API on this machine over HTTPS is trusted through NODE_EXTRA_CA_CERTS, which
+// playwright.config.ts points at the exported development certificate.
 export async function apiAs(user: DevUser) {
   const { access_token } = await tokensFor(user)
   const call = async (method: string, path: string, body?: unknown, tolerated: number[] = []) => {
