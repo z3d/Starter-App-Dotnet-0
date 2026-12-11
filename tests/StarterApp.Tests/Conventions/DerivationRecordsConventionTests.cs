@@ -95,11 +95,28 @@ public class DerivationRecordsConventionTests
             return [$"{TemplateCommitFile} is missing"];
 
         var lines = File.ReadAllLines(path).Where(line => line.Length > 0).ToList();
-        return new[] { "derived-from", "last-taken" }
+        var problems = new[] { "derived-from", "last-taken" }
             .Where(key => lines.Count(line => line.StartsWith(key + ":", StringComparison.Ordinal) && TemplateCommitLine.IsMatch(line)) != 1)
+            .Where(key => key != "derived-from" || !lines.Contains(UnknownDerivedFrom, StringComparer.Ordinal))
             .Select(key => $"{TemplateCommitFile} needs one line '{key}: <template commit hash>'")
             .ToList();
+
+        var unknown = lines.Count(line => line == UnknownDerivedFrom);
+        var reasons = lines.Count(line => UnknownReasonLine.IsMatch(line));
+        if (unknown > 1 || (unknown == 1 && lines.Any(line => line.StartsWith("derived-from:", StringComparison.Ordinal) && line != UnknownDerivedFrom)))
+            problems.Add($"{TemplateCommitFile} needs one derived-from line");
+        else if (unknown == 1 && reasons != 1)
+            problems.Add($"{TemplateCommitFile} says '{UnknownDerivedFrom}', so it needs one line 'unknown-because: <why the commit cannot be found>'");
+        else if (unknown == 0 && lines.Any(line => line.StartsWith("unknown-because:", StringComparison.Ordinal)))
+            problems.Add($"{TemplateCommitFile} gives a reason for an unknown derived-from, but names the commit");
+
+        return problems;
     }
+
+    // Only for a project derived before the record existed, whose own history cannot name the commit; the reason says where it looked.
+    private const string UnknownDerivedFrom = "derived-from: unknown";
+
+    private static readonly Regex UnknownReasonLine = new(@"^unknown-because: \S.{9,}$", RegexOptions.CultureInvariant);
 
     [RenamedProjectFact]
     public void DerivedProject_RecordsTheTemplateCommits()
@@ -124,6 +141,23 @@ public class DerivationRecordsConventionTests
             Assert.Equal([$"{TemplateCommitFile} needs one line 'last-taken: <template commit hash>'"], TemplateCommitProblems(root));
 
             File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: 0a1fa91\nlast-taken: 5db02f5\n");
+            Assert.Empty(TemplateCommitProblems(root));
+
+            File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: unknown\nlast-taken: 5db02f5\n");
+            Assert.Equal([$"{TemplateCommitFile} says 'derived-from: unknown', so it needs one line 'unknown-because: <why the commit cannot be found>'"], TemplateCommitProblems(root));
+
+            File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: unknown\nunknown-because: lost\nlast-taken: 5db02f5\n");
+            Assert.Equal([$"{TemplateCommitFile} says 'derived-from: unknown', so it needs one line 'unknown-because: <why the commit cannot be found>'"], TemplateCommitProblems(root));
+
+            File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: Unknown\nunknown-because: copied as files with no history and no derivation record\nlast-taken: 5db02f5\n");
+            Assert.Equal(
+                [$"{TemplateCommitFile} needs one line 'derived-from: <template commit hash>'", $"{TemplateCommitFile} gives a reason for an unknown derived-from, but names the commit"],
+                TemplateCommitProblems(root));
+
+            File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: unknown\nunknown-because: copied as files with no history and no derivation record\nlast-taken: unknown\n");
+            Assert.Equal([$"{TemplateCommitFile} needs one line 'last-taken: <template commit hash>'"], TemplateCommitProblems(root));
+
+            File.WriteAllText(Path.Combine(root, TemplateCommitFile), "derived-from: unknown\nunknown-because: copied as files with no history and no derivation record\nlast-taken: 5db02f5\n");
             Assert.Empty(TemplateCommitProblems(root));
         }
         finally

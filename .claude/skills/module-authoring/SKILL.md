@@ -6,7 +6,7 @@ user-invocable: false
 
 # Module Authoring
 
-The template is a layered monolith with no module in it; a derived project becomes a modular monolith at its first module. Copy the shape of the pinned module in `docs/exemplars/modules/README.md`: it is compiled and checked by the same rules as a real one, and `BillingModuleTests` runs its migration script, registration, handler and read against PostgreSQL on the API's login.
+The template is a layered monolith with no module in it; a derived project becomes a modular monolith at its first module. Which parts apply: the rules and the test table hold for every module, in a new project or a mature one; "Order of work for the first module" is for the first only, and a later module skips its pruning step. A project taking later template commits reads the rules again for any the commits changed. Copy the shape of the pinned module in `docs/exemplars/modules/README.md`: it is compiled and checked by the same rules as a real one, and `BillingModuleTests` runs its migration script, registration, handler and read against PostgreSQL on the API's login.
 
 ## The rules
 
