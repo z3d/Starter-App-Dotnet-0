@@ -14,7 +14,7 @@ speculation; findings are adversarially verified afterward.
   `Identity:Authority`/`Identity:Audience` is the only authentication registration. Verify:
   token validation rejects missing/expired/tampered/wrong-audience/wrong-issuer/wrong-key with
   401; no token-introspection call sits on the request path; `JwtIdentityMiddleware` is the
-  single `ICurrentUser` writer and nothing outside `Infrastructure/Identity` reads
+  single `ICurrentUser` writer and nothing outside `src/StarterApp.Application/Infrastructure/Identity` reads
   `HttpContext.User`/claims (convention-enforced); no unsigned/bypass identity mode exists in
   any environment; bearer tokens are not sender-constrained yet — the open replay finding in
   `docs/ARCHITECTURE_REVIEW.md` tracks that, don't re-raise it without new evidence.

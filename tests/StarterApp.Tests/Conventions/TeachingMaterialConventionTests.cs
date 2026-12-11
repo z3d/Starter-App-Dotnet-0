@@ -30,9 +30,13 @@ public class TeachingMaterialConventionTests : ConventionTestBase
         ["WithConfiguration"] = "Aspire's, named to say never to use it, so nothing here references it",
         ["DefaultConnection"] = "a connection string's name, read from configuration as a string",
         ["PreToolUse"] = "a Claude Code hook event, named in .claude/settings.json",
+        ["docs/template-commit.txt"] = "the record a derived project writes; the template has none",
+        ["web/test-results/presenter-failure.png"] = "written by a failed browser run, never tracked",
     };
 
     private static readonly Regex Backticked = new("`([^`\\s]+)`", RegexOptions.CultureInvariant);
+
+    private static readonly Regex SlashPath = new(@"^[\w.-]+(/[\w.-]+)*/?$", RegexOptions.CultureInvariant);
 
     private static readonly Regex PathLike = new(
         @"^[\w./-]*\w\.(cs|md|sh|json|yml|csproj)$", RegexOptions.CultureInvariant);
@@ -66,6 +70,7 @@ public class TeachingMaterialConventionTests : ConventionTestBase
             .Where(file => deletedTypeNames is null || !deletedTypeNames.Contains(Path.GetFileNameWithoutExtension(file)))
             .ToList();
         var fileNames = files.Select(Path.GetFileName).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var directoryNames = RepositoryDirectories(repoRoot).Select(Path.GetFileName).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var names = files.Where(file => file.EndsWith(".cs", StringComparison.Ordinal))
             .Select(Path.GetFileNameWithoutExtension)
             .OfType<string>()
@@ -84,14 +89,24 @@ public class TeachingMaterialConventionTests : ConventionTestBase
                 if (Illustrative.ContainsKey(token) || fileNames.Contains(token))
                     continue;
 
-                if (PathLike.IsMatch(token) && !Placeholder.IsMatch(token))
+                if (Placeholder.IsMatch(token))
+                    continue;
+
+                if (token.TrimEnd('/').Contains('/', StringComparison.Ordinal) && SlashPath.IsMatch(token) && directoryNames.Contains(token.Split('/')[0]))
                 {
-                    if (!PathExists(repoRoot, Path.GetDirectoryName(file)!, token, fileNames, names))
+                    if (!PathExists(repoRoot, Path.GetDirectoryName(file)!, token.TrimEnd('/')))
                         stale.Add($"{relative}: `{token}`");
                     continue;
                 }
 
-                if (Placeholder.IsMatch(token) || !CodeLike.IsMatch(token))
+                if (PathLike.IsMatch(token))
+                {
+                    if (!fileNames.Contains(token) && !(token.EndsWith(".cs", StringComparison.Ordinal) && names.Contains(token[..^3])))
+                        stale.Add($"{relative}: `{token}`");
+                    continue;
+                }
+
+                if (!CodeLike.IsMatch(token))
                     continue;
 
                 if (UnknownNames(token, names, members).Any())
@@ -162,14 +177,13 @@ public class TeachingMaterialConventionTests : ConventionTestBase
         return (prose.ToString(), code.ToString());
     }
 
-    // The exemplar READMEs pin a handler type as `<Type>.cs`, the form their parser reads, though the handler shares its command's file.
-    private static bool PathExists(string repoRoot, string fileDirectory, string token, HashSet<string> fileNames, HashSet<string> typeNames)
-    {
-        if (!token.Contains('/', StringComparison.Ordinal))
-            return fileNames.Contains(token) || (token.EndsWith(".cs", StringComparison.Ordinal) && typeNames.Contains(token[..^3]));
+    // A path is from the repository root, or from the teaching file's own folder for a link beside it; a partial path fails even when the file exists.
+    private static bool PathExists(string repoRoot, string fileDirectory, string token) =>
+        new[] { Path.Combine(repoRoot, token), Path.Combine(fileDirectory, token) }.Any(path => File.Exists(path) || Directory.Exists(path));
 
-        return File.Exists(Path.Combine(repoRoot, token)) || File.Exists(Path.Combine(fileDirectory, token));
-    }
+    private static IEnumerable<string> RepositoryDirectories(string root) =>
+        Directory.EnumerateDirectories(root).Where(child => !SkippedDirectories.Contains(Path.GetFileName(child)))
+            .SelectMany(child => RepositoryDirectories(child).Prepend(child));
 
     private static IEnumerable<string> RepositoryFiles(string root)
     {
@@ -304,7 +318,9 @@ public class TeachingMaterialConventionTests : ConventionTestBase
             "These skills, rules, agents and exemplars name a type, member or file that is not in the repository or in an " +
             "assembly it runs with, in backticks or in a C# code block. In a derived project this is usually the pruned sample: " +
             "rewrite each file onto the project's own modules and code, so the material teaches what is here " +
-            "(docs/DERIVATION-PRUNING.md). Name a type in backticks, never bare in prose, so this test can see it. A name that is " +
+            "(docs/DERIVATION-PRUNING.md). Name a type in backticks, never bare in prose, so this test can see it, and give a path from " +
+            "the repository root (src/<App>.Application/Infrastructure/Worker, not Infrastructure/Worker) or from the teaching file's own " +
+            "folder for a file beside it (reference/x.md). A name that is " +
             "illustrative on purpose goes in TeachingMaterialConventionTests.Illustrative with its reason:\n" + string.Join("\n", stale));
     }
 
@@ -316,13 +332,17 @@ public class TeachingMaterialConventionTests : ConventionTestBase
         {
             var skill = Path.Combine(root, ".claude", "skills", "sample");
             Directory.CreateDirectory(skill);
-            Directory.CreateDirectory(Path.Combine(root, "src"));
+            Directory.CreateDirectory(Path.Combine(root, "src", "Infrastructure"));
+            Directory.CreateDirectory(Path.Combine(skill, "reference"));
+            File.WriteAllText(Path.Combine(skill, "reference", "depth.md"), "");
             File.WriteAllText(Path.Combine(root, "src", "KeptHandler.cs"), "");
+            File.WriteAllText(Path.Combine(root, "src", "Infrastructure", "Kept.cs"), "");
             File.WriteAllText(Path.Combine(skill, "SKILL.md"),
                 "Copy `KeptHandler`, `src/KeptHandler.cs`, `KeptHandler.cs`, `SharedInterceptor` and `SharedInterceptor.cs`, not `GoneHandler`, " +
                 "`src/GoneCommand.cs`, `GoneQuery.cs`, `GoneTests`, `GoneEndpoints.Map` or a bare `Persisted`, though `SharedInterceptor.Persisted` " +
                 "and `AsPersistedCopy` are members. `ICommandHandler` is illustrative; `<Name>Module`, " +
-                "`dotnet test`, `GET` and `Name:Key` are not names.\n\n" +
+                "`dotnet test`, `GET` and `Name:Key` are not names. `src/Infrastructure/`, `reference/depth.md` and `linux/amd64` pass; " +
+                "`Infrastructure/Kept.cs`, given partly, and `Infrastructure/Gone` do not.\n\n" +
                 "```csharp\n// GoneInComment\nvar kept = new KeptHandler(\"GoneInString\");\nmodelBuilder.Entity<GoneEntity>();\n```\n\n" +
                 "```bash\nGoneInShell --flag\n```\n");
 
@@ -334,6 +354,8 @@ public class TeachingMaterialConventionTests : ConventionTestBase
                     ".claude/skills/sample/SKILL.md: `GoneTests`",
                     ".claude/skills/sample/SKILL.md: `GoneEndpoints.Map`",
                     ".claude/skills/sample/SKILL.md: `Persisted`",
+                    ".claude/skills/sample/SKILL.md: `Infrastructure/Kept.cs`",
+                    ".claude/skills/sample/SKILL.md: `Infrastructure/Gone`",
                     ".claude/skills/sample/SKILL.md: GoneEntity in a code block",
                 ],
                 StaleReferences(root, new KnownNames(

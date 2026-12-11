@@ -1,6 +1,6 @@
 # Command Handler Exemplars
 
-The consistency toolset (`StarterApp.Tests/Consistency/`) reports two measurement layers for command handlers: structural distance from the exemplar centroid and per-feature divergence. StarterApp keeps each command and its handler in the same `FooCommand.cs` source file; the cohort measures the handler type.
+The consistency toolset (`tests/StarterApp.Tests/Consistency/`) reports two measurement layers for command handlers: structural distance from the exemplar centroid and per-feature divergence. StarterApp keeps each command and its handler in the same `FooCommand.cs` source file; the cohort measures the handler type.
 
 ## Exemplars
 

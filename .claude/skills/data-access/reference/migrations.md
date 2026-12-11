@@ -79,7 +79,7 @@ Migrations run exclusively through the DbMigrator console app — never in API s
 - **Standalone dev:** `dotnet run --project src/StarterApp.DbMigrator`.
 - **Integration tests:** `TestFixture.RunDbUpMigrations()`.
 
-Scripts are embedded resources in the DbMigrator project with sequential names (`0001_CreateTables.sql`, `0002_AddIndexes.sql`). A convention test verifies every `Scripts/*.sql` file on disk is embedded in the built assembly — an unembedded script silently never runs.
+Scripts are embedded resources in the DbMigrator project with sequential names (`0001_CreateTables.sql`, `0002_AddIndexes.sql`). A convention test verifies every `src/StarterApp.DbMigrator/Scripts/*.sql` file on disk is embedded in the built assembly — an unembedded script silently never runs.
 
 The migrator runs before the new build starts, so the previous build serves against the new schema until the rollout ends. From script 0010 a migration is therefore one phase of an expand/contract change, and its name says which (`MigrationCompatibilityConventionTests`):
 

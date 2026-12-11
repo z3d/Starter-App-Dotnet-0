@@ -43,7 +43,7 @@ signatures with Glob/Grep/Read.
 - **Token identity** — `/api/v1` groups call `RequireAuthorization()`; every route declares
   `RequireScope(...)`; every non-GET route calls `SecuredBy2Fa()`. `AddJwtBearer` is the only
   authentication registration; no introspection calls on the request path; production code
-  never reads `HttpContext.User`/claims outside `Infrastructure/Identity`.
+  never reads `HttpContext.User`/claims outside `src/StarterApp.Application/Infrastructure/Identity`.
 - **DDD** — rich entities with private setters, protected EF ctor, public guarded ctor, domain
   methods for mutation; no public `SetId()`; aggregates raising creation events use client-minted
   `Guid.CreateVersion7()`. Validator–domain-guard sync (defense-in-depth) preserved.

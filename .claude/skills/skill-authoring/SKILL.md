@@ -47,6 +47,7 @@ Shared context lives in `AGENTS.md`, referenced not restated — duplicated cont
 - **The trigger:** write three ways a person might ask for it and one request that should not load it; check the `description` against each.
 - **The body:** hand a fresh subagent a real task of this kind with nothing but the repo, and read what it did. Where it went wrong is what the skill is missing; a paragraph it never needed is cut.
 - **Registered:** a row in the "Where to look" table in `AGENTS.md`; the commit message names the lesson or need it came from.
+- **Names and paths it can check:** a type, member or file goes in backticks, never bare in prose, and a path is given from the repository root (`src/StarterApp.Application/Infrastructure/Worker`, never the partial Infrastructure/Worker), or from the skill's own folder for a file beside it (`reference/authoring-checklist.md`). `TeachingMaterialConventionTests` fails a name or path that resolves to nothing, a partial path included, so a derived project that prunes or moves the code learns which teaching files to rewrite.
 - The limits and the full list are in [reference/authoring-checklist.md](reference/authoring-checklist.md).
 
 ## When skills multiply

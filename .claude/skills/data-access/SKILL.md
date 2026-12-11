@@ -6,7 +6,7 @@ user-invocable: false
 
 # Data Access
 
-Entity mappings are per-entity `IEntityTypeConfiguration<T>` classes under `Data/Configurations/`, discovered by `ApplyConfigurationsFromAssembly()`. Read an existing configuration before adding one.
+Entity mappings are per-entity `IEntityTypeConfiguration<T>` classes under `src/StarterApp.Application/Data/Configurations/`, discovered by `ApplyConfigurationsFromAssembly()`. Read an existing configuration before adding one.
 
 ## The rules
 

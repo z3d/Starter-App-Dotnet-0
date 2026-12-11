@@ -1,6 +1,6 @@
 # EF Configuration Exemplars
 
-The consistency toolset (`StarterApp.Tests/Consistency/`) reports two measurement layers for EF Core `IEntityTypeConfiguration<T>` implementations: structural distance from the exemplar centroid and per-feature divergence. These exemplars define the intended mapping shapes after moving configuration out of `ApplicationDbContext`.
+The consistency toolset (`tests/StarterApp.Tests/Consistency/`) reports two measurement layers for EF Core `IEntityTypeConfiguration<T>` implementations: structural distance from the exemplar centroid and per-feature divergence. These exemplars define the intended mapping shapes after moving configuration out of `ApplicationDbContext`.
 
 ## Exemplars
 

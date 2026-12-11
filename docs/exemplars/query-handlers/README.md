@@ -1,6 +1,6 @@
 # Query Handler Exemplars
 
-The consistency toolset (`StarterApp.Tests/Consistency/`) reports two measurement layers for query handlers: structural distance from the exemplar centroid and per-feature divergence. StarterApp keeps each query and its handler in the same `FooQuery.cs` source file; the cohort measures the handler type.
+The consistency toolset (`tests/StarterApp.Tests/Consistency/`) reports two measurement layers for query handlers: structural distance from the exemplar centroid and per-feature divergence. StarterApp keeps each query and its handler in the same `FooQuery.cs` source file; the cohort measures the handler type.
 
 ## Exemplars
 

@@ -21,4 +21,4 @@ The template has no module, so the pinned module is a synthetic one in the test 
 
 ## What a real module adds
 
-In a derived project the script goes in `src/<App>.DbMigrator/Scripts/` with the next number (`NNNN_Expand_CreateBillingSchema.sql`) and its line in `Scripts/applied.sha256`; the test project keeps it under `SyntheticModules/Scripts/` and `BillingModuleTests` runs it itself and drops the schema after each test, so the migration journal and the other tests never see it. A real module also has a validator for each command and query, and its endpoints in `src/<App>.Api/Modules/<Name>/`.
+In a derived project the script goes in `src/<App>.DbMigrator/Scripts/` with the next number (`NNNN_Expand_CreateBillingSchema.sql`) and its line in `src/<App>.DbMigrator/Scripts/applied.sha256`; the test project keeps it under `tests/StarterApp.Tests/SyntheticModules/Scripts/` and `BillingModuleTests` runs it itself and drops the schema after each test, so the migration journal and the other tests never see it. A real module also has a validator for each command and query, and its endpoints in `src/<App>.Api/Modules/<Name>/`.
