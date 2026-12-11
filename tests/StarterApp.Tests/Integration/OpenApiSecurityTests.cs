@@ -29,7 +29,7 @@ public class OpenApiSecurityTests
     }
 
     [Theory]
-    [InlineData("/api/v1/customers", "get")]
+    [InlineData("/api/v1/settings/appearance", "get")]
     [InlineData("/api/v1/assistant", "get")]
     public async Task AnAuthorizedRoute_StillRequiresTheBearerToken(string path, string verb)
     {

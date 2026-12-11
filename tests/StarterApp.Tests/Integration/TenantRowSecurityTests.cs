@@ -1,4 +1,3 @@
-using System.Globalization;
 using Dapper;
 using static StarterApp.Tests.Conventions.TenantRowSecurityRules;
 
@@ -100,11 +99,11 @@ public class TenantRowSecurityTests : IAsyncLifetime
     {
         await using var connection = await OpenAsync(_fixture.ConnectionString);
         await using var transaction = await connection.BeginTransactionAsync();
-        await ExecuteAsync(connection, $"GRANT UPDATE ON public.products TO {ApplicationRoleSetup.WorkerRole}", transaction);
+        await ExecuteAsync(connection, $"GRANT UPDATE ON public.tenant_settings TO {ApplicationRoleSetup.WorkerRole}", transaction);
 
         var failures = await UnusableTablesAsync(connection, transaction);
 
-        Assert.Contains(failures, failure => failure.StartsWith($"{ApplicationRoleSetup.WorkerRole} holds", StringComparison.Ordinal) && failure.Contains("public.products", StringComparison.Ordinal));
+        Assert.Contains(failures, failure => failure.StartsWith($"{ApplicationRoleSetup.WorkerRole} holds", StringComparison.Ordinal) && failure.Contains("public.tenant_settings", StringComparison.Ordinal));
         await transaction.RollbackAsync();
     }
 
@@ -183,24 +182,24 @@ public class TenantRowSecurityTests : IAsyncLifetime
     [Fact]
     public async Task TheApplicationLogin_BoundToOneTenant_CannotReadChangeOrPlantAnothersRows()
     {
-        var (customerA, _) = await SeedTwoTenantsAsync();
+        await SeedTwoTenantsAsync();
         await using var connection = await OpenAsync(_fixture.ApplicationConnectionString);
         await BindAsync(connection, TenantB);
 
-        Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM customers"));
-        Assert.Equal(0L, await ScalarAsync(connection, $"SELECT count(*) FROM customers WHERE id = {customerA}"));
-        Assert.Equal(0, await ExecuteAsync(connection, $"UPDATE customers SET name = 'taken' WHERE id = {customerA}"));
-        Assert.Equal(0, await ExecuteAsync(connection, $"DELETE FROM customers WHERE id = {customerA}"));
+        Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM tenant_settings"));
+        Assert.Equal(0L, await ScalarAsync(connection, $"SELECT count(*) FROM tenant_settings WHERE tenant_id = '{TenantA}'"));
+        Assert.Equal(0, await ExecuteAsync(connection, $"UPDATE tenant_settings SET palette = 'taken' WHERE tenant_id = '{TenantA}'"));
+        Assert.Equal(0, await ExecuteAsync(connection, $"DELETE FROM tenant_settings WHERE tenant_id = '{TenantA}'"));
 
         var planted = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection,
-            $"INSERT INTO customers (name, email, owner_subject, tenant_id) VALUES ('planted', 'planted@example.test', 'someone', '{TenantA}')"));
+            "INSERT INTO tenant_settings (tenant_id, palette, updated_by) VALUES ('planted-tenant', 'sky', 'someone')"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, planted.SqlState);
 
-        var moved = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, $"UPDATE customers SET tenant_id = '{TenantA}'"));
+        var moved = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, "UPDATE tenant_settings SET tenant_id = 'moved-tenant'"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, moved.SqlState);
 
         await using var admin = await OpenAsync(_fixture.ConnectionString);
-        Assert.Equal("A", await ScalarAsync(admin, $"SELECT name FROM customers WHERE id = {customerA}"));
+        Assert.Equal("sky", await ScalarAsync(admin, $"SELECT palette FROM tenant_settings WHERE tenant_id = '{TenantA}'"));
     }
 
     [Fact]
@@ -215,15 +214,15 @@ public class TenantRowSecurityTests : IAsyncLifetime
             Assert.Equal(0L, await ScalarAsync(connection, $"SELECT count(*) FROM {table.Name}"));
 
         await BindAsync(connection, string.Empty);
-        Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM customers"));
+        Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM tenant_settings"));
     }
 
     [Theory]
     [InlineData("SET ROLE postgres")]
-    [InlineData("ALTER TABLE customers NO FORCE ROW LEVEL SECURITY")]
-    [InlineData("ALTER TABLE customers DISABLE ROW LEVEL SECURITY")]
-    [InlineData("DROP POLICY tenant_isolation_customers ON customers")]
-    [InlineData("SET row_security = off; SELECT count(*) FROM customers")]
+    [InlineData("ALTER TABLE tenant_settings NO FORCE ROW LEVEL SECURITY")]
+    [InlineData("ALTER TABLE tenant_settings DISABLE ROW LEVEL SECURITY")]
+    [InlineData("DROP POLICY tenant_isolation_tenant_settings ON tenant_settings")]
+    [InlineData("SET row_security = off; SELECT count(*) FROM tenant_settings")]
     public async Task TheApplicationLogin_CannotSwitchRowSecurityOff(string sql)
     {
         await SeedTwoTenantsAsync();
@@ -236,36 +235,36 @@ public class TenantRowSecurityTests : IAsyncLifetime
     [Fact]
     public async Task APooledConnection_DoesNotCarryOneRequestsTenantToTheNext()
     {
-        var (customerA, _) = await SeedTwoTenantsAsync();
+        await SeedTwoTenantsAsync();
         var pooledOne = new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { MaxPoolSize = 1 }.ConnectionString;
         await using var dataSource = NpgsqlDataSource.Create(pooledOne);
 
         int backend;
         await using (var tenantConnection = StarterApp.Application.Infrastructure.Tenancy.TenantDbConnection.Create(dataSource, User(TenantA)))
         {
-            Assert.Equal(1, await tenantConnection.ExecuteScalarAsync<int>($"SELECT count(*) FROM customers WHERE id = {customerA}"));
+            Assert.Equal(1, await tenantConnection.ExecuteScalarAsync<int>($"SELECT count(*) FROM tenant_settings WHERE tenant_id = '{TenantA}'"));
             backend = await tenantConnection.ExecuteScalarAsync<int>("SELECT pg_backend_pid()");
         }
 
         await using var next = await dataSource.OpenConnectionAsync();
         Assert.Equal(backend, await next.ExecuteScalarAsync<int>("SELECT pg_backend_pid()"));
         Assert.True(string.IsNullOrEmpty(await next.ExecuteScalarAsync<string?>("SELECT current_setting('app.tenant_id', true)")));
-        Assert.Equal(0, await next.ExecuteScalarAsync<int>("SELECT count(*) FROM customers"));
+        Assert.Equal(0, await next.ExecuteScalarAsync<int>("SELECT count(*) FROM tenant_settings"));
     }
 
     [Fact]
     public async Task TheApiReadAndWritePaths_AreBoundToTheCallersTenant()
     {
-        var (customerA, customerB) = await SeedTwoTenantsAsync();
+        await SeedTwoTenantsAsync();
         using var scope = _fixture.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<CurrentUserAccessor>().Set(User(TenantB));
 
         var reads = scope.ServiceProvider.GetRequiredService<System.Data.IDbConnection>();
-        Assert.Equal([customerB], (await reads.QueryAsync<int>("SELECT id FROM customers")).ToList());
+        Assert.Equal([TenantB], (await reads.QueryAsync<string>("SELECT tenant_id FROM tenant_settings")).ToList());
 
         var writes = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        Assert.Null(await writes.Customers.IgnoreQueryFilters().SingleOrDefaultAsync(customer => customer.Id == customerA));
-        writes.Customers.Add(new Customer("Planted", Email.Create("planted@example.test"), "someone", TenantA));
+        Assert.Null(await writes.TenantSettings.IgnoreQueryFilters().SingleOrDefaultAsync(settings => settings.TenantId == TenantA));
+        writes.TenantSettings.Add(new TenantSettings("planted-tenant", "sky", "someone"));
         var planted = await Assert.ThrowsAsync<DbUpdateException>(() => writes.SaveChangesAsync());
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, Assert.IsType<PostgresException>(planted.InnerException).SqlState);
     }
@@ -289,7 +288,8 @@ public class TenantRowSecurityTests : IAsyncLifetime
         Assert.Equal(2, purged.Deleted);
 
         await using var worker = await dataSource.OpenConnectionAsync();
-        Assert.Equal(0L, await ScalarAsync(worker, "SELECT count(*) FROM customers"));
+        var read = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync(worker, "SELECT count(*) FROM tenant_settings"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, read.SqlState);
         var planted = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(worker,
             $"INSERT INTO idempotency_records (tenant_id, owner_subject, operation, idempotency_key, request_hash, resource_id) VALUES ('{TenantA}', 's', 'op', 'k4', 'h', 'r')"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, planted.SqlState);
@@ -299,29 +299,31 @@ public class TenantRowSecurityTests : IAsyncLifetime
     public async Task TheInbox_StartsWithNoTenant_AndAHandlerSeesOnlyTheTenantItBinds()
     {
         await SeedTwoTenantsAsync();
+        await using var admin = await OpenAsync(_fixture.ConnectionString);
+        await ExecuteAsync(admin, $"GRANT SELECT ON tenant_settings TO {ApplicationRoleSetup.WorkerRole}");
         await using var dataSource = NpgsqlDataSource.Create(_fixture.WorkerConnectionString);
         var inbox = new PostgresMessageInbox(dataSource, retentionDays: 7, TimeProvider.System, NullLogger<PostgresMessageInbox>.Instance);
         long unbound = -1, bound = -1;
 
         await inbox.ProcessOnceAsync("tenant-probe", Guid.NewGuid().ToString(), async (transaction, ct) =>
         {
-            unbound = (long)(await ScalarAsync(transaction!.Connection, "SELECT count(*) FROM customers", transaction.Transaction))!;
+            unbound = (long)(await ScalarAsync(transaction!.Connection, "SELECT count(*) FROM tenant_settings", transaction.Transaction))!;
             await transaction.BindTenantAsync(TenantA, ct);
-            bound = (long)(await ScalarAsync(transaction.Connection, "SELECT count(*) FROM customers", transaction.Transaction))!;
+            bound = (long)(await ScalarAsync(transaction.Connection, "SELECT count(*) FROM tenant_settings", transaction.Transaction))!;
         }, CancellationToken.None);
 
+        await ExecuteAsync(admin, $"REVOKE SELECT ON tenant_settings FROM {ApplicationRoleSetup.WorkerRole}");
         Assert.Equal(0L, unbound);
         Assert.Equal(1L, bound);
     }
 
     private static CurrentUser User(string tenantId) => new("rls-subject", AuthenticatedPrincipalType.User, tenantId, []);
 
-    private async Task<(int CustomerA, int CustomerB)> SeedTwoTenantsAsync()
+    // The platform's own tenant table, so the rules are proven on a table every derived project keeps.
+    private async Task SeedTwoTenantsAsync()
     {
         await using var admin = await OpenAsync(_fixture.ConnectionString);
-        var a = Convert.ToInt32(await ScalarAsync(admin, $"INSERT INTO customers (name, email, owner_subject, tenant_id) VALUES ('A', 'a@example.test', 'rls-subject', '{TenantA}') RETURNING id"), CultureInfo.InvariantCulture);
-        var b = Convert.ToInt32(await ScalarAsync(admin, $"INSERT INTO customers (name, email, owner_subject, tenant_id) VALUES ('B', 'b@example.test', 'rls-subject', '{TenantB}') RETURNING id"), CultureInfo.InvariantCulture);
-        return (a, b);
+        await ExecuteAsync(admin, $"INSERT INTO tenant_settings (tenant_id, palette, updated_by) VALUES ('{TenantA}', 'sky', 'rls-subject'), ('{TenantB}', 'forest', 'rls-subject')");
     }
 
     internal static async Task<(IReadOnlyList<Table> Tables, IReadOnlyList<Policy> Policies)> ReadCatalogAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction)

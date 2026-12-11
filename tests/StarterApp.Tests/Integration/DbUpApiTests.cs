@@ -41,23 +41,15 @@ public class DbUpApiTests : IAsyncLifetime
     [Fact]
     public async Task ShouldUseDbUpToInsertData_ThenQueryViaApi()
     {
-        // Arrange - Set up data directly with SQL via DbUp
-        var productId = 1000;
-        var productName = "DbUp Inserted Product";
-        var productDescription = "This product was inserted using DbUp directly";
-        var price = 99.99m;
-        var stock = 42;
-
-        // Use DbUp to directly insert data - directly inserting values
+        // Arrange - the caller's tenant settings, written straight to the table by a DbUp script
         var insertScript = $@"
-            INSERT INTO products (id, name, description, price_amount, price_currency, stock, last_updated, owner_subject, tenant_id)
-            VALUES ({productId}, '{productName.Replace("'", "''")}', '{productDescription.Replace("'", "''")}', {price.ToString(System.Globalization.CultureInfo.InvariantCulture)}, 'USD', {stock}, now(), '{TestJwtIdentity.DefaultSubject}', '{TestJwtIdentity.DefaultTenantId}');
+            INSERT INTO tenant_settings (tenant_id, palette, updated_by)
+            VALUES ('{TestJwtIdentity.DefaultTenantId}', 'forest', '{TestJwtIdentity.DefaultSubject}');
         ";
 
-        // Configure DbUp to use a custom journal table name with JournalTo
         var upgradeEngine = DeployChanges.To
             .PostgresqlDatabase(_fixture.ConnectionString)
-            .WithScript("InsertTestProduct", insertScript)
+            .WithScript("InsertTestSettings", insertScript)
             .JournalToPostgresqlTable("public", "custom_schema_versions")
             .WithTransaction()
             .Build();
@@ -65,54 +57,28 @@ public class DbUpApiTests : IAsyncLifetime
         var result = upgradeEngine.PerformUpgrade();
         Assert.True(result.Successful, $"DbUp script execution failed: {result.Error}");
 
-        // Act - Query the API to get the product
-        var response = await _fixture.Client.GetAsync($"/api/v1/products/{productId}");
+        // Act - read them through the API
+        var settings = await _fixture.Client.GetFromJsonAsync<TenantSettingsReadModel>("/api/v1/settings/appearance");
 
         // Assert
-        response.EnsureSuccessStatusCode();
-        var retrievedProduct = await response.Content.ReadFromJsonAsync<ProductReadModel>();
-
-        Assert.NotNull(retrievedProduct);
-        Assert.Equal(productId, retrievedProduct.Id);
-        Assert.Equal(productName, retrievedProduct.Name);
-        Assert.Equal(productDescription, retrievedProduct.Description);
-        Assert.Equal(price, retrievedProduct.PriceAmount);
-        Assert.Equal(stock, retrievedProduct.Stock);
+        Assert.NotNull(settings);
+        Assert.Equal("forest", settings.Palette);
+        Assert.Equal(TestJwtIdentity.DefaultSubject, settings.UpdatedBy);
     }
 
     [Fact]
-    public async Task ShouldCreateProductViaApi_ThenVerifyWithPostgresQuery()
+    public async Task ShouldWriteViaApi_ThenVerifyWithPostgresQuery()
     {
-        // Arrange
-        var newProduct = new CreateProductCommand
-        {
-            Name = "API Created Product",
-            Description = "This product was created via the API",
-            Price = 49.95m,
-            Currency = "USD",
-            Stock = 25
-        };
-
-        // Act - Create product via API
-        var response = await _fixture.Client.PostAsJsonAsync("/api/v1/products", newProduct);
+        var response = await _fixture.Client.PutAsJsonAsync("/api/v1/settings/appearance", new UpdateTenantSettingsCommand { Palette = "coral" });
         response.EnsureSuccessStatusCode();
-        var createdProduct = await response.Content.ReadFromJsonAsync<ProductDto>();
-        Assert.NotNull(createdProduct);
 
-        // Assert - Verify directly in database using SQL with parameterized query
         using var connection = new NpgsqlConnection(_fixture.ConnectionString);
         await connection.OpenAsync();
+        using var command = new NpgsqlCommand("SELECT COUNT(*) FROM tenant_settings WHERE tenant_id = @TenantId AND palette = @Palette", connection);
+        command.Parameters.AddWithValue("@TenantId", TestJwtIdentity.DefaultTenantId);
+        command.Parameters.AddWithValue("@Palette", "coral");
 
-        // Use parameterized query instead of string interpolation
-        using var command = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM products WHERE id = @Id AND name = @Name",
-            connection);
-
-        command.Parameters.AddWithValue("@Id", createdProduct.Id);
-        command.Parameters.AddWithValue("@Name", newProduct.Name);
-
-        var result = await command.ExecuteScalarAsync();
-        var count = result != null ? Convert.ToInt32(result) : 0;
+        var count = Convert.ToInt32(await command.ExecuteScalarAsync());
 
         Assert.Equal(1, count);
     }

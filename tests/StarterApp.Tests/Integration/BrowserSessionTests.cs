@@ -67,7 +67,7 @@ public class BrowserSessionTests
         Assert.False(string.IsNullOrEmpty(exchange["code_verifier"]));
         Assert.Equal($"Basic {Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"starterapp-session:{ClientSecret}"))}", rig.Provider.Authorizations.Single());
 
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
 
         var sessionResponse = await rig.Client.GetAsync(BrowserSessionEndpoints.SessionPath);
         var body = await sessionResponse.Content.ReadAsStringAsync();
@@ -91,7 +91,7 @@ public class BrowserSessionTests
 
         await using var second = new Rig(_fixture);
         using var browser = second.NewBrowserWithoutCookieJar();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/products");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
         request.Headers.Add("Cookie", cookie);
 
         Assert.Equal(HttpStatusCode.OK, (await browser.SendAsync(request)).StatusCode);
@@ -102,19 +102,19 @@ public class BrowserSessionTests
     {
         await using var rig = new Rig(_fixture);
         await rig.SignInAsync();
-        var product = new CreateProductCommand { Name = "Cookie product", Description = "Made through a browser session", Price = 5m, Currency = "USD", Stock = 1 };
+        var appearance = new { palette = "sky" };
 
-        var refused = await rig.Client.PostAsJsonAsync("/api/v1/products", product);
+        var refused = await rig.Client.PutAsJsonAsync("/api/v1/settings/appearance", appearance);
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Contains(BrowserSessionEndpoints.CsrfHeader, await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
-        using var wrong = new HttpRequestMessage(HttpMethod.Post, "/api/v1/products") { Content = JsonContent.Create(product) };
+        using var wrong = new HttpRequestMessage(HttpMethod.Put, "/api/v1/settings/appearance") { Content = JsonContent.Create(appearance) };
         wrong.Headers.Add(BrowserSessionEndpoints.CsrfHeader, "not-the-token");
         Assert.Equal(HttpStatusCode.Forbidden, (await rig.Client.SendAsync(wrong)).StatusCode);
 
-        using var right = new HttpRequestMessage(HttpMethod.Post, "/api/v1/products") { Content = JsonContent.Create(product) };
+        using var right = new HttpRequestMessage(HttpMethod.Put, "/api/v1/settings/appearance") { Content = JsonContent.Create(appearance) };
         right.Headers.Add(BrowserSessionEndpoints.CsrfHeader, await rig.CsrfTokenAsync());
-        Assert.Equal(HttpStatusCode.Created, (await rig.Client.SendAsync(right)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.SendAsync(right)).StatusCode);
     }
 
     [Fact]
@@ -176,14 +176,14 @@ public class BrowserSessionTests
         await rig.SignInAsync();
 
         rig.Clock.Advance(TimeSpan.FromMinutes(31));
-        var response = await rig.Client.GetAsync("/api/v1/products");
+        var response = await rig.Client.GetAsync("/api/v1/settings/appearance");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("idle", response.Headers.GetValues(BrowserSessionEndpoints.EndedHeader).Single());
         Assert.Contains(rig.Provider.Requests, request => request.ContainsKey("token_type_hint") && request["token"] == "refresh-1");
 
         rig.Clock.Advance(TimeSpan.FromMinutes(-31));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class BrowserSessionTests
         await rig.SignInAsync();
 
         rig.Clock.Advance(TimeSpan.FromHours(10));
-        var response = await rig.Client.GetAsync("/api/v1/products");
+        var response = await rig.Client.GetAsync("/api/v1/settings/appearance");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("expired", response.Headers.GetValues(BrowserSessionEndpoints.EndedHeader).Single());
@@ -207,12 +207,12 @@ public class BrowserSessionTests
         await rig.SignInAsync();
 
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
         Assert.Contains(rig.Provider.Requests, request => request["grant_type"] == "refresh_token" && request["refresh_token"] == "refresh-1");
 
         rig.Provider.RefuseRefresh = true;
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        var refused = await rig.Client.GetAsync("/api/v1/products");
+        var refused = await rig.Client.GetAsync("/api/v1/settings/appearance");
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
         Assert.Equal("expired", refused.Headers.GetValues(BrowserSessionEndpoints.EndedHeader).Single());
     }
@@ -229,7 +229,7 @@ public class BrowserSessionTests
 
         rig.Provider.RefreshAnswer = (status, body);
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        var response = await rig.Client.GetAsync("/api/v1/products");
+        var response = await rig.Client.GetAsync("/api/v1/settings/appearance");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
@@ -237,12 +237,12 @@ public class BrowserSessionTests
         Assert.DoesNotContain(rig.Provider.Requests, request => request.ContainsKey("token_type_hint"));
 
         var refreshesSoFar = rig.Provider.Refreshes;
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
         Assert.Equal(refreshesSoFar, rig.Provider.Refreshes);
 
         rig.Provider.RefreshAnswer = null;
         rig.Clock.Advance(TimeSpan.FromSeconds(15));
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
         Assert.Equal(2, rig.Provider.Issued);
         Assert.Equal("refresh-1", rig.Provider.Requests.Last(request => request.GetValueOrDefault("grant_type") == "refresh_token")["refresh_token"]);
     }
@@ -255,7 +255,7 @@ public class BrowserSessionTests
 
         rig.Provider.RefreshAnswer = (HttpStatusCode.ServiceUnavailable, "{}");
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        var response = await rig.Client.GetAsync("/api/v1/products");
+        var response = await rig.Client.GetAsync("/api/v1/settings/appearance");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
@@ -272,7 +272,7 @@ public class BrowserSessionTests
 
         rig.Provider.RefreshThrows = rejection == "timeout" ? new Polly.Timeout.TimeoutRejectedException() : new Polly.CircuitBreaker.BrokenCircuitException();
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        var response = await rig.Client.GetAsync("/api/v1/products");
+        var response = await rig.Client.GetAsync("/api/v1/settings/appearance");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
@@ -287,18 +287,18 @@ public class BrowserSessionTests
 
         rig.Provider.RefreshAnswer = (HttpStatusCode.OK, "<html>the gateway's error page</html>");
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        var malformed = await rig.Client.GetAsync("/api/v1/products");
+        var malformed = await rig.Client.GetAsync("/api/v1/settings/appearance");
         Assert.Equal(HttpStatusCode.OK, malformed.StatusCode);
         Assert.False(malformed.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
 
         rig.Provider.RefreshAnswer = (HttpStatusCode.OK, "{\"token_type\":\"Bearer\"}");
         rig.Clock.Advance(TimeSpan.FromSeconds(11));
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
 
         rig.Provider.RefreshAnswer = null;
         rig.Provider.RefreshThrows = new TimeoutException("the provider did not answer in time");
         rig.Clock.Advance(TimeSpan.FromSeconds(11));
-        var timedOut = await rig.Client.GetAsync("/api/v1/products");
+        var timedOut = await rig.Client.GetAsync("/api/v1/settings/appearance");
         Assert.Equal(HttpStatusCode.OK, timedOut.StatusCode);
         Assert.False(timedOut.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
         Assert.Equal(1, rig.Provider.Issued);
@@ -324,9 +324,9 @@ public class BrowserSessionTests
         var release = rig.Provider.HoldRefreshes();
 
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        var first = rig.Client.GetAsync("/api/v1/products");
+        var first = rig.Client.GetAsync("/api/v1/settings/appearance");
         await rig.Provider.RefreshArrived.WaitAsync(TimeSpan.FromSeconds(30));
-        var second = rig.Client.GetAsync("/api/v1/products");
+        var second = rig.Client.GetAsync("/api/v1/settings/appearance");
         await Task.Delay(TimeSpan.FromMilliseconds(500));
         release.SetResult();
 
@@ -336,7 +336,7 @@ public class BrowserSessionTests
         Assert.All(responses, response => Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader)));
         Assert.Equal(1, rig.Provider.Refreshes);
         Assert.DoesNotContain(rig.Provider.Requests, request => request.ContainsKey("token_type_hint"));
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
     [Fact]
@@ -359,7 +359,7 @@ public class BrowserSessionTests
             await store.SaveSessionAsync(cookie, session, TimeSpan.FromHours(1), CancellationToken.None);
         };
 
-        var response = await rig.Client.GetAsync("/api/v1/products");
+        var response = await rig.Client.GetAsync("/api/v1/settings/appearance");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(response.Headers.Contains(BrowserSessionEndpoints.EndedHeader));
@@ -388,7 +388,7 @@ public class BrowserSessionTests
         Assert.Equal($"{WebOrigin}{BrowserSessionEndpoints.SignedOutPage}?reason=signed-out", query["post_logout_redirect_uri"]);
         Assert.Contains(rig.Provider.Requests, request => request.ContainsKey("token_type_hint") && request["token"] == "refresh-1");
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
     [Fact]
@@ -449,8 +449,8 @@ public class BrowserSessionTests
         var other = await rig.Client.GetAsync($"{BrowserSessionEndpoints.LoginPath}?acr_values=urn:anything");
         Assert.False(QueryHelpers.ParseQuery(other.Headers.Location!.Query).ContainsKey("acr_values"));
 
-        var narrower = await rig.Client.GetAsync($"{BrowserSessionEndpoints.LoginPath}?scope={Uri.EscapeDataString("openid products:read")}");
-        Assert.Equal("openid products:read", QueryHelpers.ParseQuery(narrower.Headers.Location!.Query)["scope"]);
+        var narrower = await rig.Client.GetAsync($"{BrowserSessionEndpoints.LoginPath}?scope={Uri.EscapeDataString("openid settings:read")}");
+        Assert.Equal("openid settings:read", QueryHelpers.ParseQuery(narrower.Headers.Location!.Query)["scope"]);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await rig.Client.GetAsync($"{BrowserSessionEndpoints.LoginPath}?scope=openid%20admin")).StatusCode);
     }
