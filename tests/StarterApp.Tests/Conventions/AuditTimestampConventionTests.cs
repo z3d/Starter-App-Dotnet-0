@@ -36,9 +36,8 @@ public class AuditTimestampConventionTests : ConventionTestBase
     {
         var found = Aggregates.Select(aggregate => aggregate.Aggregate).ToList();
 
-        Assert.Contains(typeof(Order), found);
-        Assert.Contains(typeof(Customer), found);
-        Assert.DoesNotContain(typeof(OrderItem), found);
+        Assert.Contains(typeof(TenantSettings), found);
+        Assert.DoesNotContain(found, type => type.Name == "OrderItem");
         Assert.All(Aggregates, aggregate => Assert.False(string.IsNullOrEmpty(aggregate.Table)));
     }
 

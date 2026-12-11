@@ -151,7 +151,7 @@ public class FeatureDivergenceReportTests
         Assert.Equal(expectedDivergent, actualDivergent);
     }
 
-    [Fact]
+    [Conventions.TemplateOnlyFact]
     public void RealQueryCohort_SubShapeBooleansDoNotReportPinnedShapesAsDivergent()
     {
         // Query handlers have three pinned sub-shapes: by-id, unpaginated list, and

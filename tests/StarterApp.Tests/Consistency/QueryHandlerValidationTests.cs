@@ -20,7 +20,7 @@ public class QueryHandlerValidationTests : CohortValidationTestBase<QueryHandler
             $"{fp.TypeName} has no constructor dependencies (should at least have IDbConnection)");
     }
 
-    [Fact]
+    [Conventions.TemplateOnlyFact]
     public void StructuralFingerprint_CapturesGetOrderByIdRichReadShape()
     {
         var fingerprints = _cohort.DiscoverTypes().Select(_cohort.Extract).ToList();

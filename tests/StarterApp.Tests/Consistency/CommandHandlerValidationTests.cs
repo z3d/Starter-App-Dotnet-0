@@ -107,7 +107,7 @@ public class CommandHandlerValidationTests : CohortValidationTestBase<HandlerFin
         ICohortFingerprint[] ex = exemplars.ToArray<ICohortFingerprint>();
         var structuralScores = ConsistencyScorer.ScoreAll(all, ex);
 
-        Assert.True(structuralScores.Count >= 9);
+        Assert.Equal(all.Length, structuralScores.Count);
         Assert.True(structuralScores[0].Distance > 0);
     }
 

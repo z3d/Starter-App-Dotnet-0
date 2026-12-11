@@ -51,6 +51,15 @@ applicable (no modules), and in a derived project it fails from the first module
 skill, rule, agent and exemplar that still names one of its types, handlers, endpoints, configurations, tests or files, in backticks or in a code block: those are the teaching files to rewrite onto
 the first module.
 
+## What happens to the tests
+
+At the first module every test in the template falls into one of four kinds, and each kind has one fate:
+
+- **The sample's own tests** (`tests/StarterApp.Tests/Domain/` for its entities, `Application/Commands/`, the sample's validator, API and fuzz tests, `TestBuilders/`) are deleted with the sample.
+- **The tests of a pruned support capability** (its convention tests and the facts in `CqrsConventionTests`, `DomainConventionTests` and `PersistenceConventionTests` that hold it) are deleted with the capability.
+- **A proof over the template's sample** carries `[TemplateOnlyFact]`, the mirror of `[DerivedProjectFact]`: it shows a rule biting by pruning the sample in memory or by pinning the sample's shapes, and in a derived project it is skipped with the reason "it proves a rule on the template's sample, which the first module pruned". The rule it proves still runs on the project's own code. Such a fact is neither deleted nor rewritten.
+- **A test of shared code that borrows the sample's types, routes or fields** is moved onto the module in the same change, never deleted (the table below names the ones known).
+
 ## The discipline
 
 1. **Every removal gets a named, falsifiable re-add trigger, recorded in the fork's

@@ -6,7 +6,7 @@ user-invocable: true
 
 # Deriving a Project
 
-Which parts apply: a **new derivation** follows the rules, the order of work and the four questions, in that order, keeping the build and tests green after each step. An **existing derived project** taking later template commits follows the rules and "Taking later template commits"; the order of work is done, apart from any step its records show was never done. Each step is held by a test that is skipped in the template and runs in the derived project, so a step left undone fails the build rather than going unnoticed.
+Which parts apply: a **new derivation** follows the rules, the order of work and the four questions, in that order, keeping the build and tests green after each step. An **existing derived project** taking later template commits follows the rules and "Taking later template commits"; the order of work is done, apart from any step its records show was never done. Each step is held by a test that is skipped in the template and runs in the derived project, so a step left undone fails the build rather than going unnoticed. The mirror is `[TemplateOnlyFact]`: a proof over the template's sample, skipped in a derived project once a module exists, with its reason; leave it as it is (`docs/DERIVATION-PRUNING.md`, "What happens to the tests").
 
 ## The rules
 

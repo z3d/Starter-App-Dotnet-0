@@ -137,6 +137,21 @@ public class DerivationConventionTests : ConventionTestBase
     }
 }
 
+// The mirror of DerivedProjectFact: a proof over the template's own sample, which a derived project prunes at its first module.
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class TemplateOnlyFactAttribute : FactAttribute
+{
+    public const string NotApplicable =
+        "Not applicable in a derived project: it proves a rule on the template's sample, which the first module pruned; the rule itself runs on the project's own code (docs/DERIVATION-PRUNING.md).";
+
+    public TemplateOnlyFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
+    {
+        if (DerivedProjectFactAttribute.HasModules)
+            Skip = NotApplicable;
+    }
+}
+
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class DerivedProjectFactAttribute : FactAttribute
 {

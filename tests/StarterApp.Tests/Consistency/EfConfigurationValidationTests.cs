@@ -17,7 +17,7 @@ public class EfConfigurationValidationTests : CohortValidationTestBase<EfConfigu
             $"{fp.TypeName} has zero Property configurations — every entity should at least map its primary key scalar");
     }
 
-    [Fact]
+    [Conventions.TemplateOnlyFact]
     public void StructuralFingerprint_CapturesOrderAggregateMappingShape()
     {
         var fingerprints = _cohort.DiscoverTypes().Select(_cohort.Extract).ToList();

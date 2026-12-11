@@ -365,7 +365,7 @@ public class TeachingMaterialConventionTests : ConventionTestBase
         }
     }
 
-    [Fact]
+    [TemplateOnlyFact]
     public void TheRule_ListsEveryTeachingFileThatNamesAPrunedType()
     {
         var deleted = RepositoryTypes.Value
@@ -397,7 +397,7 @@ public class TeachingMaterialConventionTests : ConventionTestBase
         Assert.Contains(".claude/skills/api-design/SKILL.md", listed);
     }
 
-    [Fact]
+    [TemplateOnlyFact]
     public void TheRule_ListsTheExemplarThatNamesAPrunedSupportCapability()
     {
         var pruned = new HashSet<string>(["IOwnerOnlyPolicy"], StringComparer.Ordinal);
