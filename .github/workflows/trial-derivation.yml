@@ -3,11 +3,33 @@ name: Trial derivation
 # Derives a throwaway project from this commit the way the derivation skill says, then runs the
 # derived-project rules on it (scripts/derivation/trial-derivation.sh). It keeps the skill, the pruning
 # guide and the rules honest against a real derived tree, which the template's own CI never builds.
-# It takes about four minutes, so it runs on every pull request and push to main, weekly, and on demand.
+# On the paths a derivation depends on, weekly, and on demand.
 on:
   pull_request:
+    paths:
+      - '.claude/skills/**'
+      - '.claude/rules/**'
+      - 'docs/DERIVATION-PRUNING.md'
+      - 'docs/exemplars/**'
+      - 'tests/StarterApp.Tests/Conventions/**'
+      - 'tests/StarterApp.Tests/Consistency/**'
+      - 'tests/StarterApp.Tests/SyntheticModules/**'
+      - 'scripts/derivation/**'
+      - 'src/**'
+      - '.github/workflows/trial-derivation.yml'
   push:
     branches: [main]
+    paths:
+      - '.claude/skills/**'
+      - '.claude/rules/**'
+      - 'docs/DERIVATION-PRUNING.md'
+      - 'docs/exemplars/**'
+      - 'tests/StarterApp.Tests/Conventions/**'
+      - 'tests/StarterApp.Tests/Consistency/**'
+      - 'tests/StarterApp.Tests/SyntheticModules/**'
+      - 'scripts/derivation/**'
+      - 'src/**'
+      - '.github/workflows/trial-derivation.yml'
   schedule:
     - cron: '0 5 * * 0'   # Sundays 05:00 UTC, after the weekly mutation run
   workflow_dispatch:
