@@ -15,7 +15,7 @@ export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$(podman info --format '{{.Host.RemoteSocket.Path}}' | sed 's|^unix://||')"
 ```
 
-With only `DOCKER_HOST` set, every test fails creating Ryuk, and the containers it would have removed are left running. The pre-commit and pre-push hooks set both themselves through `.githooks/podman-socket-env`, so the exports are needed only for a `dotnet test` run by hand.
+With only `DOCKER_HOST` set, every test fails creating Ryuk, and the containers it would have removed are left running. The pre-push hook (`.githooks/pre-push`) and Claude Code's pre-commit hook (`.claude/hooks/pre-commit.sh`) set both themselves through `.githooks/podman-socket-env`, so the exports are needed only for a `dotnet test` run by hand.
 
 ```bash
 dotnet tool restore                                # the pinned Aspire CLI (and Stryker)
@@ -75,7 +75,8 @@ starterapp/
 ├── tests/
 │   ├── StarterApp.Tests/            # Unit, convention, integration, property and fuzz tests
 │   ├── StarterApp.AppHost.Tests/    # Aspire end-to-end tests
-│   └── k6/                          # Performance gate
+│   ├── k6/                          # Performance gate
+│   └── mutation/                    # Mutation testing with Stryker, on a schedule and by hand
 ├── dast/                            # OWASP ZAP scan and its seed
 ├── docs/                            # Getting started, API reference, decisions, the tracker, derivation pruning, runbooks, investigations, exemplars, review records
 ├── scripts/                         # Smoke test, dev scripts, reporting SQL
@@ -100,5 +101,5 @@ CI checks formatting in a `format` job beside the build, and builds once: on a s
 - **[Recorded decisions](docs/decisions/)**: why each notable choice was made and what would justify revisiting it, one file per decision; those from before 2026-12-01 are in the frozen [docs/DECISIONS.md](docs/DECISIONS.md)
 - **[Derivation pruning](docs/DERIVATION-PRUNING.md)**: turning this template into a project
 - **[The tracker](docs/tracker/)**: open work and defects found in `open/`, closed ones in `done/`; entries from before 2026-12-01 are in the frozen [docs/ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md), with dated review records under `docs/reviews/`
-- **[Runbooks](docs/runbooks/)**: replaying an event, a scheduled job that failed or did not run
+- **[Runbooks](docs/runbooks/)**: replaying an event, a scheduled job that failed or did not run, a deployment that changes who the database trusts, and what a derived project does when it takes the CI test split, the in-process worker, xUnit v3, the two-issuer identity or session encryption
 - **[The web app](web/README.md)**: the workspace, the generated client and the browser tests; deployed, the API serves it
