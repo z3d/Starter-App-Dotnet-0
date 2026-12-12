@@ -1,5 +1,4 @@
 using Azure.Messaging.ServiceBus;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -66,12 +65,13 @@ public static class ServiceCollectionExtensions
                 document.Info.Description = "A sample API for the Starter App built with .NET 10 Minimal APIs";
                 document.Info.Contact = new() { Name = "Starter App Team" };
 
-                JwtIdentityOpenApi.ApplySecuritySchemes(document);
+                JwtIdentityOpenApi.ApplySecuritySchemes(document, context.ApplicationServices.GetService<IdentityIssuers>());
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer((operation, context, cancellationToken) =>
             {
                 JwtIdentityOpenApi.ApplyAnonymousAccess(operation, context);
+                JwtIdentityOpenApi.ApplyIssuerRequirement(operation, context, context.ApplicationServices.GetService<IdentityIssuers>());
                 return Task.CompletedTask;
             });
         });
@@ -130,10 +130,13 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection AddJwtIdentity(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
+        // In the Identity:Issuers shape these flat settings are empty and IdentityIssuersValidation checks each issuer instead.
         services.AddOptions<JwtIdentityOptions>()
             .Bind(configuration.GetSection(JwtIdentityOptions.SectionName))
             .ValidateDataAnnotations()
-            .Validate(options => IsDevelopmentLike(environment) || !string.IsNullOrWhiteSpace(options.Authority),
+            .Validate(options => IdentityIssuersValidation.UsesIssuerList(configuration) || !string.IsNullOrWhiteSpace(options.Audience),
+                "Identity:Audience is required.")
+            .Validate(options => IdentityIssuersValidation.UsesIssuerList(configuration) || IsDevelopmentLike(environment) || !string.IsNullOrWhiteSpace(options.Authority),
                 "Identity:Authority is required outside Development or Testing environments.")
             .Validate(options => IsDevelopmentLike(environment) || options.RequireHttpsMetadata,
                 "Identity:RequireHttpsMetadata=false is only allowed in Development or Testing environments.")
@@ -143,37 +146,7 @@ public static class ServiceCollectionExtensions
                 "An Identity setting still holds a REPLACE-ME placeholder; set it as an app setting before starting.")
             .ValidateOnStart();
 
-        // Tokens are validated locally. Never add a token introspection call here.
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer();
-
-        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<Microsoft.Extensions.Options.IOptions<JwtIdentityOptions>>((bearer, identityOptions) =>
-            {
-                var identity = identityOptions.Value;
-                if (!string.IsNullOrWhiteSpace(identity.Authority))
-                    bearer.Authority = identity.Authority;
-                if (!string.IsNullOrWhiteSpace(identity.MetadataAddress))
-                {
-                    bearer.MetadataAddress = identity.MetadataAddress;
-                    // The discovery document fetched from the internal hostname still names the public issuer.
-                    bearer.TokenValidationParameters.ValidIssuer = identity.Authority;
-                }
-                bearer.RequireHttpsMetadata = identity.RequireHttpsMetadata;
-                // Without this, the handler renames sub, tid, scope and amr, and JwtIdentityMiddleware cannot find them.
-                bearer.MapInboundClaims = false;
-                // Not saving the token stops GetTokenAsync("access_token") from handing it back to application code.
-                bearer.SaveToken = false;
-                bearer.TokenValidationParameters.ValidAlgorithms = JwtIdentityOptions.AllowedSigningAlgorithms;
-                bearer.TokenValidationParameters.ValidateAudience = true;
-                bearer.TokenValidationParameters.ValidAudience = identity.Audience;
-                bearer.TokenValidationParameters.ValidateIssuer = true;
-                bearer.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(identity.ClockSkewSeconds);
-                bearer.TokenValidationParameters.NameClaimType = "sub";
-                bearer.Events ??= new JwtBearerEvents();
-                bearer.Events.OnAuthenticationFailed = IdentityProviderOutage.OnAuthenticationFailed;
-                bearer.Events.OnChallenge = IdentityProviderOutage.OnChallenge;
-            });
+        services.AddIdentityIssuers(configuration, environment);
 
         // Catches a route mapped outside /api/v1, which the convention tests cannot see.
         services.AddAuthorizationBuilder()

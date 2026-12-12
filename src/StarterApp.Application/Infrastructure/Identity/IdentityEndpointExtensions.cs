@@ -19,4 +19,29 @@ public static class IdentityEndpointExtensions
 
         return builder;
     }
+
+    public static RouteHandlerBuilder RequireIssuer(this RouteHandlerBuilder builder, params string[] issuers)
+    {
+        builder.WithMetadata(IssuerRequirement(issuers))
+            .AddEndpointFilter<IssuerEndpointFilter>()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        return builder;
+    }
+
+    public static RouteGroupBuilder RequireIssuer(this RouteGroupBuilder builder, params string[] issuers)
+    {
+        builder.WithMetadata(IssuerRequirement(issuers))
+            .AddEndpointFilter<IssuerEndpointFilter>()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        return builder;
+    }
+
+    private static IssuerRequiredMetadata IssuerRequirement(string[] issuers)
+    {
+        if (issuers.Length == 0 || issuers.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("Name at least one configured issuer.", nameof(issuers));
+        return new IssuerRequiredMetadata([.. issuers]);
+    }
 }

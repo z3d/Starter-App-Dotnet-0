@@ -13,6 +13,7 @@ public static class BrowserSessionEndpoints
     public const string CallbackPath = "/api/auth/callback";
     public const string SessionPath = "/api/auth/session";
     public const string LogoutPath = "/api/auth/logout";
+    public const string IssuersPath = "/api/auth/issuers";
     public const string SignedOutPage = "/signed-out";
     public const string CsrfHeader = "X-CSRF-Token";
     public const string EndedHeader = "X-Session-Ended";
@@ -24,6 +25,12 @@ public static class BrowserSessionEndpoints
         app.MapGet(LoginPath, SignIn).AllowAnonymous().ExcludeFromDescription();
         app.MapGet(CallbackPath, Callback).AllowAnonymous().ExcludeFromDescription();
         app.MapPost(LogoutPath, SignOut).AllowAnonymous().ExcludeFromDescription();
+        app.MapGet(IssuersPath, SignInIssuers)
+            .WithTags("Session")
+            .WithName("GetSignInIssuers")
+            .WithSummary("The issuers a person can sign in with here, by name and display name")
+            .AllowAnonymous()
+            .Produces<List<SignInIssuerResponse>>();
         app.MapGet(SessionPath, Describe)
             .WithTags("Session")
             .WithName("GetBrowserSession")
@@ -48,13 +55,19 @@ public static class BrowserSessionEndpoints
         [FromQuery] string? returnTo,
         [FromQuery] string? scope,
         [FromQuery(Name = "acr_values")] string? acrValues,
+        [FromQuery] string? issuer,
         [FromServices] BrowserSessionStore store,
         [FromServices] IdentityProviderClient provider,
+        [FromServices] IdentityIssuers issuers,
         IOptions<BrowserSessionOptions> sessionOptions,
-        IOptions<JwtIdentityOptions> identityOptions,
         CancellationToken cancellationToken)
     {
-        var options = sessionOptions.Value;
+        // Only a configured name chooses the issuer; nothing the caller sends can point the API at another authority.
+        var chosen = issuer is null ? issuers.Default : issuers.Find(issuer);
+        if (chosen is null)
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Bad Request",
+                detail: "The issuer must be one this deployment signs people in with.");
+        var options = chosen.Session;
         if (!options.Enabled)
             return NotConfigured();
 
@@ -66,7 +79,7 @@ public static class BrowserSessionEndpoints
         Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration configuration;
         try
         {
-            configuration = await provider.ConfigurationAsync(cancellationToken);
+            configuration = await provider.ConfigurationAsync(chosen, cancellationToken);
         }
         catch (InvalidOperationException)
         {
@@ -81,6 +94,7 @@ public static class BrowserSessionEndpoints
             CodeVerifier = verifier,
             BrowserBinding = binding,
             ReturnTo = LocalPath(returnTo),
+            Issuer = chosen.Name,
         }, cancellationToken);
         context.Response.Cookies.Append(BrowserSessionCookies.SignIn, binding, BrowserSessionCookies.ForSignIn());
 
@@ -88,7 +102,7 @@ public static class BrowserSessionEndpoints
         {
             ["response_type"] = "code",
             ["client_id"] = options.ClientId,
-            ["redirect_uri"] = RedirectUri(options).ToString(),
+            ["redirect_uri"] = RedirectUri(sessionOptions.Value).ToString(),
             ["scope"] = string.Join(' ', requested),
             ["state"] = state,
             ["code_challenge"] = Base64UrlTextEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
@@ -98,7 +112,7 @@ public static class BrowserSessionEndpoints
             query["audience"] = options.Audience;
         if (!string.IsNullOrWhiteSpace(options.Organization))
             query["organization"] = options.Organization;
-        if (!string.IsNullOrWhiteSpace(acrValues) && string.Equals(acrValues, identityOptions.Value.StepUpAcrValues, StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(acrValues) && string.Equals(acrValues, chosen.Options.StepUpAcrValues, StringComparison.Ordinal))
             query["acr_values"] = acrValues;
 
         return Results.Redirect(QueryHelpers.AddQueryString(configuration.AuthorizationEndpoint, query));
@@ -109,15 +123,17 @@ public static class BrowserSessionEndpoints
         [FromQuery] string? code,
         [FromQuery] string? state,
         [FromQuery] string? error,
+        [FromQuery] string? iss,
         [FromServices] BrowserSessionStore store,
         [FromServices] IdentityProviderClient provider,
+        [FromServices] IdentityIssuers issuers,
         IOptions<BrowserSessionOptions> sessionOptions,
         TimeProvider timeProvider,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var options = sessionOptions.Value;
-        if (!options.Enabled)
+        if (!issuers.AnySession)
             return NotConfigured();
 
         var logger = loggerFactory.CreateLogger(typeof(BrowserSessionEndpoints));
@@ -139,10 +155,18 @@ public static class BrowserSessionEndpoints
 
         await store.RemoveSignInAsync(state, cancellationToken);
 
+        // RFC 9207: a provider that names itself in the response must be the one the sign-in started with.
+        var chosen = signIn.Issuer is null ? issuers.Default : issuers.Find(signIn.Issuer);
+        if (chosen is not { Session.Enabled: true } || (iss is not null && chosen.ExpectedTokenIssuer is not null && !chosen.IssuedToken(iss)))
+        {
+            logger.LogWarning("Sign-in callback refused: it came back from an issuer the sign-in did not start with");
+            return Results.Redirect(SignedOut("failed"));
+        }
+
         IdentityProviderTokens tokens;
         try
         {
-            tokens = await provider.ExchangeCodeAsync(code, signIn.CodeVerifier, RedirectUri(options), cancellationToken);
+            tokens = await provider.ExchangeCodeAsync(chosen, code, signIn.CodeVerifier, RedirectUri(options), cancellationToken);
         }
         catch (Exception ex) when (IdentityProviderClient.Failed(ex, cancellationToken))
         {
@@ -164,6 +188,7 @@ public static class BrowserSessionEndpoints
             CreatedAt = now,
             LastSeenAt = now,
             CsrfToken = BrowserSessionStore.NewSecret(),
+            Issuer = chosen.Name,
         }, TimeSpan.FromHours(options.MaxHours), cancellationToken);
         context.Response.Cookies.Append(BrowserSessionCookies.Session, sessionId, BrowserSessionCookies.ForSession());
 
@@ -174,12 +199,13 @@ public static class BrowserSessionEndpoints
         HttpContext context,
         [FromServices] BrowserSessionStore store,
         [FromServices] IdentityProviderClient provider,
+        [FromServices] IdentityIssuers issuers,
         IOptions<BrowserSessionOptions> sessionOptions,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var options = sessionOptions.Value;
-        if (!options.Enabled)
+        if (!issuers.AnySession)
             return NotConfigured();
 
         var form = context.Request.HasFormContentType ? await context.Request.ReadFormAsync(cancellationToken) : null;
@@ -196,11 +222,12 @@ public static class BrowserSessionEndpoints
             return Leave(context, SignedOut(reason));
 
         await store.RemoveSessionAsync(cookie!, cancellationToken);
+        var signedInWith = issuers.Find(session.Issuer) ?? issuers.Default;
         if (session.RefreshToken is { } refreshToken)
         {
             try
             {
-                await provider.RevokeAsync(refreshToken, cancellationToken);
+                await provider.RevokeAsync(signedInWith, refreshToken, cancellationToken);
             }
             catch (Exception ex) when (IdentityProviderClient.Failed(ex, cancellationToken))
             {
@@ -210,12 +237,12 @@ public static class BrowserSessionEndpoints
 
         try
         {
-            var configuration = await provider.ConfigurationAsync(cancellationToken);
+            var configuration = await provider.ConfigurationAsync(signedInWith, cancellationToken);
             if (!string.IsNullOrEmpty(configuration.EndSessionEndpoint))
             {
                 var query = new Dictionary<string, string?>
                 {
-                    ["client_id"] = options.ClientId,
+                    ["client_id"] = signedInWith.Session.ClientId,
                     ["post_logout_redirect_uri"] = options.WebOrigin!.TrimEnd('/') + SignedOut(reason),
                 };
                 if (!string.IsNullOrEmpty(session.IdToken))
@@ -230,7 +257,7 @@ public static class BrowserSessionEndpoints
         return Leave(context, SignedOut(reason));
     }
 
-    private static IResult Describe(HttpContext context, IOptions<BrowserSessionOptions> sessionOptions)
+    private static IResult Describe(HttpContext context, IOptions<BrowserSessionOptions> sessionOptions, [FromServices] ICurrentUser currentUser)
     {
         var principal = context.User;
         var expires = long.TryParse(principal.FindFirstValue("exp"), CultureInfo.InvariantCulture, out var seconds)
@@ -239,8 +266,9 @@ public static class BrowserSessionEndpoints
         var scopes = principal.FindAll("scope").Concat(principal.FindAll("scp")).Select(claim => claim.Value);
         return Results.Ok(new BrowserSessionResponse
         {
-            Subject = principal.FindFirstValue("sub") ?? string.Empty,
-            TenantId = principal.FindFirstValue("tid") ?? string.Empty,
+            Subject = currentUser.Subject,
+            Issuer = currentUser.Issuer,
+            TenantId = currentUser.TenantId,
             DisplayName = principal.FindFirstValue("name") ?? principal.FindFirstValue("preferred_username"),
             Scope = string.Join(' ', scopes),
             AuthenticationMethods = principal.FindAll("amr").Select(claim => claim.Value).ToList(),
@@ -249,6 +277,12 @@ public static class BrowserSessionEndpoints
             IdleMinutes = sessionOptions.Value.IdleMinutes,
         });
     }
+
+    private static IResult SignInIssuers([FromServices] IdentityIssuers issuers) =>
+        Results.Ok(issuers.All
+            .Where(issuer => issuer.Session.Enabled)
+            .Select(issuer => new SignInIssuerResponse { Name = issuer.Name, DisplayName = issuer.DisplayName })
+            .ToList());
 
     // A fetch cannot read a redirect's address, and a form the API redirected off-site breaks the page's form-action 'self'.
     private static IResult Leave(HttpContext context, string location) =>
@@ -262,7 +296,7 @@ public static class BrowserSessionEndpoints
 
     private static IResult NotConfigured() =>
         Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not Found",
-            detail: "This deployment signs nobody in through a browser session: Identity:Session:ClientId is not set.");
+            detail: "This deployment signs nobody in through a browser session with this issuer: its Session:ClientId is not set.");
 
     private static IResult ProviderUnavailable() =>
         Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Service Unavailable",

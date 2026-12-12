@@ -26,7 +26,7 @@ Authorization: Bearer <access-token>
 X-Correlation-ID: demo-correlation-id
 ```
 
-The API validates issuer, audience, signature, and expiry itself against `Identity:Authority`. Locally, mint a token from the dev Keycloak realm (client `starterapp-dev`, user `dev-user` — well-known dev credentials, see `dev/StarterApp.AppHost/Realms/`); request the resource scopes explicitly, they are optional client scopes:
+The API validates issuer, audience, signature, and expiry itself against `Identity:Authority`, or, when `Identity:Issuers` lists several issuers, against the issuer the token names, with that issuer's own keys and audience; a route that requires another issuer answers 403 (`docs/runbooks/two-issuers.md`). A browser signs in with one of them through `GET /api/auth/login?issuer=<name>`, and `GET /api/auth/issuers` lists the names it may use. Locally, mint a token from the dev Keycloak realm (client `starterapp-dev`, user `dev-user` — well-known dev credentials, see `dev/StarterApp.AppHost/Realms/`); request the resource scopes explicitly, they are optional client scopes:
 
 ```bash
 curl -s "$KEYCLOAK/realms/starterapp/protocol/openid-connect/token" \

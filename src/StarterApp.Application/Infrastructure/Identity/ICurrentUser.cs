@@ -4,7 +4,11 @@ public interface ICurrentUser
 {
     bool IsAuthenticated { get; }
 
+    // Unique across issuers: the default issuer's sub as it is, any other issuer's as "<issuer>#<sub>".
     string Subject { get; }
+
+    // The configured name of the issuer whose scheme validated the token; empty for the worker acting as a stored owner.
+    string Issuer { get; }
 
     AuthenticatedPrincipalType PrincipalType { get; }
 

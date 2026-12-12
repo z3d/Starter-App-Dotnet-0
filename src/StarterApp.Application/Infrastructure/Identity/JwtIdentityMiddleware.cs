@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
 
 namespace StarterApp.Application.Infrastructure.Identity;
 
@@ -16,7 +17,7 @@ internal sealed class JwtIdentityMiddleware
 
     public async Task InvokeAsync(HttpContext context, CurrentUserAccessor currentUserAccessor)
     {
-        var user = context.User.Identity?.IsAuthenticated == true ? Map(context.User) : null;
+        var user = context.User.Identity?.IsAuthenticated == true ? Map(context, context.User) : null;
         if (user is null)
         {
             await _next(context);
@@ -29,12 +30,28 @@ internal sealed class JwtIdentityMiddleware
             await _next(context);
     }
 
-    private static CurrentUser? Map(ClaimsPrincipal principal)
+    private static CurrentUser? Map(HttpContext context, ClaimsPrincipal principal)
     {
-        // A token without sub or tid gives no identity at all, rather than rows stamped with an empty owner.
+        var issuers = context.RequestServices?.GetService<IdentityIssuers>();
+        var issuer = issuers is null
+            ? OnlyIssuer
+            : issuers.ForScheme(context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Ticket?.AuthenticationScheme)
+              ?? issuers.ForScheme(principal.Identity?.AuthenticationType);
+        if (issuer is null)
+            return null;
+
+        // A browser session's token must come from the issuer the session signed in with.
+        if (Session.BrowserSessionMiddleware.CurrentSession(context) is { } session && (session.Issuer ?? issuers?.Default.Name ?? issuer.Name) != issuer.Name)
+            return null;
+
+        // A token without sub or a tenant gives no identity at all, rather than rows stamped with an empty owner.
         var subject = principal.FindFirstValue("sub");
-        var tenantId = principal.FindFirstValue("tid");
+        var tenantId = string.IsNullOrWhiteSpace(issuer.Options.TenantId) ? principal.FindFirstValue(issuer.TenantClaim) : issuer.Options.TenantId;
         if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(tenantId))
+            return null;
+
+        // The default issuer's subjects are stored as they are, so one that looks like another issuer's would become that person.
+        if (issuer.IsDefault && issuers is not null && issuers.All.Any(other => !other.IsDefault && subject.StartsWith(other.SubjectPrefix, StringComparison.Ordinal)))
             return null;
 
         // pty is an optional claim the deployer can add to mark a service caller. Anything else, including no claim, means User.
@@ -42,16 +59,23 @@ internal sealed class JwtIdentityMiddleware
             ? AuthenticatedPrincipalType.Service
             : AuthenticatedPrincipalType.User;
 
+        var authenticationMethods = ReadMultiValueClaim(principal, [.. issuer.AuthenticationMethodClaims]);
+        if (authenticationMethods.Any(method => issuer.MfaValues.Contains(method, StringComparer.Ordinal)))
+            authenticationMethods.Add(TwoFactorEndpointFilter.RequiredAuthenticationMethod);
+
         return new CurrentUser(
-            subject,
+            issuer.QualifySubject(subject),
             principalType,
             tenantId,
-            ReadMultiValueClaim(principal, "scp", "scope"),
-            ReadMultiValueClaim(principal, "amr"));
+            ReadMultiValueClaim(principal, [.. issuer.ScopeClaims]),
+            authenticationMethods,
+            issuer.Name);
     }
 
+    private static readonly IdentityIssuer OnlyIssuer = new(IdentityIssuers.DefaultName, isDefault: true, new IdentityIssuerOptions());
+
     // Entra sends scopes as a space-separated scp claim, Keycloak as scope. An array claim arrives either repeated or as one JSON array.
-    private static IReadOnlyList<string> ReadMultiValueClaim(ClaimsPrincipal principal, params string[] claimTypes)
+    private static List<string> ReadMultiValueClaim(ClaimsPrincipal principal, params string[] claimTypes)
     {
         var values = new List<string>();
 

@@ -7,8 +7,10 @@ public sealed class CurrentUser : ICurrentUser
         AuthenticatedPrincipalType principalType,
         string tenantId,
         IEnumerable<string> scopes,
-        IEnumerable<string>? authenticationMethods = null)
+        IEnumerable<string>? authenticationMethods = null,
+        string? issuer = null)
     {
+        Issuer = issuer ?? string.Empty;
         Subject = subject;
         PrincipalType = principalType;
         TenantId = tenantId;
@@ -25,6 +27,8 @@ public sealed class CurrentUser : ICurrentUser
     public bool IsAuthenticated => !string.IsNullOrEmpty(Subject);
 
     public string Subject { get; }
+
+    public string Issuer { get; }
 
     public AuthenticatedPrincipalType PrincipalType { get; }
 

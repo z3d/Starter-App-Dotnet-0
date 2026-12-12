@@ -83,7 +83,7 @@ public class ApiConventionTests : ConventionTestBase
             "A route outside WebAppHosting.ServerPathPrefixes would be skipped by payload capture and shadowed by the web app's shell; add its prefix there:\n" + string.Join("\n", failures));
     }
 
-    // The probes, the browser's error and event intake, and the browser session's sign-in and sign-out, which all work before sign-in.
+    // The probes, the browser's error and event intake, and the browser session's sign-in, its issuers and sign-out, which all work before sign-in.
     private static readonly HashSet<string> AnonymousProbePaths = new(StringComparer.Ordinal)
     {
         "/health/liveness", "/health/readiness",
@@ -91,6 +91,7 @@ public class ApiConventionTests : ConventionTestBase
         StarterApp.Application.Infrastructure.Identity.Session.BrowserSessionEndpoints.LoginPath,
         StarterApp.Application.Infrastructure.Identity.Session.BrowserSessionEndpoints.CallbackPath,
         StarterApp.Application.Infrastructure.Identity.Session.BrowserSessionEndpoints.LogoutPath,
+        StarterApp.Application.Infrastructure.Identity.Session.BrowserSessionEndpoints.IssuersPath,
     };
 
     [Fact]

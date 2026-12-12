@@ -14,7 +14,8 @@ Endpoints live in `src/StarterApp.Api/Endpoints/`, one `IEndpointDefinition` per
 
 - Every `/api/v1` group calls `.RequireAuthorization()` — the API validates OIDC/JWT bearer tokens itself.
 - Every route declares `.RequireScope("{area}:read|write")`.
-- Every non-GET route also calls `.SecuredBy2Fa()` (the validated token's `amr` claim must include `mfa`).
+- Every non-GET route also calls `.SecuredBy2Fa()` (the validated token's `amr` claim must include `mfa`, or whatever the issuer's `MfaValues` name in its `AuthenticationMethodClaims`).
+- A route or group that is for one kind of user only calls `.RequireIssuer("<issuer name>")`; another issuer's valid token gets 403, and a name that is not configured stops start-up. The sample's routes require no issuer (`docs/runbooks/two-issuers.md`).
 - Every handler binds a `CancellationToken` and forwards it to `mediator.SendAsync`.
 - Health/liveness probes stay anonymous — orchestrator probes carry no bearer token.
 - Handlers are `private static`, dispatch to the mediator, and shape the HTTP result — nothing else. A query returning `null` becomes `Results.NotFound()`.

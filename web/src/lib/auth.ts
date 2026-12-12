@@ -37,8 +37,20 @@ function here(): string {
   return window.location.pathname + window.location.search
 }
 
-export function signIn(returnTo: string = here(), extra: Record<string, string> = {}): void {
-  const query = new URLSearchParams({ returnTo, ...extra })
+// With several issuers the person picks one; it is remembered for this tab, so signing in again or stepping up goes back to it.
+const issuerKey = 'starterapp.issuer'
+
+export function rememberedIssuer(): string | undefined {
+  return window.sessionStorage.getItem(issuerKey) ?? undefined
+}
+
+export function signIn(
+  returnTo: string = here(),
+  extra: Record<string, string> = {},
+  issuer: string | undefined = rememberedIssuer(),
+): void {
+  if (issuer) window.sessionStorage.setItem(issuerKey, issuer)
+  const query = new URLSearchParams({ returnTo, ...extra, ...(issuer ? { issuer } : {}) })
   browser.go(`/api/auth/login?${query.toString()}`)
 }
 

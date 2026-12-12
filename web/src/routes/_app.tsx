@@ -1,8 +1,7 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
-import { useEffect } from 'react'
 import { AppShell } from '@/components/app-shell'
 import { FullPageStatus } from '@/components/full-page-status'
-import { signIn } from '@/lib/auth'
+import { SignInChoice } from '@/components/sign-in-choice'
 import { useSession } from '@/lib/session'
 
 // Every authenticated screen lives under this pathless layout route. A visitor with no session is
@@ -15,10 +14,6 @@ export const Route = createFileRoute('/_app')({
 function AuthenticatedLayout() {
   const { status, reload } = useSession()
 
-  useEffect(() => {
-    if (status === 'signed-out') signIn()
-  }, [status])
-
   if (status === 'unavailable')
     return (
       <FullPageStatus
@@ -27,6 +22,7 @@ function AuthenticatedLayout() {
         action={{ label: 'Try again', onClick: () => void reload() }}
       />
     )
+  if (status === 'signed-out') return <SignInChoice />
   if (status !== 'signed-in') return <FullPageStatus title="Redirecting to sign in…" />
 
   return (

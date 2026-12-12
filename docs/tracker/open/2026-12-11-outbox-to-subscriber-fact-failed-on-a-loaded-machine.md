@@ -9,3 +9,5 @@
 Four other worktrees' Aspire stacks were running at the time, and two of their `servicebus-mssql` containers had also exited 137. After the stack was removed by name, the fact passed alone in 50 seconds, and the whole AppHost suite then passed 32 of 32.
 
 The cause is unconfirmed. The Service Bus emulator's SQL container losing its databases under load fits what was seen, but it was not reproduced on a quiet machine, and nothing here shows whether the commits under test played a part (none of them touches the outbox, the Functions host or Service Bus).
+
+Seen again on 2026-12-12 on branch `two-issuers` (the two-issuer identity change, which touches neither the outbox, the Functions host nor Service Bus), with six other worktrees' stacks in the 8 GB Podman VM: in the full opt-in run it timed out waiting for the subscriber's capture; run alone on the same persistent stack it failed at `Assert.NotNull(processedOnUtc)`, and that stack's `servicebus-mssql` logged the same `Failed to open the explicitly specified database 'SbMessageContainerDatabase00001'`. After the stack was removed by name it passed alone in 7 seconds. The cause is still unconfirmed.

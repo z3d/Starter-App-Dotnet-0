@@ -12,7 +12,6 @@ public sealed class JwtIdentityOptions
     // Where to fetch discovery when that is not the public issuer address. The issuer is still Authority.
     public string? MetadataAddress { get; set; }
 
-    [Required(AllowEmptyStrings = false)]
     public string Audience { get; set; } = string.Empty;
 
     // False only for the local Keycloak over plain http. Options validation rejects false anywhere else.
