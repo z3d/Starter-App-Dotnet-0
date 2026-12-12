@@ -128,16 +128,9 @@ public sealed class AzureBlobPayloadArchiveStore : IPayloadArchiveStore
             if (!PayloadBlobNaming.TryGetBlobMinute(blob.Name, out var blobMinuteUtc) || blobMinuteUtc >= cutoffUtc)
                 continue;
 
-            try
-            {
-                var response = await _containerClient.DeleteBlobIfExistsAsync(blob.Name, cancellationToken: cancellationToken);
-                if (response.Value)
-                    deleted++;
-            }
-            catch (RequestFailedException ex) when (ex.ErrorCode == "BlobNotFound")
-            {
-                // Another cleanup run has already removed it.
-            }
+            var response = await _containerClient.DeleteBlobIfExistsAsync(blob.Name, cancellationToken: cancellationToken);
+            if (response.Value)
+                deleted++;
         }
 
         return (deleted, false);
