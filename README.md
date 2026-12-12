@@ -2,7 +2,7 @@
 
 A production-grade template for a .NET 10 service: a layered monolith with CQRS and DDD over PostgreSQL, orchestrated locally by .NET Aspire, with domain events published through a transactional outbox to Azure Service Bus and consumed by Azure Functions, and a React web app that signs in with OIDC and calls the API through a generated client. Licensed under the MIT License; see [LICENSE](LICENSE).
 
-It is maintained by AI agents, so it favours mechanical rules over architectural taste. The convention tests under `tests/StarterApp.Tests/Conventions/` are the authority on structure; [AGENTS.md](AGENTS.md) holds the rules they cannot enforce; [docs/DECISIONS.md](docs/DECISIONS.md) records why each notable choice was made and what would justify revisiting it. A project derived from this template prunes the sample domain and every capability its first module does not use ([docs/DERIVATION-PRUNING.md](docs/DERIVATION-PRUNING.md)).
+It is maintained by AI agents, so it favours mechanical rules over architectural taste. The convention tests under `tests/StarterApp.Tests/Conventions/` are the authority on structure; [AGENTS.md](AGENTS.md) holds the rules they cannot enforce; [docs/decisions/](docs/decisions/) records why each notable choice was made and what would justify revisiting it, one file per decision, with those from before 2026-12-01 in the frozen [docs/DECISIONS.md](docs/DECISIONS.md). A project derived from this template prunes the sample domain and every capability its first module does not use ([docs/DERIVATION-PRUNING.md](docs/DERIVATION-PRUNING.md)).
 
 If the template saves you time, you can [sponsor its upkeep](https://github.com/sponsors/z3d). A derived project drops this line.
 
@@ -37,9 +37,9 @@ The sample domain is owner-scoped end to end: products, customers and orders bel
 |---|---|
 | Is this structure allowed? | `tests/StarterApp.Tests/Conventions/`, one test file per concern |
 | What can the compiler and the tests not catch? | [AGENTS.md](AGENTS.md), with the traps that cost a session, and the rules for each area under `.claude/rules/` (backend, web, the recorded decisions' re-add triggers) |
-| Why was it done this way? | [docs/DECISIONS.md](docs/DECISIONS.md) |
+| Why was it done this way? | [docs/decisions/](docs/decisions/), one file per decision; decisions before 2026-12-01 in [docs/DECISIONS.md](docs/DECISIONS.md), which is frozen |
 | How do I write a handler, an entity, an endpoint, a test? | `.claude/skills/`, with pinned exemplars under `docs/exemplars/` |
-| What is still open? | [docs/ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md), with dated records under `docs/reviews/` |
+| What is still open? | [docs/tracker/open/](docs/tracker/open/), one file per piece of open work or defect; entries before 2026-12-01 in [docs/ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md), which is frozen, with dated records under `docs/reviews/` |
 
 ## What it demonstrates
 
@@ -77,7 +77,7 @@ starterapp/
 │   ├── StarterApp.AppHost.Tests/    # Aspire end-to-end tests
 │   └── k6/                          # Performance gate
 ├── dast/                            # OWASP ZAP scan and its seed
-├── docs/                            # Getting started, API reference, decisions, derivation pruning, runbooks, investigations, exemplars, review records
+├── docs/                            # Getting started, API reference, decisions, the tracker, derivation pruning, runbooks, investigations, exemplars, review records
 ├── scripts/                         # Smoke test, dev scripts, reporting SQL
 └── .claude/                         # Skills, path-scoped rules, reviewer agents, hooks and the review workflow for the agents that maintain this repository
 ```
@@ -97,8 +97,8 @@ CI checks formatting in a `format` job beside the build, and builds once: on a s
 - **[Getting started](docs/GETTING-STARTED.md)**: prerequisites, running the stack, migrations, tests, image builds and publishing to Azure
 - **[API endpoints](docs/API-ENDPOINTS.md)**: every Minimal API endpoint with examples and how to mint a dev token
 - **[Rules of the codebase](AGENTS.md)**: what agents and people must follow, and where each subsystem is documented
-- **[Recorded decisions](docs/DECISIONS.md)**: why each notable choice was made and what would justify revisiting it
+- **[Recorded decisions](docs/decisions/)**: why each notable choice was made and what would justify revisiting it, one file per decision; those from before 2026-12-01 are in the frozen [docs/DECISIONS.md](docs/DECISIONS.md)
 - **[Derivation pruning](docs/DERIVATION-PRUNING.md)**: turning this template into a project
-- **[Architecture review](docs/ARCHITECTURE_REVIEW.md)**: open findings and accepted limitations, with dated records under `docs/reviews/`
+- **[The tracker](docs/tracker/)**: open work and defects found in `open/`, closed ones in `done/`; entries from before 2026-12-01 are in the frozen [docs/ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md), with dated review records under `docs/reviews/`
 - **[Runbooks](docs/runbooks/)**: replaying an event, a scheduled job that failed or did not run
 - **[The web app](web/README.md)**: the workspace, the generated client and the browser tests; deployed, the API serves it
