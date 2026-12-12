@@ -1,4 +1,4 @@
-# Trial derivation, by hand and then by script, 2026-12-11 to 2026-12-12
+# Trial derivation by hand, 2026-12-11 to 2026-12-12
 
 Scope: the outside reviewer's finding 4, that the derived-project rules had never run on a real derived tree. This record follows `.claude/skills/derivation/SKILL.md` once, by hand, from template commit `dbb89c1` into a scratch copy, for an invented project called `Trial` whose first module, `Billing`, is the pinned exemplar module from `tests/StarterApp.Tests/SyntheticModules/Modules/Billing` promoted into production code. It says, step by step, what the skill said, what had to be done, and where the skill, the pruning guide, the tests or the exemplar were silent, wrong or ambiguous. Each such place is a numbered stall (S1, S2 and so on); the "Fixed in the template" section says which commit closes which stall.
 
@@ -78,7 +78,7 @@ The integration tests that still failed were moved onto the module or the platfo
 
 Then, on the hand tree: `dotnet format --verify-no-changes` clean, the build without errors, the test project 1,263 passed, 0 failed, 6 skipped (the template-only proofs), the AppHost tests 27 passed and 5 skipped (the opt-in Aspire facts), and the web checks as above. Every `[DerivedProjectFact]` and `[RenamedProjectFact]` ran.
 
-- **S28, found replaying the hand run onto the fixed template.** `DerivedProject_WithAModule_MustNotKeepTheSampleDomainProject` failed after `git rm` had deleted the Domain project, because the earlier build left its `bin` and `obj` folders and the rule looked for the folder.
+- **S28, found when the hand run's changes were replayed onto the fixed template.** `DerivedProject_WithAModule_MustNotKeepTheSampleDomainProject` failed after `git rm` had deleted the Domain project, because the earlier build left its `bin` and `obj` folders and the rule looked for the folder.
 
 ## Fixed in the template
 
@@ -100,26 +100,32 @@ One commit each, on branch `trial-derivation`:
 | `e53b96e` The Reconstitute proof is template-only too | the test sweep |
 | `d24d6ca` The sample Domain project rule looks for the project file, not the folder | S28 |
 
-Not fixed here, each an open tracker entry: the four rules that still check only the Domain project or `ApplicationDbContext` (the rest of S16, `docs/tracker/open/2026-12-12-module-domain-escapes-some-domain-rules.md`) and the teaching rule's blind spot for `Order` and `Product` (S27, `docs/tracker/open/2026-12-12-teaching-rule-misses-sample-names-shared-with-members.md`). Inherent to deriving, not fixable in the template: the first module, the pruning and the teaching rewrite are design and prose, which a script can replay but not produce (below).
+Not fixed here, each an open tracker entry: the four rules that still check only the Domain project or `ApplicationDbContext` (the rest of S16, `docs/tracker/open/2026-12-12-module-domain-escapes-some-domain-rules.md`) and the teaching rule's blind spot for `Order` and `Product` (S27, `docs/tracker/open/2026-12-12-teaching-rule-misses-sample-names-shared-with-members.md`). Inherent to deriving, not fixable in the template: the first module, the pruning and the teaching rewrite are design and prose, written by whoever derives.
 
 The later-commits fixes were tried by hand: a scratch template repository with a second commit that changed `docs/media/starterapp-walkthrough.mp4` and a lock file, and a renamed copy of the first commit. The skill's old command failed on the video ("patch does not apply"); with `--binary` the video applied under its renamed path, byte for byte; with the lock files excluded, no lock hunk arrived.
 
-## The script and the CI job
+## Second walk, on the merged session-encryption and two-issuer work
 
-`scripts/derivation/trial-derivation.sh` replays this derivation from any commit: it mechanises the copy, the template commit record, the rename (paths, text, the spaced name, the migration lines, the lock files, then `dotnet format` and the rename and migration rules) and the four decision files, and replays the first module, the pruning and the teaching material from three patches and a deletion list recorded from the hand run (`scripts/derivation/trial/`). It then runs format verify, the build and the fast suite, which holds every derived-project rule and the consistency cohorts, fails if any derived-project rule is skipped, and with `--full` runs both test projects and the web checks. `TrialDerivationScriptTests` holds its step names to the skill's order of work. `.github/workflows/trial-derivation.yml` runs it without `--full` on every pull request and push to main, weekly and on demand.
+On 12 December the walk was repeated from the merge of this work with browser session encryption and the API trusting more than one issuer. The prune and teaching steps were re-walked by the skill and the guide onto the new code; three stalls were found and fixed (S29 was about the replay script and went with it):
 
-The script itself found three faults in its first runs, fixed in `fd2b5c7`: the deletion list was taken with rename detection on and missed seven files; the per-file rename loop took most of two hours on the loaded machine; and its summary looked for the wrong logger line.
+| Commit | Closes |
+|---|---|
+| `5224869` The two-issuer tests prove identity on the platform's route, table and scopes | S30: the new identity tests called `/api/v1/products` and `/api/v1/customers`, read the `customers` table and guarded stand-in routes with `orders:*`; they now use the settings route, `tenant_settings` and the settings scopes. The two facts that prove owner scoping and a keyed create across issuers stay on the sample |
+| `1d6ab43` The session-encryption facts read through the settings route, not the sample's | S31: two new browser-session facts read `/api/v1/products` |
+| `2870dd0` The pruning guide says what of the session, Key Vault and two-issuer work stays | S32: the guide was silent on whether the new work was sample or platform, on the second dev realm's sample scopes, and on the new tests tied to owner scoping and the keyed create |
 
-What the script cannot do: write the module, decide what to prune, or rewrite prose. Those parts are replayed, so a template change to a file they touch makes the script fail at that step until someone re-walks it by the skill and records it again (`--until`, `git apply --3way` of the old patch, `--record`). That re-walk is the point of the job; the patches are the cost of it.
+On the re-walked tree the fast suite passed with all 15 derived-project facts run (1,099 passed, 6 template-only skipped). The full run then found S31; with it fixed in the tree, the run was stopped there by the decision below, so no full totals on the merged tree are claimed.
+
+## A script that replayed this walk, built and removed
+
+A script and a CI job that replayed this walk, mechanising the copy, the rename and the decisions and replaying the module, the pruning and the teaching steps from patches recorded from it, were built on 11 and 12 December 2026 and removed on 12 December by the owner's decision (`docs/decisions/2026-12-12-the-fresh-derivation-is-walked-by-hand-not-replayed.md`), by revert, so the history shows them. The recordings stopped applying at the first merge that touched files they patched; real derivations of ten products have gone smoothly; what was worth keeping is this walk and the fixes it found. The fresh path is therefore proven by this one recorded walk and by the derived-project tests in each real derived project, and is not re-run automatically.
 
 ## Totals
 
 | | Wall clock |
 |---|---|
 | Hand run, copy to a derived tree with every check green | about 8 hours across two days, including an hour lost to an expired login and the container engine answering slowly under a load average of up to 34 |
-| Script, without `--full`, from `fd2b5c7` | 205 s |
-| Script, with `--full`, from `a294658` | 295 s |
 
-In the derived tree the script builds: the fast suite 1,035 passed, 0 failed, 6 skipped; with `--full`, the test project 1,268 passed, 0 failed, 6 skipped (integration tests on PostgreSQL in Podman), the AppHost tests 27 passed and 5 skipped (the Aspire end-to-end facts, which need `TRIAL_ASPIRE_TESTS=true` and were not opted into), and the web app's format check, lint and typecheck clean and its 739 tests passed. The 15 derived-project facts (8 in `ModuleConventionTests`, 4 in `DerivationConventionTests`, 3 in `DerivationRecordsConventionTests`) all ran and passed; the 6 skipped are the `[TemplateOnlyFact]` proofs, each with its reason. In the template the same 15 are skipped and the 6 run.
+In the hand-derived tree: the test project 1,263 passed, 0 failed, 6 skipped; the AppHost tests 27 passed and 5 skipped (the Aspire end-to-end facts, not opted into); the web app's format check, lint and typecheck clean and its 739 tests passed. The 15 derived-project facts (8 in `ModuleConventionTests`, 4 in `DerivationConventionTests`, 3 in `DerivationRecordsConventionTests`) all ran and passed; the 6 skipped are the `[TemplateOnlyFact]` proofs, each with its reason. In the template the same 15 are skipped and the 6 run.
 
-Stalls found: 28 in the hand run and the replay (S1 to S28), 10 in the web part (W1 to W10) and 7 in the perf and security harness (K1 to K7). Fixed in the template: all but the two tracked above.
+Stalls found: 28 in the first walk (S1 to S28), 10 in the web part (W1 to W10), 7 in the perf and security harness (K1 to K7) and 3 in the second walk (S30 to S32). Fixed in the template: all but the two tracked above.
