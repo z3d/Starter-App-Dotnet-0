@@ -27,10 +27,8 @@ src/Trial.Application/Infrastructure/Caching/CacheTombstone.cs
 src/Trial.Application/Infrastructure/Caching/CachingBehavior.cs
 src/Trial.Application/Infrastructure/Caching/ICacheInvalidator.cs
 src/Trial.Application/Infrastructure/Caching/ICacheable.cs
-src/Trial.Application/Infrastructure/Caching/IPipelineBehavior.cs
 src/Trial.Application/Infrastructure/Caching/NullCacheInvalidator.cs
 src/Trial.Application/Infrastructure/Caching/OwnerScopedCacheKey.cs
-src/Trial.Application/Infrastructure/Caching/RequestHandlerDelegate.cs
 src/Trial.Application/Infrastructure/FeatureToggles/ConfigurationFeatureToggles.cs
 src/Trial.Application/Infrastructure/FeatureToggles/DeclaredFeatureToggles.cs
 src/Trial.Application/Infrastructure/FeatureToggles/FeatureDisabledException.cs
@@ -72,7 +70,6 @@ src/Trial.Application/Validators/DeleteCustomerCommandValidator.cs
 src/Trial.Application/Validators/DeleteProductCommandValidator.cs
 src/Trial.Application/Validators/GetAllProductsQueryValidator.cs
 src/Trial.Application/Validators/GetCustomerQueryValidator.cs
-src/Trial.Application/Validators/GetCustomersQueryValidator.cs
 src/Trial.Application/Validators/GetOrderByIdQueryValidator.cs
 src/Trial.Application/Validators/GetOrdersByCustomerQueryValidator.cs
 src/Trial.Application/Validators/GetOrdersByStatusQueryValidator.cs
@@ -84,14 +81,12 @@ src/Trial.Domain/Entities/Customer.cs
 src/Trial.Domain/Entities/Order.cs
 src/Trial.Domain/Entities/OrderItem.cs
 src/Trial.Domain/Entities/Product.cs
-src/Trial.Domain/Entities/TenantSettings.cs
 src/Trial.Domain/Enums/OrderStatus.cs
 src/Trial.Domain/Events/OrderCreatedDomainEvent.cs
 src/Trial.Domain/Events/OrderStatusChangedDomainEvent.cs
 src/Trial.Domain/GlobalUsings.cs
 src/Trial.Domain/Trial.Domain.csproj
 src/Trial.Domain/packages.lock.json
-src/Trial.Functions/Orders/InventoryReservationFunction.cs
 src/Trial.Functions/Orders/OrderConfirmationEmailFunction.cs
 src/Trial.Functions/Orders/OrderEventReference.cs
 tests/Trial.Tests/Application/CommandValidatorBoundaryTests.cs
@@ -137,10 +132,8 @@ tests/Trial.Tests/Infrastructure/HealthChecks/DistributedCacheHealthCheckRegistr
 tests/Trial.Tests/Infrastructure/Identity/OwnerAuthorizationWriteGuardTests.cs
 tests/Trial.Tests/Infrastructure/Identity/OwnerOnlyPolicyTests.cs
 tests/Trial.Tests/Infrastructure/OwnerAuthorizationBehaviorTests.cs
-tests/Trial.Tests/Integration/AssistantRecordings/finds.json
 tests/Trial.Tests/Integration/AssistantRecordings/proposal.json
 tests/Trial.Tests/Integration/AssistantRecordings/read-orders.json
-tests/Trial.Tests/Integration/AssistantRecordings/thinking-then-find.json
 tests/Trial.Tests/Integration/CreateOrderConcurrencyIntegrationTests.cs
 tests/Trial.Tests/Integration/CustomerApiTests.cs
 tests/Trial.Tests/Integration/IdempotentOrderApiTests.cs

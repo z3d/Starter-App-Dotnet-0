@@ -89,7 +89,7 @@ if [ $record -eq 1 ]; then
   out="$target/recorded"
   rm -rf "$out" && mkdir -p "$out"
   git -C "$target" add -A >/dev/null
-  git -C "$target" diff --cached --no-renames --name-only --diff-filter=D decided -- . ':!recorded' > "$out/deleted.txt"
+  git -C "$target" diff --cached --name-only --diff-filter=D decided -- . ':!recorded' > "$out/deleted.txt"
   git -C "$target" diff --cached --binary --no-renames --diff-filter=d decided -- \
     'src/*/Modules/**' 'src/*.DbMigrator/Scripts/**' 'tests/*/Conventions/ModuleRegistry.cs' 'src/*.Application/Infrastructure/ApplicationServiceExtensions.cs' \
     > "$out/1-first-module.patch"
@@ -120,13 +120,15 @@ stop_here
 step "Rename StarterApp, starterapp and STARTERAPP_ everywhere but frozen history"
 frozen='^(docs/DECISIONS\.md|docs/ARCHITECTURE_REVIEW\.md|docs/reviews/|docs/tracker/done/)'
 cd "$target"
-git grep -lIzE 'StarterApp|starterapp|STARTERAPP|Starter App' -- . ':!docs/DECISIONS.md' ':!docs/ARCHITECTURE_REVIEW.md' ':!docs/reviews' ':!docs/tracker/done' |
-  xargs -0 sed -i.bak -e "s/StarterApp/$App/g" -e "s/starterapp/$app/g" -e "s/STARTERAPP/$APP/g" -e "s/Starter App/$App/g"
-find . -name '*.bak' -not -path './.git/*' -delete
 git ls-files | grep -E 'StarterApp|starterapp|STARTERAPP' | grep -Ev "$frozen" | while IFS= read -r path; do
   renamed=$(printf '%s' "$path" | sed -e "s/StarterApp/$App/g" -e "s/starterapp/$app/g" -e "s/STARTERAPP/$APP/g")
   mkdir -p "$(dirname "$renamed")"
-  mv "$path" "$renamed"
+  git mv -k "$path" "$renamed"
+done
+git ls-files | grep -Ev "$frozen" | while IFS= read -r path; do
+  [ -f "$path" ] && grep -Iq . "$path" 2>/dev/null || continue
+  grep -qE 'StarterApp|starterapp|STARTERAPP|Starter App' "$path" || continue
+  sed -i.bak -e "s/StarterApp/$App/g" -e "s/starterapp/$app/g" -e "s/STARTERAPP/$APP/g" -e "s/Starter App/$App/g" "$path" && rm -f "$path.bak"
 done
 find . -type d -empty -not -path './.git/*' -delete
 ledger="src/$App.DbMigrator/Scripts/applied.sha256"
@@ -199,7 +201,7 @@ dotnet build -v q -nologo
 # The fast suite holds the derived-project rules (ModuleConventionTests, DerivationConventionTests,
 # DerivationRecordsConventionTests, TeachingMaterialConventionTests) and the consistency cohorts; none may be skipped here.
 dotnet test "tests/$App.Tests" --no-build --filter "Category!=Integration" --logger "console;verbosity=normal" > .fast.log 2>&1 || { grep -E '^ +Failed |Error Message|^(Passed|Failed)!' -A3 .fast.log; exit 1; }
-grep -E '^ *(Total tests|Passed|Failed|Skipped):' .fast.log
+grep -E '^(Passed|Failed)!' .fast.log
 echo "derived-project facts run: $(grep -cE '^ +Passed .*\.(DerivedProject_|ModulesWithNoData_|EveryModule_|TypesOutsideAModule_|ModuleDbContexts_|ApplicationDbContext_MustNot|SqlLiterals_|ContractTypes_|ModuleIntegrationEvents_)' .fast.log)"
 if grep -E '^ +Skipped .*\.(DerivationConventionTests|ModuleConventionTests|DerivationRecordsConventionTests)\.' .fast.log; then
   echo "trial-derivation: a derived-project rule was skipped in the derived tree" >&2
