@@ -7,7 +7,9 @@ the project: they copy its shapes, keep its rules, and route new work through it
 
 Pruning is one step of deriving a project; the whole order of work (copy, rename, record the template
 commit, the four decisions only a person makes, the first module, this pruning, the teaching material)
-is in `.claude/skills/derivation/SKILL.md`.
+is in `.claude/skills/derivation/SKILL.md`. Nothing replays that order of work automatically: the derived-project
+tests hold each step in the derived project itself, and the path was walked once by hand, with every stall fixed
+(`docs/reviews/REVIEW-2026-12-12-trial-derivation.md`).
 
 ## When
 

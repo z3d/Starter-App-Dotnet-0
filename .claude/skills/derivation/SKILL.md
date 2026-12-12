@@ -43,6 +43,7 @@ Which parts apply: a **new derivation** follows the rules, the order of work and
 | Module rules | `ModuleConventionTests` |
 | Pruned | `DerivationConventionTests` |
 | Teaching material rewritten | `TeachingMaterialConventionTests` |
+| The whole order of work | These tests, run in the derived project at its derivation and at every template merge; no script or CI job replays it. It was walked once by hand, with every stall fixed: `docs/reviews/REVIEW-2026-12-12-trial-derivation.md` (`docs/decisions/2026-12-12-the-fresh-derivation-is-walked-by-hand-not-replayed.md`) |
 
 ## Taking later template commits
 
