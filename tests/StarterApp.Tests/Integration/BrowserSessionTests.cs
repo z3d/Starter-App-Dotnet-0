@@ -478,17 +478,17 @@ public class BrowserSessionTests
         Assert.Null(await StoredValueAsync(state));
         AssertHoldsNone(await StoredValueAsync(cookie), rig.Provider.LastAccessToken!, "refresh-1", "AccessToken");
 
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
 
         rig.Clock.Advance(TimeSpan.FromMinutes(4.5));
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
         Assert.Equal(2, rig.Provider.Issued);
         AssertHoldsNone(await StoredValueAsync(cookie), rig.Provider.LastAccessToken!, "refresh-2", "AccessToken");
 
         using var signOut = new HttpRequestMessage(HttpMethod.Post, BrowserSessionEndpoints.LogoutPath) { Content = new FormUrlEncodedContent(new Dictionary<string, string>()) };
         signOut.Headers.Add(BrowserSessionEndpoints.CsrfHeader, await rig.CsrfTokenAsync());
         Assert.Equal(HttpStatusCode.Redirect, (await rig.Client.SendAsync(signOut)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
     [Fact]
@@ -514,11 +514,11 @@ public class BrowserSessionTests
             Assert.Equal(1, await command.ExecuteNonQueryAsync());
         }
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
         Assert.Null(await StoredValueAsync(cookie));
 
         await rig.SignInAsync();
-        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
     private static string SessionCookie(HttpResponseMessage callback) =>
