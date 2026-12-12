@@ -44,8 +44,9 @@ public class DerivationConventionTests : ConventionTestBase
 
     internal static List<string> SampleDomainProjectLeftovers(string repoRoot, string appPrefix)
     {
+        // The project file, not the folder: a build leaves bin and obj behind after the project is deleted.
         var project = Path.Combine("src", appPrefix + ".Domain");
-        return Directory.Exists(Path.Combine(repoRoot, project)) ? [project] : [];
+        return File.Exists(Path.Combine(repoRoot, project, appPrefix + ".Domain.csproj")) ? [project] : [];
     }
 
     [DerivedProjectFact]
@@ -98,7 +99,9 @@ public class DerivationConventionTests : ConventionTestBase
         try
         {
             Assert.Empty(SampleDomainProjectLeftovers(root, "Derived"));
-            Directory.CreateDirectory(Path.Combine(root, "src", "Derived.Domain"));
+            Directory.CreateDirectory(Path.Combine(root, "src", "Derived.Domain", "obj"));
+            Assert.Empty(SampleDomainProjectLeftovers(root, "Derived"));
+            File.WriteAllText(Path.Combine(root, "src", "Derived.Domain", "Derived.Domain.csproj"), "<Project />");
             Assert.Equal([Path.Combine("src", "Derived.Domain")], SampleDomainProjectLeftovers(root, "Derived"));
             Assert.Empty(SampleDomainProjectLeftovers(root, "Other"));
         }
@@ -134,6 +137,21 @@ public class DerivationConventionTests : ConventionTestBase
         Assert.Contains(derived, IsModuleType);
         Assert.Equal([typeof(SyntheticDerivation.Customer).FullName!, typeof(SyntheticDerivation.OrderCreatedDomainEvent).FullName!], SampleLeftovers(derived));
         Assert.Equal(["IOwnerScopedRequest"], SupportNoModuleUses(derived));
+    }
+}
+
+// The mirror of DerivedProjectFact: a proof over the template's own sample, which a derived project prunes at its first module.
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class TemplateOnlyFactAttribute : FactAttribute
+{
+    public const string NotApplicable =
+        "Not applicable in a derived project: it proves a rule on the template's sample, which the first module pruned; the rule itself runs on the project's own code (docs/DERIVATION-PRUNING.md).";
+
+    public TemplateOnlyFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
+    {
+        if (DerivedProjectFactAttribute.HasModules)
+            Skip = NotApplicable;
     }
 }
 

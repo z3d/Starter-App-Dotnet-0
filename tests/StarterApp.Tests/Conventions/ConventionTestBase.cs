@@ -3,18 +3,19 @@ namespace StarterApp.Tests.Conventions;
 public abstract class ConventionTestBase
 {
     protected static readonly Assembly SharedKernelAssembly = typeof(AggregateRoot).Assembly;
-    protected static readonly Assembly DomainAssembly = typeof(Product).Assembly;
+    // The sample's Domain project, while the template has one; a derived project deletes it at its first module.
+    protected static readonly Assembly? DomainAssembly = LoadIfPresent(typeof(AggregateRoot).Assembly.GetName().Name!.Split('.')[0] + ".Domain");
     protected static readonly Assembly ApplicationAssembly = typeof(StarterApp.Application.IApplicationMarker).Assembly;
     protected static readonly Assembly HostAssembly = typeof(StarterApp.Api.IApiMarker).Assembly;
 
     // Both hosts run the application project; the web host adds Program and the endpoints.
     protected static IEnumerable<Type> ApplicationTypes() => ApplicationAssembly.GetTypes().Concat(HostAssembly.GetTypes());
     protected static readonly Assembly DbMigratorAssembly = typeof(DatabaseMigrationEngine).Assembly;
-    protected static readonly Assembly FunctionsAssembly = typeof(StarterApp.Functions.OrderConfirmationEmailFunction).Assembly;
+    protected static readonly Assembly FunctionsAssembly = typeof(StarterApp.Functions.MessageSettlement).Assembly;
     protected static readonly Assembly ServiceDefaultsAssembly = typeof(Microsoft.Extensions.Hosting.Extensions).Assembly;
 
-    protected static readonly Assembly[] CoreProductionAssemblies =
-    [
+    protected static readonly Assembly[] CoreProductionAssemblies = new[]
+    {
         ApplicationAssembly,
         HostAssembly,
         SharedKernelAssembly,
@@ -22,7 +23,34 @@ public abstract class ConventionTestBase
         DbMigratorAssembly,
         FunctionsAssembly,
         ServiceDefaultsAssembly
-    ];
+    }.OfType<Assembly>().ToArray();
+
+    private static Assembly? LoadIfPresent(string name)
+    {
+        try
+        {
+            return Assembly.Load(new AssemblyName(name));
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    // The domain is every type in a Domain namespace: the sample's Domain project, a module's Domain folder, the platform's own.
+    protected static bool IsDomainType(Type type) =>
+        type.Namespace?.Split('.').Contains("Domain") == true && CoreProductionAssemblies.Contains(type.Assembly);
+
+    protected static IEnumerable<Type> DomainTypes() =>
+        new[] { ApplicationAssembly, DomainAssembly }.OfType<Assembly>().SelectMany(assembly => assembly.GetTypes()).Where(IsDomainType);
+
+    protected static IEnumerable<Type> DomainEntityTypes() => DomainTypes()
+        .Where(t => t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t) &&
+                    !typeof(IDomainEvent).IsAssignableFrom(t) && !typeof(Exception).IsAssignableFrom(t));
+
+    protected static IEnumerable<Type> DomainEventTypes() => CoreProductionAssemblies
+        .SelectMany(assembly => assembly.GetTypes())
+        .Where(t => t.IsClass && !t.IsAbstract && t.GetInterfaces().Any(i => i == typeof(IDomainEvent)));
 
     protected static bool IsCompilerGenerated(Type type)
     {

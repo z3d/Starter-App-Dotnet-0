@@ -31,7 +31,7 @@ public partial class ProjectLayoutConventionTests : ConventionTestBase
     {
         var application = ApplicationAssembly.GetName().Name;
 
-        Assert.All(new[] { SharedKernelAssembly, DomainAssembly }, assembly =>
+        Assert.All(new[] { SharedKernelAssembly, DomainAssembly }.OfType<Assembly>(), assembly =>
             Assert.Contains(assembly.GetCustomAttributes<InternalsVisibleToAttribute>(), attribute => attribute.AssemblyName == application));
     }
 

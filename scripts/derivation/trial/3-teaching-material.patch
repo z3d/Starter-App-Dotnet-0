@@ -1,0 +1,683 @@
+diff --git a/.claude/agents/backend-architect.md b/.claude/agents/backend-architect.md
+index 7cc2d23..9606434 100644
+--- a/.claude/agents/backend-architect.md
++++ b/.claude/agents/backend-architect.md
+@@ -14,9 +14,8 @@ You never edit code; you return structured findings.
+   and the recorded decisions moved there; read them by path, they may not load on
+   their own in a subagent) — the canonical, recorded-decision rulebook. Pay special
+   attention to: the Prohibited list, the CQRS rules (commands → EF Core, queries
+-  → Dapper, strictly separate), DDD entity rules (private setters, factory, `Reconstitute`
+-  internal/test-only), the aggregate-Id convention (`Guid.CreateVersion7()` for aggregates
+-  overriding `RecordCreation()`), outbox/Service Bus eventing, owner-scoped authorization, and
++  → Dapper, strictly separate), DDD entity rules (private setters, factory), the aggregate-Id convention (`Guid.CreateVersion7()` for aggregates
++  overriding `RecordCreation()`), outbox/Service Bus eventing, module boundaries, and
+   the OIDC/JWT identity posture (tokens validated in the API, identity read via `ICurrentUser`).
+ - The matching **`.claude/skills/`** for the area under review (`cqrs-patterns`,
+   `ddd-implementation`, `data-access`, `api-design`, `testing-strategy`, `technology-stack`).
+@@ -31,15 +30,15 @@ Docs describe intent — **the code is the truth you review.** Confirm the real
+ signatures with Glob/Grep/Read.
+ 
+ ## CRITICAL checks (these fail review)
+-- **CQRS separation** — commands use `ApplicationDbContext` (tracked entities via `.Include()`,
++- **CQRS separation** — commands use their module's DbContext or `ApplicationDbContext` (tracked entities via `.Include()`,
+   single `SaveChangesAsync`); queries use Dapper/`IDbConnection`. No DTOs from queries, no
+   ReadModels from commands. **No repository pattern. No explicit transactions. No
+   `AsNoTracking` + `Update` in command handlers.**
+-- **Owner-scoped authorization** — create handlers stamp `OwnerSubject`/`TenantId` from
+-  `ICurrentUser`; query handlers filter by owner scope; non-create commands implement
+-  `IOwnerAuthorizedMutation` and call `IOwnerOnlyPolicy` before mutating. Cross-owner reads
+-  hidden (not-found/empty); cross-owner mutations → 403. Production code uses `ICurrentUser`,
+-  never raw identity headers.
++- **Tenant isolation** — create handlers stamp `TenantId` from `ICurrentUser`; every table with a
++  tenant's rows has its forced tenant policy; another tenant's row answers as a missing one.
++  Production code uses `ICurrentUser`, never raw identity headers.
++- **Module boundaries** — another module reads only a module's `Contracts/`; one schema per module
++  (`ModuleConventionTests`).
+ - **Token identity** — `/api/v1` groups call `RequireAuthorization()`; every route declares
+   `RequireScope(...)`; every non-GET route calls `SecuredBy2Fa()`. `AddJwtBearer` is the only
+   authentication registration; no introspection calls on the request path; production code
+@@ -49,7 +48,7 @@ signatures with Glob/Grep/Read.
+   `Guid.CreateVersion7()`. Validator–domain-guard sync (defense-in-depth) preserved.
+ - **Outbox/events** — domain events captured in the single `SaveChangesAsync`; each event has a
+   stable `const Contract` (`EventType`), not the CLR name; event-shape snapshots respected.
+-- **Concurrency** — `Customer`/`Order`/`Product` keep `xmin` `IsRowVersion()` tokens; stale writes must
++- **Concurrency** — every aggregate changed after creation keeps an `xmin` `IsRowVersion()` token; stale writes must
+   surface as `DbUpdateConcurrencyException` → 409.
+ - **Validator coverage** — every command and query has an `IValidator<T>` (convention-enforced).
+ - **Build integrity** — nothing suppresses analyzers/warnings or skips tests to go green.
+diff --git a/.claude/agents/security-auditor.md b/.claude/agents/security-auditor.md
+index 91f197f..2a385ce 100644
+--- a/.claude/agents/security-auditor.md
++++ b/.claude/agents/security-auditor.md
+@@ -18,11 +18,10 @@ speculation; findings are adversarially verified afterward.
+   `HttpContext.User`/claims (convention-enforced); no unsigned/bypass identity mode exists in
+   any environment; bearer tokens are not sender-constrained yet — the open replay finding in
+   `docs/ARCHITECTURE_REVIEW.md` tracks that, don't re-raise it without new evidence.
+-- **Owner-scoped resources (authorization / IDOR).** `Customer`, `Product` and `Order` are owner-scoped.
+-  Confirm: query handlers filter by verified owner; non-create mutations consult `IOwnerOnlyPolicy`
+-  (and the `OwnerAuthorizationBehavior` assertion path is intact); cross-owner reads are hidden,
+-  cross-owner writes return 403; owner-scoped cache keys include verified tenant/subject and
+-  mutations invalidate the owner-scoped key. **A cross-owner read/write path is CRITICAL.**
++- **Tenant isolation (authorization / IDOR).** Every module table holding a tenant's rows (the Billing
++  module's `billing.invoices`) carries a forced tenant policy; confirm another tenant's row answers as a
++  missing one through every route (`TenantIsolationApiTests`) and that no handler switches row
++  security off. **A cross-tenant read/write path is CRITICAL.**
+ - **Payload archive / PII.** Archive and audit blobs keep personal data in full by design; only secrets are
+   masked there (secret-named fields and card numbers by `PayloadSecretMasker`, and personal or secret
+   query-string parameters by `PayloadCaptureSink`), so a secret that reaches a blob is a finding. But
+diff --git a/.claude/rules/backend.md b/.claude/rules/backend.md
+index f137df9..6daec63 100644
+--- a/.claude/rules/backend.md
++++ b/.claude/rules/backend.md
+@@ -11,11 +11,9 @@ paths:
+ Moved from `AGENTS.md` unchanged.
+ 
+ - **Aggregates that override `RecordCreation()` must mint a client-side `Guid.CreateVersion7()` Id in the constructor.** Creation events are captured into the outbox *before* `SaveChanges`, so a database-generated Id doesn't exist yet. Aggregates without creation events may keep int Ids.
+-- **Don't move order-Id generation inside the EF retry delegate.** `CreateOrderCommandHandler` mints one stable Id before entering the execution strategy and re-checks it on each attempt; a commit-unknown retry would otherwise create a second order and reserve stock twice.
+ - **One `SaveChangesAsync` per handler, no explicit transaction, no bulk update and no raw SQL.** If you need two saves, the aggregate boundary is wrong. The few deliberate exceptions (the order's anti-oversell `UPDATE`, the outbox claim) are listed with their reasons in `RawDataAccessConventionTests`, which fails on an unlisted one.
+-- **Load tracked entities and mutate through domain methods.** `AsNoTracking` + `Update` marks every column modified and loses concurrent writes. `Reconstitute` is test-only rehydration, not a write path.
+-- **Only by-id queries may be `ICacheable`.** `IDistributedCache` has no pattern-based deletion, so a cached list page is visibly stale after any write. Owner-scoped keys must carry the verified tenant/subject.
+-- **Owner authorization is application-layer, not endpoint metadata.** Route metadata enforces identity, scope, and MFA before dispatch, but it cannot know a specific row's owner — those checks belong in query predicates and command handlers.
++- **Load tracked entities and mutate through domain methods.** `AsNoTracking` + `Update` marks every column modified and loses concurrent writes.
++- **Tenant isolation is the database's, not a handler's.** A handler reads and writes through a connection bound to the caller's tenant; it adds no tenant predicate of its own and never switches row-level security off.
+ - **Identity is OIDC/JWT, validated in the API itself (zero trust).** `AddJwtBearer` against the configured authority is the only authentication registration. Self-contained JWTs only — never add token-introspection calls to the request path; discovery and JWKS are cached by the bearer handler. Production code reads identity through `ICurrentUser` (populated in exactly one place from validated claims), never `HttpContext.User`, raw claims, or the `Authorization` header outside `src/Trial.Application/Infrastructure/Identity`.
+ - **Migrations run only through `Trial.DbMigrator`** — never at API startup, which races across replicas — and before the new revision rolls out; until then its `/health/readiness` reports the database behind. Each script commits on its own under `lock_timeout` and `statement_timeout`; `-- migrator: no-transaction` as a script's first line, with one statement, is the only way out of a transaction (`CREATE INDEX CONCURRENTLY`). An index on a table an earlier script created is built that way, one a script: a plain `CREATE INDEX` blocks every write to the table while it builds, and `MigrationCompatibilityConventionTests` refuses one.
+ - **A migration script is never changed once it is recorded.** DbUp journals a script by name and never runs it again, so an edit never reaches a database that already ran it, and a rename runs it a second time. `src/Trial.DbMigrator/Scripts/applied.sha256` holds every script's checksum; a new script adds its line (the failing test prints it), a change goes in a new script, and a line is never edited or removed (`AppliedMigrationConventionTests`). Read every script as if its tables already had rows: the tests run them against empty ones.
+@@ -27,8 +25,8 @@ Moved from `AGENTS.md` unchanged.
+ - **Never put `Version=` or `VersionOverride=` on a `PackageReference`.** Versions are centralized in `Directory.Packages.props` and restore refuses either attribute (NU1008, NU1013); `--force-evaluate` is the only sanctioned way to move a lock file.
+ - **Build Azure clients through `AzureClientAuthentication`, never `new BlobServiceClient(...)` / `new ServiceBusClient(...)` directly** (RS0030, `BannedSymbols.txt`). The shape of the configured value picks the credential (keyed connection string locally, endpoint + managed identity when deployed), the same rule as `DatabaseAuthentication`.
+ - **Don't mass-apply public-to-internal churn, `ConfigureAwait(false)`, or XML doc comments to satisfy a broad analyzer rule.** A rule that is wrong changes severity in `.editorconfig` with a stated reason; `HousekeepingConventionTests` refuses a `#pragma warning disable` or `SuppressMessage` in production code.
+-- **This is a template: a seam with one implementation is an exemplar, not YAGNI.** `IFeatureToggles`, `IPayloadRedactor`, the cache envelope, and illustrative domain methods show a derived project the shape. Simplification cuts duplication, dead tooling, and hand-rolled BCL, never a seam waiting for its second implementation. That rule is the template's own: a derived project removes the sample and every capability no module uses at its first module (`docs/DERIVATION-PRUNING.md`, enforced by `DerivationConventionTests`), and a seam survives there only as a real boundary or with a module consumer.
++- **A seam stays only as a real boundary or with a module consumer.** A module's `Contracts/` interface is a boundary; any other seam with one implementation and no module using it is removed with its re-add trigger (`docs/DERIVATION-PRUNING.md`, `DerivationConventionTests`).
+ - **A health check reports its registration's failure status, and only the database fails readiness.** Return `new HealthCheckResult(context.Registration.FailureStatus, ...)` on failure, never `HealthCheckResult.Unhealthy(...)`: a registration's `failureStatus` applies only to a check that throws. Register a dependency the API serves through while it is down with `failureStatus: HealthStatus.Degraded` (200, named in the body). A stand-in for a provider not yet configured is `Healthy` and says it is a stand-in in its description; `Degraded` means something is wrong now (`docs/decisions/2026-12-06-readiness-fails-only-on-the-database.md`).
+ - **An aggregate with a status implements `IStatusTransitions<TStatus>`: `IsFinal` names its final statuses, and `CanTransition` is the rule its status change calls.** `FinalStatusConventionTests` sweeps every edge out of a final status and fails on any; a dictionary table is exposed through a `CanTransition` that looks it up (`docs/decisions/2026-12-08-a-final-status-has-no-way-out.md`).
+-- **Nothing reads the clock except through `TimeProvider`.** `BannedSymbols.txt` bans `DateTime`/`DateTimeOffset` `Now`, `UtcNow` and `Today` in production code (RS0030). Aggregates never touch time at all: `DomainEventsInterceptor` stamps `DateCreated`, `LastUpdated` and every pending event's `OccurredOnUtc` from one clock read at save, so a row and its event never disagree. A business time such as `OrderDate` is a constructor argument the handler supplies from its injected `TimeProvider`.
++- **Nothing reads the clock except through `TimeProvider`.** `BannedSymbols.txt` bans `DateTime`/`DateTimeOffset` `Now`, `UtcNow` and `Today` in production code (RS0030). Aggregates never touch time at all: `DomainEventsInterceptor` stamps `DateCreated`, `LastUpdated` and every pending event's `OccurredOnUtc` from one clock read at save, so a row and its event never disagree. A business time, such as the date an invoice falls due, is a constructor argument the handler supplies from its injected `TimeProvider`.
+ - **Prohibited:** AutoMapper (write explicit mappers), MediatR (commercial licence — the custom mediator lives in `src/Trial.Application/Infrastructure/Mediator/`), the repository pattern (DbContext is already unit-of-work plus repository), anemic domain models, public `SetId()`, and code regions or XML doc comments in app code.
+diff --git a/.claude/rules/recorded-decisions.md b/.claude/rules/recorded-decisions.md
+index e04538b..1b2674e 100644
+--- a/.claude/rules/recorded-decisions.md
++++ b/.claude/rules/recorded-decisions.md
+@@ -29,6 +29,6 @@ Each of these was chosen against a reasonable alternative and carries a **re-add
+ | The browser holds no token: the API signs it in as a confidential client, keeps the tokens in its session store and gives it an `HttpOnly`, `SameSite=Strict` session cookie; `BrowserSessionMiddleware` turns the session into the bearer header before authentication, so the bearer path is the only one | A second API behind the same browser session, or an API that must not hold a client secret: then a separate session host |
+ | Browser sessions live in Postgres: their own keyed `IDistributedCache` (`BrowserSessionStore.CacheServiceKey`), `Microsoft.Extensions.Caching.Postgres` over the process data source and the UNLOGGED `browser_sessions` table (migration 0014, `CreateIfNotExists` false, the API's grant only); Redis holds only the by-id query cache | Tokens must never touch disk, or session reads show in the database's load: then register a Redis cache under the same key |
+ | One OIDC issuer: `Identity:Authority`, plus `Identity:MetadataAddress` when discovery is fetched over another hostname | One API must accept tokens from a second issuer — an `Authentication:Issuers[]` list and a policy scheme that forwards on the token's issuer, never a second `AddJwtBearer` |
+-| The worker sends the application's requests through the mediator in its own process (`IWorkerOperations`), never over HTTP to the API and never with SQL of its own on the application's tables (the retention purges excepted: each deletes through a named cross-tenant policy, listed in `CrossTenantPolicies`); `src/Trial.Application` holds what both hosts run, the web host keeps `Program.cs` and the endpoints, and the worker's login holds only `WorkerGrants` | None — a request the worker needs is a method on `IWorkerOperations`, an entry in `WorkerRequests` and `WorkerGrants`, and a case in `WorkerOperationsTests` |
++| The worker runs none of the application's handlers: its functions settle Service Bus messages through the inbox and run the retention jobs, never call the API over HTTP and never write the application's tables (the retention purges excepted: each deletes through a named cross-tenant policy, listed in `CrossTenantPolicies`); its login holds only `WorkerGrants` | The first function that must read or change the application's data: it brings back the in-process worker operations (`docs/runbooks/worker-in-process.md`) |
+ | Tenant isolation is the database's: forced row-level security on every table with a `tenant_id`, the API and worker on logins that cannot bypass it, the tenant bound on every connection open; never pruned in a multi-tenant product | None — a deployment that cannot give the API a login of its own is not supported |
+ | The Entra token is the database credential in every process; a password-less connection string means the hosting identity (the named user, or the token's own principal when none is named), and raw `new NpgsqlConnection` / `UseNpgsql(string)` are banned | A PostgreSQL host with no Entra support (self-hosted) — already handled: a string with a password is used as given; never add a second credential mechanism |
+diff --git a/.claude/skills/api-design/SKILL.md b/.claude/skills/api-design/SKILL.md
+index f49f9d2..55b5824 100644
+--- a/.claude/skills/api-design/SKILL.md
++++ b/.claude/skills/api-design/SKILL.md
+@@ -6,7 +6,7 @@ user-invocable: false
+ 
+ # API Design
+ 
+-Endpoints live in `src/Trial.Api/Endpoints/`, one `IEndpointDefinition` per resource, auto-discovered by `MapApiEndpoints()`. Copy the shape of `CustomerEndpoints` — it is the reference implementation.
++Platform endpoints live in `src/Trial.Api/Endpoints/`, a module's in `src/Trial.Api/Modules/<Name>/`, one `IEndpointDefinition` per resource, auto-discovered by `MapApiEndpoints()`. Copy the shape of `InvoiceEndpoints` — it is the reference implementation.
+ 
+ ## The rules
+ 
+diff --git a/.claude/skills/api-design/reference/endpoint-patterns.md b/.claude/skills/api-design/reference/endpoint-patterns.md
+index f7e5272..12b4225 100644
+--- a/.claude/skills/api-design/reference/endpoint-patterns.md
++++ b/.claude/skills/api-design/reference/endpoint-patterns.md
+@@ -3,56 +3,68 @@
+ ## The endpoint definition shape
+ 
+ ```csharp
+-public class CustomerEndpoints : IEndpointDefinition
++public class InvoiceEndpoints : IEndpointDefinition
+ {
+     public void DefineEndpoints(WebApplication app)
+     {
+         // Every /api/v1 group MUST call RequireAuthorization(); every route MUST declare
+         // RequireScope("domain:read|write"); every non-GET route MUST also call SecuredBy2Fa().
+         // ApiConventionTests enforces all three from the mapped endpoint metadata.
+-        var customers = app.MapGroup("/api/v1/customers")
+-            .WithTags("Customers")
++        var invoices = app.MapGroup("/api/v1/invoices")
++            .WithTags("Invoices")
+             .RequireAuthorization();
+ 
+-        customers.MapGet("/{id:int}", GetCustomer)
+-            .WithName("GetCustomer")
+-            .WithSummary("Get customer by ID")
+-            .RequireScope("customers:read")
+-            .Produces<CustomerReadModel>(200, "application/json")
++        invoices.MapGet("/", ListInvoices)
++            .WithName("ListInvoices")
++            .WithSummary("List invoices")
++            .RequireScope("invoices:read")
++            .Produces<PagedResponse<InvoiceSummary>>(200, "application/json")
++            .ProducesProblem(400)
++            .ProducesProblem(500);
++
++        invoices.MapGet("/{id:guid}", GetInvoice)
++            .WithName("GetInvoice")
++            .WithSummary("Get an invoice by ID")
++            .RequireScope("invoices:read")
++            .Produces<InvoiceSummary>(200, "application/json")
+             .ProducesProblem(404)
+             .ProducesProblem(500);
+ 
+-        customers.MapPost("/", CreateCustomer)
+-            .WithName("CreateCustomer")
+-            .WithSummary("Create a new customer")
+-            .RequireScope("customers:write")
++        invoices.MapPost("/", IssueInvoice)
++            .WithName("IssueInvoice")
++            .WithSummary("Issue an invoice")
++            .RequireScope("invoices:write")
+             .SecuredBy2Fa()
+-            .Accepts<CreateCustomerCommand>("application/json")
+-            .Produces<CustomerDto>(201, "application/json")
++            .Accepts<IssueInvoiceCommand>("application/json")
++            .Produces<InvoiceSummary>(201, "application/json")
+             .ProducesProblem(400)
++            .ProducesProblem(422)
+             .ProducesProblem(500);
+     }
+ 
+-    // Handlers MUST bind a CancellationToken and forward it —
+-    // ApiConventionTests.ApiRouteEndpoints_MustBindACancellationToken enforces this.
+-    private static async Task<IResult> CreateCustomer(
+-        CreateCustomerCommand command, IMediator mediator, CancellationToken cancellationToken)
++    private static Task<IResult> ListInvoices(IMediator mediator, CancellationToken cancellationToken, int page = 1, int pageSize = 50) =>
++        mediator.PagedAsync(new ListInvoicesQuery { Page = page, PageSize = pageSize }, pageSize, cancellationToken);
++
++    private static async Task<IResult> GetInvoice(Guid id, IMediator mediator, CancellationToken cancellationToken)
+     {
+-        var result = await mediator.SendAsync(command, cancellationToken);
+-        return Results.Created($"/api/v1/customers/{result.Id}", result);
++        var invoice = await mediator.SendAsync(new GetInvoiceQuery(id), cancellationToken);
++        return invoice is null ? Results.NotFound() : Results.Ok(invoice);
+     }
+ 
+-    private static async Task<IResult> GetCustomer(
+-        int id, IMediator mediator, CancellationToken cancellationToken)
++    private static async Task<IResult> IssueInvoice(
++        IssueInvoiceCommand command,
++        [Microsoft.AspNetCore.Mvc.FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
++        IMediator mediator,
++        CancellationToken cancellationToken)
+     {
+-        // GetCustomerQuery has a read-only Id set via constructor — use the ctor, not an initializer.
+-        var query = new GetCustomerQuery(id);
+-        var result = await mediator.SendAsync(query, cancellationToken);
+-        return result == null ? Results.NotFound() : Results.Ok(result);
++        var invoice = await mediator.SendAsync(command with { IdempotencyKey = idempotencyKey }, cancellationToken);
++        return Results.Created($"/api/v1/invoices/{invoice.InvoiceId}", invoice);
+     }
+ }
+ ```
+ 
++Handlers MUST bind a `CancellationToken` and forward it (`ApiConventionTests.ApiRouteEndpoints_MustBindACancellationToken`). The file is `src/Trial.Api/Modules/Billing/InvoiceEndpoints.cs`.
++
+ ## Auto-discovery
+ 
+ `MapApiEndpoints()` reflects over the API assembly for concrete `IEndpointDefinition` implementations, instantiates each, and calls `DefineEndpoints(app)`. Adding an endpoint class is sufficient — there is no registration list to update.
+@@ -64,20 +76,20 @@ Middleware runs once per request, before routing — efficient for global concer
+ Endpoint filters run only for matched endpoints, after routing and parameter binding — right for route-specific logic:
+ 
+ ```csharp
+-public class ValidateOrderStatusFilter : IEndpointFilter
++public class ValidateCurrencyFilter : IEndpointFilter
+ {
+     public async ValueTask<object?> InvokeAsync(
+         EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+     {
+-        var status = context.GetArgument<string>(0);
+-        if (!Enum.TryParse<OrderStatus>(status, out _))
+-            return Results.BadRequest("Invalid order status");
++        var currency = context.GetArgument<string>(0);
++        if (!Money.IsValidCurrencyCode(currency))
++            return Results.BadRequest("Invalid currency");
+         return await next(context);
+     }
+ }
+ 
+-orders.MapGet("/status/{status}", GetOrdersByStatus)
+-    .AddEndpointFilter<ValidateOrderStatusFilter>();
++invoices.MapGet("/", ListInvoices)
++    .AddEndpointFilter<ValidateCurrencyFilter>();
+ ```
+ 
+ ## Problem Details setup
+diff --git a/.claude/skills/architecture-review/reference/review-playbook.md b/.claude/skills/architecture-review/reference/review-playbook.md
+index 6c34162..00f49c1 100644
+--- a/.claude/skills/architecture-review/reference/review-playbook.md
++++ b/.claude/skills/architecture-review/reference/review-playbook.md
+@@ -40,7 +40,7 @@ Never trust a score embedded in skill or doc text — the live number is in the
+ 
+ ## Recurring finding classes
+ 
+-**Presence-vs-behaviour convention gaps** (the recurring class). Real instances found here: injecting `IOwnerOnlyPolicy` without invoking it; injecting `ICacheInvalidator` without calling it; declaring a `Guid` Id without minting it via `Guid.CreateVersion7()`; enforcing the negative CQRS rule (command handlers must not use `IDbConnection`) without the positive one (must depend on `ApplicationDbContext`). Fix pattern: IL/SQL scanning via `ContainsCallToMethod(il, module, name)` over constructor and method IL including async state machines. Prefer behaviour checks over name or source-text scans.
++**Presence-vs-behaviour convention gaps** (the recurring class). Real instances found here: injecting a policy or an invalidator without invoking it; declaring a `Guid` Id without minting it via `Guid.CreateVersion7()`; enforcing the negative CQRS rule (command handlers must not use `IDbConnection`) without the positive one (must depend on `ApplicationDbContext`). Fix pattern: IL/SQL scanning via `ContainsCallToMethod(il, module, name)` over constructor and method IL including async state machines. Prefer behaviour checks over name or source-text scans.
+ 
+ **Dead DataAnnotations.** `[Required]`/`[StringLength]`/`[Range]` on DTOs validated by `IValidator<T>` are never evaluated and mislead readers. Remove them *and* their `Validator.TryValidateObject()` unit tests — those tests should be deleted, not fixed; they test dead validation.
+ 
+diff --git a/.claude/skills/cqrs-patterns/SKILL.md b/.claude/skills/cqrs-patterns/SKILL.md
+index e49d15a..da9fb03 100644
+--- a/.claude/skills/cqrs-patterns/SKILL.md
++++ b/.claude/skills/cqrs-patterns/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: cqrs-patterns
+-description: Writing command and query handlers — the CQRS split, single dispatch path, owner scoping, validator coverage. Use when implementing or modifying a handler, command, query, or validator.
++description: Writing command and query handlers — the CQRS split, single dispatch path, validator coverage, and where a module keeps them. Use when implementing or modifying a handler, command, query, or validator.
+ user-invocable: false
+ ---
+ 
+@@ -10,16 +10,15 @@ Read a real handler before writing one. `docs/exemplars/command-handlers/` and `
+ 
+ ## The rules
+ 
+-- **Commands use `ApplicationDbContext` and return DTOs; queries use Dapper on `IDbConnection` and return ReadModels.** Never cross. `CqrsConventionTests` enforces the dependencies both ways, and `Queries_ReturnReadModels_AndCommands_ReturnDtos` the return types (a query that reads no table, like the assistant's, is listed there with its reason).
+-- **One command or query per file**, named after it (`CreateOrderCommand.cs`), with its handler in the same file. Everything else is one type per file, except a DTO or read model with the small records only it uses. `CommandFileConventionTests` and `OneTypePerFileConventionTests` fail a grouped file (`docs/DECISIONS.md`, "One type per file").
++- **Commands use a DbContext (their module's, or `ApplicationDbContext` for the platform) and return DTOs or the module's contract record; queries use Dapper on `IDbConnection` or the module's contract read and return ReadModels or the contract record.** Never cross. `CqrsConventionTests` enforces the dependencies both ways, and `Queries_ReturnReadModels_AndCommands_ReturnDtos` the return types (a query that reads no table, like the assistant's, is listed there with its reason).
++- **One command or query per file**, named after it (`IssueInvoiceCommand.cs`), with its handler in the same file. Everything else is one type per file, except a DTO or read model with the small records only it uses. `CommandFileConventionTests` and `OneTypePerFileConventionTests` fail a grouped file (`docs/DECISIONS.md`, "One type per file").
+ - **No repository layer.** DbContext is already unit-of-work plus repository; the indirection bought nothing.
+ - **A command declares `ICommand` *and* `IRequest<T>`.** `ICommand` is a bare marker. A query declares only `IQuery<T>`, which already extends `IRequest<T>`. A command with no natural result returns `IRequest<Unit>` — there is no non-generic `IRequest`.
+-- **Commands:** load tracked entities with `.Include()`, mutate through domain methods, one `SaveChangesAsync(cancellationToken)`, invalidate the cache key *after* the save.
++- **Commands:** load tracked entities with `.Include()`, mutate through domain methods, one `SaveChangesAsync(cancellationToken)`. A keyed create adds its `IdempotencyRecord` in the same save (`IssueInvoiceCommandHandler`).
+ - **Queries:** list columns explicitly (no `SELECT *`), wrap every Dapper read in `PostgresRetryPolicy.ExecuteAsync`, return `null` on a miss rather than throwing.
+-- **Inject `IOwnerOnlyPolicy` and actually invoke it.** Convention tests IL-scan through async state machines for a real call — injecting without calling fails the build. → [reference/owner-scoping.md](reference/owner-scoping.md)
+ - **Every command and every query needs an `IValidator<T>`**, including trivial ones. This is deliberate for an agent-maintained codebase: it removes the judgment call about which requests "need" validation. Validators shadow domain guards, so when you change one, check the other — the guard throws as a last defense, the validator returns structured multi-error output for API UX.
+-
+-- **The worker reaches a handler only through `IWorkerOperations`** (`src/Trial.Application/Infrastructure/Worker`), which sends the request through the mediator in the worker's process. A request the worker sends goes in `WorkerConventionTests.WorkerRequests`, its tables in `ApplicationRoleSetup.WorkerGrants`, and a case in `WorkerOperationsTests`.
++- **A module's commands, queries, validators and handlers sit together in its `Application/` folder**, each command or query with its handler in one file (`src/Trial.Application/Modules/Billing/Application`); the platform's own stay in `Commands/`, `Queries/` and `Validators/` (`NamingConventionTests`).
++- **The worker runs no handler.** A function that must read or change the application's data first brings back the in-process worker operations (`docs/runbooks/worker-in-process.md`).
+ 
+ Handlers live in `src/Trial.Application`, which both hosts run. Registration is `builder.AddApplication(connectionString)`, whose `AddMediator(typeof(IApplicationMarker).Assembly)` discovers every handler; the web host's own assembly holds none.
+ 
+@@ -27,7 +26,6 @@ Handlers live in `src/Trial.Application`, which both hosts run. Registration is
+ 
+ | Topic | Reference |
+ |---|---|
+-| Owner scoping: the four convention rules, SQL predicates, create-vs-mutate asymmetry, `OwnerAuthorizationBehavior` | [reference/owner-scoping.md](reference/owner-scoping.md) |
+ | Mediator interface definitions and the marker-interface pairings | [reference/interfaces.md](reference/interfaces.md) |
+ 
+ ## Related skills
+diff --git a/.claude/skills/cqrs-patterns/reference/interfaces.md b/.claude/skills/cqrs-patterns/reference/interfaces.md
+index 5020962..ee25f72 100644
+--- a/.claude/skills/cqrs-patterns/reference/interfaces.md
++++ b/.claude/skills/cqrs-patterns/reference/interfaces.md
+@@ -14,21 +14,19 @@ public interface IRequestHandler<in TRequest, TResponse> where TRequest : IReque
+ // src/Trial.Application/Interfaces/ICQRSInterfaces.cs
+ public interface ICommand { }                                  // bare marker
+ public interface IQuery<TResult> : IRequest<TResult> { }       // extends IRequest — dispatchability is a compiler guarantee
+-public interface IOwnerScopedRequest { }                       // marks owner-scoped reads (and the cache-key seam)
+-public interface IOwnerAuthorizedMutation { }                  // marks commands that touch an existing aggregate; OwnerAuthorizationWriteGuard refuses their writes until Authorize runs
+ ```
+ 
+ The pairings that follow from this:
+ 
+ - `ICommand` is a bare marker, so commands must **additionally** implement `IRequest<T>` explicitly:
+-  `class CreateCustomerCommand : ICommand, IRequest<CustomerDto>`
++  `record IssueInvoiceCommand(decimal Amount, string Currency) : ICommand, IRequest<InvoiceSummary>`
+ - `IQuery<TResult>` already extends `IRequest<TResult>`, so a query declares only `IQuery<T>`:
+-  `class GetCustomerQuery(int id) : IQuery<CustomerReadModel?>, ICacheable, IOwnerScopedRequest`
++  `class GetInvoiceQuery : IQuery<InvoiceSummary?>`
+ - Commands with no natural result use `IRequest<Unit>`. There is no non-generic `IRequest`.
+-- A cacheable by-id query returns a **nullable** read model — a miss is `null`, not a thrown `EntityNotFoundException`.
++- A by-id query returns a **nullable** result — a miss is `null`, not a thrown `EntityNotFoundException`.
+ 
+ Convention tests enforce the pairings in both directions: `Commands_MustImplementBothICommandAndIRequest` (and the reverse — requests in a `Commands` namespace must be `ICommand`) and `RequestsInQueryNamespace_MustImplementIQuery`.
+ 
+-Note on constructor-set properties: `GetCustomerQuery` has a read-only `Id` set via constructor — use the constructor, not an object initializer.
++Note on constructor-set properties: `GetInvoiceQuery` has a read-only `InvoiceId` set via constructor — use the constructor, not an object initializer.
+ 
+-How dispatch itself works (the cached typed-wrapper mechanism, the feature-toggle gate, pipeline behavior ordering) is documented in the `technology-stack` skill.
++How dispatch itself works (the cached typed-wrapper mechanism, pipeline behavior ordering) is documented in the `technology-stack` skill.
+diff --git a/.claude/skills/data-access/SKILL.md b/.claude/skills/data-access/SKILL.md
+index 868589b..c4ecb1f 100644
+--- a/.claude/skills/data-access/SKILL.md
++++ b/.claude/skills/data-access/SKILL.md
+@@ -12,7 +12,7 @@ Entity mappings are per-entity `IEntityTypeConfiguration<T>` classes under `src/
+ 
+ - **Value objects map with `OwnsOne`** and explicit column names; a value object is never a `DbSet` (convention-enforced).
+ - **Aggregate collections use backing-field access** (`Navigation(...).UsePropertyAccessMode(PropertyAccessMode.Field)`), so the aggregate owns `_items` privately and EF populates via `.Include()`. No public setters on navigation collections.
+-- **Every aggregate root (`Customer`, `Order`, `Product`) carries an `xmin` row-version token** (`uint RowVersion`, `.IsRowVersion()`). The resulting `DbUpdateConcurrencyException` → 409 mapping is load-bearing — the k6 write-contention scenario exercises it under load.
++- **Every aggregate root (`Invoice`, `TenantSettings`) carries an `xmin` row-version token** (`uint RowVersion`, `.IsRowVersion()`). The resulting `DbUpdateConcurrencyException` → 409 mapping is load-bearing — the k6 write-contention scenario exercises it under load.
+ - **Enums persist as strings** via `HasConversion<string>()`.
+ - **Migrations run only through `Trial.DbMigrator`** (DbUp, embedded SQL, sequential `0001_...` naming). A script on disk that isn't embedded **silently never runs** — convention-tested. Every run holds a session advisory lock (`DatabaseMigrationEngine.MigrationLockKey`) around the upgrade, so overlapping runs serialize instead of applying the same script twice. From script 0010 a migration is one phase of an expand/contract change and is named `Expand` or `Contract`; `MigrationCompatibilityConventionTests` refuses what the previous build cannot run against. → [reference/migrations.md](reference/migrations.md)
+ - **A tenant's table carries `tenant_id` and a forced tenant policy from the script that creates it; switching row-level security on for an existing table is a Contract step.** The previous build does not bind a tenant. The migrator's `ApplicationRoleSetup` grants every table to the application roles after each run, so a script never grants; `TenantRowSecurityTests` reads the catalog and fails a tenant table without its forced policy, a table with neither a `tenant_id` nor a listed reason, and a table the roles cannot use. A script's `DO` block uses `$$`, never `$name$`: DbUp reads `$name$` as one of its variables and fails the run. A backfill over a forced table as a non-superuser owner (the deployed migrator) sees no rows unless the script wraps it in `ALTER TABLE ... NO FORCE ROW LEVEL SECURITY` and `FORCE` again.
+diff --git a/.claude/skills/data-access/reference/migrations.md b/.claude/skills/data-access/reference/migrations.md
+index fc7d0d7..b04d548 100644
+--- a/.claude/skills/data-access/reference/migrations.md
++++ b/.claude/skills/data-access/reference/migrations.md
+@@ -13,31 +13,15 @@
+ Value-object embedding with `OwnsOne` and explicit column names:
+ 
+ ```csharp
+-modelBuilder.Entity<Product>()
+-    .OwnsOne(p => p.Price, priceBuilder => {
+-        priceBuilder.Property(m => m.Amount).HasColumnName("price_amount");
+-        priceBuilder.Property(m => m.Currency).HasColumnName("price_currency");
+-    });
+-
+-modelBuilder.Entity<Customer>()
+-    .OwnsOne(c => c.Email, emailBuilder => {
+-        emailBuilder.Property(e => e.Value).HasColumnName("email");
+-    });
+-```
+-
+-Aggregate navigation with backing-field access — the root owns the collection privately, EF populates it via `.Include()`, and items added through `Order.AddItem()` get their FK set on save:
+-
+-```csharp
+-modelBuilder.Entity<Order>(orderBuilder => {
+-    orderBuilder.HasMany(o => o.Items)
+-        .WithOne()
+-        .HasForeignKey(oi => oi.OrderId)
+-        .OnDelete(DeleteBehavior.Cascade);
+-    orderBuilder.Navigation(o => o.Items)
+-        .UsePropertyAccessMode(PropertyAccessMode.Field);
++builder.OwnsOne(i => i.Amount, amount =>
++{
++    amount.Property(m => m.Amount).HasColumnName("amount").HasPrecision(18, 2);
++    amount.Property(m => m.Currency).HasColumnName("currency").HasMaxLength(3);
+ });
+ ```
+ 
++That is `InvoiceConfiguration`. No aggregate has a child collection yet; the first one keeps it private, maps it with backing-field access, and loads it with `.Include()`.
++
+ Optimistic concurrency via the PostgreSQL `xmin` system column:
+ 
+ ```csharp
+diff --git a/.claude/skills/ddd-implementation/SKILL.md b/.claude/skills/ddd-implementation/SKILL.md
+index dad818f..aa54ee5 100644
+--- a/.claude/skills/ddd-implementation/SKILL.md
++++ b/.claude/skills/ddd-implementation/SKILL.md
+@@ -1,30 +1,30 @@
+ ---
+ name: ddd-implementation
+-description: Domain entities, value objects, ownership stamping, and the test-only Reconstitute pattern. Use when creating or modifying domain models.
++description: Domain entities, value objects and tenant stamping in a module's Domain folder. Use when creating or modifying domain models.
+ user-invocable: false
+ ---
+ 
+ # Domain Model Implementation
+ 
+-`src/Trial.SharedKernel/` holds what every domain builds on (`AggregateRoot`, `IDomainEvent`, `IStatusTransitions`, the domain exceptions, `Email` and `Money`) and never an entity or a concrete event; `src/Trial.Domain/` holds the sample domain. Read both before adding a type; `Product`, `Customer`, `Order`, `Money`, and `Email` establish the idiom.
++`src/Trial.SharedKernel/` holds what every domain builds on (`AggregateRoot`, `IDomainEvent`, `IStatusTransitions`, the domain exceptions, `Email` and `Money`) and never an entity or a concrete event. A module's aggregates live in its `Domain/` folder (`src/Trial.Application/Modules/Billing/Domain`), its events in its `Contracts/`; the platform's own aggregate, `TenantSettings`, is in `src/Trial.Application/Domain`. Read `Invoice`, `TenantSettings`, `Money` and `Email` before adding a type; they establish the idiom.
+ 
+ ## The rules
+ 
+ - **Entities:** private setters, protected parameterless constructor for EF, a public constructor that establishes every invariant, behaviour methods for every mutation. No public `SetId()`.
+-- **Owner-scoped aggregates take `ownerSubject`/`tenantId` in the public constructor** and validate via `OwnershipDefaults.Validate(...)`. An aggregate constructible without ownership will eventually be constructed without it — `DomainConventionTests.OwnerScopedAggregates_MustNotExposeOwnerlessPublicConstructors` closes that door.
++- **A module's aggregate takes its `tenantId` in the public constructor** and refuses a blank one; the handler passes `ICurrentUser.TenantId` (`Invoice`).
+ - **Aggregates overriding `RecordCreation()` mint `Guid.CreateVersion7()` in the constructor.** Creation events are captured into the outbox *before* `SaveChanges`, so a database-generated Id doesn't exist yet.
+ - **Value objects: static factory that validates and normalizes**, `Equals`/`GetHashCode` overridden plus `IEquatable<T>`, embedded in the owning entity — never a parallel entity/value pair. Normalization is the easy-to-skip part: `Money.Create` upper-cases and requires exactly three ISO letters, and it refuses an amount with more places than the currency's minor units rather than round it (`docs/DECISIONS.md`). There is no default currency.
+-- **A status is changed only through the aggregate's `CanTransition`, and a final status has no way out.** Implement `IStatusTransitions<TStatus>` (`Order` is the example); `FinalStatusConventionTests` tries every edge out of each status `IsFinal` names.
+-- **`Reconstitute` is test-only.** It exists so property tests can build aggregates in arbitrary states without walking the state machine. Production handlers load tracked entities — `AsNoTracking` + `Reconstitute` + `Update` marks every column modified and loses concurrent writes.
++- **A status is changed only through the aggregate's `CanTransition`, and a final status has no way out.** No aggregate here has a status yet; the first implements `IStatusTransitions<TStatus>`, and `FinalStatusConventionTests` tries every edge out of each status `IsFinal` names (its synthetic types show the shape).
+ - **`DateTimeOffset`, never `DateTime`** (convention-enforced).
+ 
+ ## Depth
+ 
+ | Topic | Reference |
+ |---|---|
+-| Full entity/value-object code shapes, the Reconstitute rationale | [reference/model-shapes.md](reference/model-shapes.md) |
++| Full entity/value-object code shapes | [reference/model-shapes.md](reference/model-shapes.md) |
+ 
+ ## Related skills
+ 
+ - `cqrs-patterns` — how handlers drive these aggregates
+ - `data-access` — how EF maps entities and embedded value objects
++- `module-authoring` — where a module's domain sits
+diff --git a/.claude/skills/ddd-implementation/reference/model-shapes.md b/.claude/skills/ddd-implementation/reference/model-shapes.md
+index 656d18e..c7cdfe8 100644
+--- a/.claude/skills/ddd-implementation/reference/model-shapes.md
++++ b/.claude/skills/ddd-implementation/reference/model-shapes.md
+@@ -2,48 +2,40 @@
+ 
+ ## Entity
+ 
+-Private setters, a protected EF constructor, a validating public constructor with ownership stamping, and behaviour methods for mutation:
++Private setters, a protected EF constructor, a validating public constructor that takes the tenant, and the creation event raised from `RecordCreation` (`src/Trial.Application/Modules/Billing/Domain/Invoice.cs`):
+ 
+ ```csharp
+-public class Product
++public class Invoice : AggregateRoot
+ {
+-    public int Id { get; private set; }
+-    public string Name { get; private set; } = string.Empty;
+-    public string Description { get; private set; } = string.Empty;
+-    public Money Price { get; private set; } = null!;
+-    public string OwnerSubject { get; private set; } = string.Empty;
++    public Guid Id { get; private set; }
+     public string TenantId { get; private set; } = string.Empty;
+-    public int Stock { get; private set; }
++    public Money Amount { get; private set; } = null!;
++    public DateTimeOffset DateCreated { get; private set; }
++    public DateTimeOffset LastUpdated { get; private set; }
++    public uint RowVersion { get; private set; }
+ 
+-    protected Product() { } // EF Core constructor
+-
+-    public Product(string name, string? description, Money price, int stock, string ownerSubject, string tenantId)
++    protected Invoice()
+     {
+-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+-        ArgumentNullException.ThrowIfNull(price);
+-        ArgumentOutOfRangeException.ThrowIfNegative(stock);
+-        OwnershipDefaults.Validate(ownerSubject, tenantId);
+-
+-        Name = name;
+-        Description = description ?? string.Empty;
+-        Price = price;
+-        Stock = stock;
+-        OwnerSubject = ownerSubject;
+-        TenantId = tenantId;
+     }
+ 
+-    public void UpdateDetails(string name, string? description, Money price)
++    public Invoice(string tenantId, Money amount)
+     {
+-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+-        ArgumentNullException.ThrowIfNull(price);
+-        Name = name;
+-        Description = description ?? string.Empty;
+-        Price = price;
++        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
++        ArgumentNullException.ThrowIfNull(amount);
++        if (amount.Amount <= 0)
++            throw new DomainRuleException("An invoice is for a positive amount.");
++
++        Id = Guid.CreateVersion7();
++        TenantId = tenantId;
++        Amount = amount;
+     }
++
++    internal override void RecordCreation() =>
++        RaiseDomainEvent(new Contracts.InvoiceIssuedDomainEvent(Id, TenantId, Amount.Amount, Amount.Currency));
+ }
+ ```
+ 
+-Every owner-scoped aggregate (`Product`, `Customer`, `Order`) follows this ownership pattern — the constructor takes `ownerSubject`/`tenantId` and calls `OwnershipDefaults.Validate(...)`.
++An aggregate changed after creation does it through a behaviour method that guards its input (`TenantSettings.ChoosePalette`), and keeps `xmin` as its row version.
+ 
+ ## Value object
+ 
+@@ -84,19 +76,6 @@ public class Money
+ }
+ ```
+ 
+-Value objects are embedded in the entity that owns them (`Customer.Email`, `Product.Price`) — mutation goes through an entity method (`UpdateEmail(Email newEmail)`), never a setter. Don't create a parallel `CustomerValue`/`CustomerEntity` pair; dual representation is prohibited.
+-
+-## Reconstitute
+-
+-```csharp
+-internal static Order Reconstitute(Guid id, int customerId, DateTimeOffset orderDate,
+-    OrderStatus status, DateTimeOffset lastUpdated, List<OrderItem> items)
+-```
+-
+-`internal static`, visible to the test project via `InternalsVisibleTo`.
+-
+-**Why it exists:** the public `Order(...)` constructor and `RecordCreation()` enforce creation-time invariants — the constructor sets status = Pending, `RecordCreation()` guards against an empty order. Property-based fuzz tests need orders in arbitrary states (Shipped, Delivered) without walking the full state machine, and Reconstitute is that escape hatch.
+-
+-**Why it is not a production path:** command handlers load aggregates via EF with `.Include(o => o.Items)` on a tracked entity, mutate through domain methods, and call `SaveChangesAsync` — EF then detects only the changed properties. `AsNoTracking` + `Reconstitute` + `Update` marks *all* columns modified, which both bloats the update and silently overwrites concurrent writes.
++Value objects are embedded in the entity that owns them (`Invoice.Amount`) — a change goes through an entity method, never a setter. Don't create a parallel `CustomerValue`/`CustomerEntity` pair; dual representation is prohibited.
+ 
+-`Order.Id` is a `Guid` (client-assigned `Guid.CreateVersion7()` — required because `Order` raises a creation event), and all timestamps are `DateTimeOffset` (`DomainConventionTests.DomainTypes_MustUseDateTimeOffsetNotDateTime`).
++`Invoice.Id` is a `Guid` (client-assigned `Guid.CreateVersion7()` — required because `Invoice` raises a creation event), and all timestamps are `DateTimeOffset` (`DomainConventionTests.DomainTypes_MustUseDateTimeOffsetNotDateTime`).
+diff --git a/.claude/skills/module-authoring/SKILL.md b/.claude/skills/module-authoring/SKILL.md
+index b5ef6e5..fd71d9f 100644
+--- a/.claude/skills/module-authoring/SKILL.md
++++ b/.claude/skills/module-authoring/SKILL.md
+@@ -15,7 +15,7 @@ The template is a layered monolith with no module in it; a derived project becom
+ - **A module's events live in its `Contracts/`.** The domain event is the wire contract (`.claude/rules/recorded-decisions.md`), so it is public surface, raised by the aggregate in `Domain/`.
+ - **One schema per module, mapped by its own DbContext.** `<Name>DbContext` calls `HasDefaultSchema`, applies only the configurations in its own `<Name>.Data.Configurations` namespace, and maps nothing of another module's. It also maps the platform `outbox_messages` table in `public`, because `DomainEventsInterceptor` writes the events into it in the same save. `ApplicationDbContext` maps only `src/Trial.Application/Data/Configurations/` and never a module.
+ - **No SQL over another module's tables.** A cross-module read goes through that module's `Contracts/` interface. No foreign key or join crosses a schema.
+-- **Registration is one method.** `Add<Name>Module(this IServiceCollection)` registers the DbContext on the process `NpgsqlDataSource` with `TenantConnectionInterceptor` and `DomainEventsInterceptor` (add `OwnerAuthorizationWriteGuard` only if the module keeps per-person owner scoping), and the module's `Contracts/` implementations. `AddApplication` calls it, so the API and the worker get the same services. The mediator and the validators are found by scanning the application assembly, so handlers need no registration.
++- **Registration is one method.** `Add<Name>Module(this IServiceCollection)` registers the DbContext on the process `NpgsqlDataSource` with `TenantConnectionInterceptor` and `DomainEventsInterceptor`, and the module's `Contracts/` implementations. `AddApplication` calls it, so the API and the worker get the same services. The mediator and the validators are found by scanning the application assembly, so handlers need no registration.
+ - **Every module has a row in `ModuleRegistry.Modules`** (`tests/Trial.Tests/Conventions/ModuleRegistry.cs`): its name, its schema and a function that builds its DbContext offline. The schema and SQL rules read only that list. A module that owns no data (no schema, no DbContext, an assistant that only calls a model, say) takes no row; it goes in `ModuleRegistry.ModulesWithNoData` with the reason, and `ModulesWithNoData_HaveNoDbContext` fails once it gains a DbContext or a listed name has no module.
+ 
+ ## Order of work for the first module
+diff --git a/.claude/skills/skill-authoring/SKILL.md b/.claude/skills/skill-authoring/SKILL.md
+index e51dc2f..227b26e 100644
+--- a/.claude/skills/skill-authoring/SKILL.md
++++ b/.claude/skills/skill-authoring/SKILL.md
+@@ -47,7 +47,7 @@ Shared context lives in `AGENTS.md`, referenced not restated — duplicated cont
+ - **The trigger:** write three ways a person might ask for it and one request that should not load it; check the `description` against each.
+ - **The body:** hand a fresh subagent a real task of this kind with nothing but the repo, and read what it did. Where it went wrong is what the skill is missing; a paragraph it never needed is cut.
+ - **Registered:** a row in the "Where to look" table in `AGENTS.md`; the commit message names the lesson or need it came from.
+-- **Names and paths it can check:** a type, member or file goes in backticks, never bare in prose, and a path is given from the repository root (`src/Trial.Application/Infrastructure/Worker`, never the partial Infrastructure/Worker), or from the skill's own folder for a file beside it (`reference/authoring-checklist.md`). `TeachingMaterialConventionTests` fails a name or path that resolves to nothing, a partial path included, so a derived project that prunes or moves the code learns which teaching files to rewrite.
++- **Names and paths it can check:** a type, member or file goes in backticks, never bare in prose, and a path is given from the repository root (`src/Trial.Application/Infrastructure/Tenancy`, never the partial Infrastructure/Tenancy), or from the skill's own folder for a file beside it (`reference/authoring-checklist.md`). `TeachingMaterialConventionTests` fails a name or path that resolves to nothing, a partial path included, so a derived project that prunes or moves the code learns which teaching files to rewrite.
+ - The limits and the full list are in [reference/authoring-checklist.md](reference/authoring-checklist.md).
+ 
+ ## When skills multiply
+diff --git a/.claude/skills/technology-stack/SKILL.md b/.claude/skills/technology-stack/SKILL.md
+index 02d56ce..72a7b8e 100644
+--- a/.claude/skills/technology-stack/SKILL.md
++++ b/.claude/skills/technology-stack/SKILL.md
+@@ -13,7 +13,6 @@ Every package version is pinned in `Directory.Packages.props` — read it rather
+ - **FsCheck is on 3.x** — a major bump from 2.x with a different API surface (`Gen.OneOf` and friends). Don't paste 2.x examples.
+ - **Every `Aspire.Hosting.*` package is on one version, and the AppHost is a plain `Microsoft.NET.Sdk` project** that adds the API and the migrator with `AddDotnetProject(name, path)`: no `Aspire.AppHost.Sdk` (obsolete since Aspire 17) and no `ProjectReference`. A convention test holds both. The Aspire CLI is pinned in `.config/dotnet-tools.json` at that same version and the AppHost builds with `AspireCliInvocationMode=DnxPinned`, so a bump moves the props file and the tool manifest together (`AspireCli_IsPinnedAtTheHostingVersion_AndTheAppHostRunsThatVersion`). Publish output comes from `dotnet aspire publish`, never from `dotnet run` in publish mode, which Aspire 17 refuses.
+ - **MediatR is prohibited** (commercial licence); the custom mediator in `src/Trial.Application/Infrastructure/Mediator/` replaces it. The request pipeline is, in order: feature-toggle gate → validators → pipeline behaviors (registration order, first = outermost) → handler.
+-- **`[FeatureToggle("name")]` is checked before validators and every behavior**, so a disabled feature is never served from cache — `FeatureDisabledException` → 503. Request types only, unique names, explicit config entry per toggle (convention-enforced); a missing entry means off, and start-up refuses a configured key no toggle declares.
+ - **Don't reintroduce per-call reflection into dispatch.** The typed wrapper is built once per request type and cached; every send after that is a dictionary lookup plus a typed call. → [reference/mediator-internals.md](reference/mediator-internals.md)
+ 
+ ## Depth
+diff --git a/.claude/skills/technology-stack/reference/mediator-internals.md b/.claude/skills/technology-stack/reference/mediator-internals.md
+index 21d7250..c4137d4 100644
+--- a/.claude/skills/technology-stack/reference/mediator-internals.md
++++ b/.claude/skills/technology-stack/reference/mediator-internals.md
+@@ -22,14 +22,13 @@ public interface IRequestHandler<in TRequest, TResponse> where TRequest : IReque
+ 
+ ## Dispatch
+ 
+-The implementation deliberately avoids `MethodInfo.Invoke`. It runs the feature-toggle gate and validators, then dispatches through a strongly-typed wrapper **built once per request type and cached for the process lifetime**:
++The implementation deliberately avoids `MethodInfo.Invoke`. It runs the validators, then dispatches through a strongly-typed wrapper **built once per request type and cached for the process lifetime**:
+ 
+ ```csharp
+ public Task<TResponse> SendAsync<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
+ {
+     ArgumentNullException.ThrowIfNull(request);
+ 
+-    RunFeatureToggleGate(request);  // [FeatureToggle("name")] -> FeatureDisabledException (503) before anything else
+     RunValidators(request);         // every command/query has a validator (convention-enforced)
+ 
+     var wrapper = (RequestHandlerWrapper<TResponse>)RequestHandlerWrappers.GetOrAdd(
+@@ -48,8 +47,7 @@ So the cost profile is: **one** reflective `MakeGenericType` + `Activator.Create
+ 
+ ## Why the ordering matters
+ 
+-1. **Feature-toggle gate first** — before validators and before `CachingBehavior`. If the toggle check ran inside the pipeline, a disabled `ICacheable` query could still be served from cache, which turns a kill switch into a partial kill switch.
+-2. **Validators before behaviors** — behaviors can assume the request is shape-valid.
+-3. **Behaviors in registration order** — first registered is outermost. `CachingBehavior` wraps `ICacheable` queries; `OwnerAuthorizationBehavior` flags `IOwnerAuthorizedMutation` commands before the handler runs so `OwnerAuthorizationWriteGuard` can refuse an unauthorized write, and asserts afterwards that the owner policy ran.
++1. **Validators before behaviors** — behaviors can assume the request is shape-valid.
++2. **Behaviors in registration order** — first registered is outermost. None is registered now: the caching and owner-authorization behaviors were pruned with the capabilities they served, and `IPipelineBehavior` stays as the mediator's one extension point.
+ 
+ Everything a request passes through is centralized on this one path — there is deliberately no second dispatch mechanism, no notification fan-out, and no handler-to-handler dispatch (`IMediator` injection into handlers is convention-banned in the repos that carry that rule).
+diff --git a/.claude/skills/testing-strategy/reference/convention-authoring.md b/.claude/skills/testing-strategy/reference/convention-authoring.md
+index e02c58c..29f04fc 100644
+--- a/.claude/skills/testing-strategy/reference/convention-authoring.md
++++ b/.claude/skills/testing-strategy/reference/convention-authoring.md
+@@ -40,7 +40,7 @@ Presence checks (a constructor parameter exists, an interface is implemented) do
+ 
+ - **`ConventionTestBase.GetAllMethodsIncludingStateMachines`** — walks async state machines and same-assembly base classes, opening closed generics. String literals and calls in an `async` method live in the compiled state-machine type, not the declaring method, so scanning without this misses almost everything.
+ - **`ConventionTestBase.ExtractStringLiterals`** — pulls `ldstr` operands; this is how the `SELECT *` ban and the owner-predicate SQL checks read query text out of compiled handlers. The `SELECT *` check allows `COUNT(*)` and other non-column-expanding uses.
+-- **`ConventionTestBase.IlReferencesType`** / **`ContainsCallToMethod(il, module, name)`** — the "was it actually invoked" primitives behind the invoke-checks for `IOwnerOnlyPolicy` and `ICacheInvalidator`.
++- **`ConventionTestBase.IlReferencesType`** / **`ContainsCallToMethod(il, module, name)`** — the "was it actually invoked" primitives behind the invoke-checks a convention makes on a dependency.
+ - **`IlInstructionWalker`** (in `Consistency/`) — the operand-aware instruction iterator underneath all of the above.
+ 
+ **Never hand-roll a raw IL byte loop.** IL operands can contain any byte value; a loop that doesn't track instruction boundaries will eventually read an operand byte (an `ldc.i4` constant, a branch offset) as an opcode, and the failure mode is silent — the scan finds nothing, the test passes, the rule enforces nothing.
+diff --git a/docs/exemplars/command-handlers/README.md b/docs/exemplars/command-handlers/README.md
+index 3a17d1f..3c0a198 100644
+--- a/docs/exemplars/command-handlers/README.md
++++ b/docs/exemplars/command-handlers/README.md
+@@ -6,11 +6,7 @@ The consistency toolset (`tests/Trial.Tests/Consistency/`) reports two measureme
+ 
+ <!-- Tests parse exemplar names from bold-backtick lines and dependency counts from "N dependencies". -->
+ 
+-**`CreateProductCommandHandler.cs`** — Simple create command. Builds a value object, stamps the owner scope, creates a product aggregate, saves once, logs the operation, and returns a DTO inline. Pinned as the basic write shape. 3 dependencies (ApplicationDbContext, IOwnerOnlyPolicy, ILogger).
+-
+-**`UpdateOrderStatusCommandHandler.cs`** — Tracked aggregate mutation with cross-entity cache invalidation. Loads an order with its item collection, verifies owner access, applies a domain state transition, saves once, and — when the transition cancels the order and restores product stock — invalidates the affected products' cache before mapping through `OrderMapper`. Pinned as the order-state transition shape. 4 dependencies (ApplicationDbContext, ICacheInvalidator, IOwnerOnlyPolicy, ILogger).
+-
+-**`DeleteCustomerCommandHandler.cs`** — Void mutation with a guard query. Loads a tracked customer, verifies owner access, checks for dependent orders, removes the aggregate, saves once, invalidates the customer cache, and logs both success and failure paths. Pinned as the delete-command shape. 4 dependencies (ApplicationDbContext, ICacheInvalidator, IOwnerOnlyPolicy, ILogger).
++**`IssueInvoiceCommandHandler.cs`** — The Billing module's keyed create. Builds the `Invoice` aggregate from the caller's tenant and a `Money` value, adds an `IdempotencyRecord` when the request carries an `Idempotency-Key`, saves once through the module's own `BillingDbContext`, replays the earlier invoice for a repeated key, logs, and returns the module's contract record. Pinned as the module write shape. 3 dependencies (BillingDbContext, ICurrentUser, ILogger).
+ 
+ ## What the toolset measures
+ 
+@@ -24,9 +20,9 @@ The consistency toolset (`tests/Trial.Tests/Consistency/`) reports two measureme
+ | Feature | Why it's meaningful |
+ |---------|--------------------|
+ | `IlByteSize` | Complexity proxy across the handler and async state-machine methods |
+-| `ConstructorDependencyCount` | Handlers should stay small. In the template's sample every owner-scoped mutation adds `IOwnerOnlyPolicy` as a standard dependency; a derived project that prunes per-person owner scoping rewrites this line onto its own handlers |
++| `ConstructorDependencyCount` | Handlers should stay small: the module's DbContext, the caller and a logger is the usual set |
+ | `HasLogger` | Handlers log through an injected `ILogger<T>` (a static `Serilog.Log` call is banned in `BannedSymbols.txt`); handlers without diagnostics are drift |
+-| `HasCacheInvalidator` | Mutations for cacheable entities should invalidate entity cache keys |
++| `HasCacheInvalidator` | Constant here: the distributed cache was pruned with per-person owner scoping, so no handler takes an invalidator |
+ | `HasTryCatch` | Explicit exception handling is rare and worth review |
+ | `PrivateMethodCount` | Helper extraction changes handler shape and may signal complex orchestration |
+ | `EntityLoadCount` | EF read count distinguishes simple mutations from orchestration-heavy writes |
+diff --git a/docs/exemplars/ef-configurations/README.md b/docs/exemplars/ef-configurations/README.md
+index 3ee56b5..d6c0e95 100644
+--- a/docs/exemplars/ef-configurations/README.md
++++ b/docs/exemplars/ef-configurations/README.md
+@@ -6,9 +6,7 @@ The consistency toolset (`tests/Trial.Tests/Consistency/`) reports two measureme
+ 
+ <!-- Tests parse exemplar names from bold-backtick lines and dependency counts from "N dependencies". -->
+ 
+-**`ProductConfiguration.cs`** — Value-object mapping shape. Owns the `Money` price value object, configures amount/currency columns, and applies scalar constraints for name and description. Pinned as the standard entity-plus-value-object mapping. 0 dependencies (EF configurations don't inject services).
+-
+-**`OrderConfiguration.cs`** — Aggregate-root mapping shape. Configures client-assigned `Guid` identity, enum conversion, child collection relationship, cascade delete, and field-backed navigation access. Pinned as the rich aggregate mapping shape. 0 dependencies.
++**`InvoiceConfiguration.cs`** — Module aggregate mapping shape. Maps the Billing module's `Invoice` into its own schema with a client-assigned `Guid` identity, the indexed `tenant_id`, the `Money` value object owned as amount and currency columns, and `xmin` as the row version. Pinned as the entity-plus-value-object mapping. 0 dependencies (EF configurations don't inject services).
+ 
+ **`OutboxMessageConfiguration.cs`** — Infrastructure table mapping shape. Configures required payload/type columns, retry default, optional error field, and the filtered unprocessed-message index. Pinned as the non-domain persistence mapping shape. 0 dependencies.
+ 
+diff --git a/docs/exemplars/query-handlers/README.md b/docs/exemplars/query-handlers/README.md
+index e7a5a6b..08d55e7 100644
+--- a/docs/exemplars/query-handlers/README.md
++++ b/docs/exemplars/query-handlers/README.md
+@@ -6,13 +6,9 @@ The consistency toolset (`tests/Trial.Tests/Consistency/`) reports two measureme
+ 
+ <!-- Tests parse exemplar names from bold-backtick lines and dependency counts from "N dependencies". -->
+ 
+-**`GetProductByIdQueryHandler.cs`** — Cached by-id lookup. Uses Dapper against `IDbConnection`, returns a nullable read model, filters through `IOwnerOnlyPolicy`, and the query implements `ICacheable`. Pinned as the default by-id cacheable read shape. 3 dependencies (IDbConnection, IOwnerOnlyPolicy, ILogger).
++**`GetInvoiceQueryHandler.cs`** — By-id lookup through the module's own contract. Calls `IInvoiceReads`, the Dapper read another module would call, and returns the nullable `InvoiceSummary`; the tenant comes from row-level security on the connection. Pinned as the by-id read shape. 2 dependencies (IInvoiceReads, ILogger).
+ 
+-**`GetAllProductsQueryHandler.cs`** — Paged list lookup. Uses `Page`/`PageSize`, PostgreSQL `LIMIT`/`OFFSET`, owner filtering through `IOwnerOnlyPolicy`, and returns `IEnumerable<ProductReadModel>`. Pinned as the standard collection query shape. 3 dependencies (IDbConnection, IOwnerOnlyPolicy, ILogger).
+-
+-**`GetOrdersByCustomerQueryHandler.cs`** — Rich paged collection lookup. Uses `Page`/`PageSize`, PostgreSQL `LIMIT`/`OFFSET`, owner filtering through `IOwnerOnlyPolicy`, a `LEFT JOIN LATERAL` aggregate totals projection, and returns `IEnumerable<OrderReadModel>`. Pinned as the standard order-list read shape. 3 dependencies (IDbConnection, IOwnerOnlyPolicy, ILogger).
+-
+-**`GetOrderByIdQueryHandler.cs`** — Rich aggregate read. Uses two SQL statements: one owner-filtered root projection plus one item projection, then assembles an `OrderWithItemsReadModel`. Pinned as the intentionally complex by-id read shape. 3 dependencies (IDbConnection, IOwnerOnlyPolicy, ILogger).
++**`ListInvoicesQueryHandler.cs`** — Paged list lookup. Uses `Page`/`PageSize`, PostgreSQL `LIMIT`/`OFFSET` fetching one row past the page, Dapper over the module's `billing` schema, and returns `IEnumerable<InvoiceSummary>`. Pinned as the standard collection query shape. 2 dependencies (IDbConnection, ILogger).
+ 
+ ## What the toolset measures
+ 
+@@ -26,9 +22,9 @@ The consistency toolset (`tests/Trial.Tests/Consistency/`) reports two measureme
+ | Feature | Why it's meaningful |
+ |---------|--------------------|
+ | `IlByteSize` | Complexity proxy across handler and async state-machine methods |
+-| `ConstructorDependencyCount` | Queries should normally depend only on `IDbConnection` plus `IOwnerOnlyPolicy` for owner-scoped resources |
++| `ConstructorDependencyCount` | Queries should normally depend only on `IDbConnection`, or on their module's contract read, plus a logger |
+ | `HasPagination` | Trial pagination is detected from `Page` and `PageSize` query properties |
+-| `IsCacheable` | Only by-id queries should be cacheable |
++| `IsCacheable` | Constant here: the distributed cache was pruned, so no query is cacheable |
+ | `ReturnsList` | Distinguishes collection queries from single-row reads |
+ | `JoinCount` | Counts `JOIN`, `APPLY`, and `LATERAL` string-literal usage as SQL composition complexity |
+ | `SqlStatementCount` | Multi-statement reads, like order plus order items, are intentionally different |

@@ -54,6 +54,6 @@ public class SharedKernelConventionTests : ConventionTestBase
     {
         var referenced = SharedKernelAssembly.GetReferencedAssemblies().Select(a => a.Name).ToList();
 
-        Assert.DoesNotContain(DomainAssembly.GetName().Name, referenced);
+        Assert.DoesNotContain(referenced, name => name?.EndsWith(".Domain", StringComparison.Ordinal) == true);
     }
 }

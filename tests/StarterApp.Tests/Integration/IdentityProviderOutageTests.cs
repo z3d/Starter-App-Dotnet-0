@@ -28,7 +28,7 @@ public class IdentityProviderOutageTests
         await using var factory = WithConfigurationFrom($"http://127.0.0.1:{ClosedPort()}/realms/x/.well-known/openid-configuration", retriever);
         using var client = factory.CreateClient();
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/products");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
         TestJwtIdentity.SetBearer(request);
         var response = await client.SendAsync(request);
 
@@ -48,11 +48,11 @@ public class IdentityProviderOutageTests
         await using var factory = WithConfigurationFrom(StubProvider.DiscoveryAddress, new StubProvider());
         using var client = factory.CreateClient();
 
-        using var good = new HttpRequestMessage(HttpMethod.Get, "/api/v1/products");
+        using var good = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
         TestJwtIdentity.SetBearer(good);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(good)).StatusCode);
 
-        using var bad = new HttpRequestMessage(HttpMethod.Get, "/api/v1/products");
+        using var bad = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
         bad.Headers.Authorization = new("Bearer", TestJwtIdentity.CreateToken(signingKey: TestJwtIdentity.UntrustedKey));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(bad)).StatusCode);
     }

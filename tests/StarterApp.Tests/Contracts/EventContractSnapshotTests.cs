@@ -10,8 +10,6 @@ namespace StarterApp.Tests.Contracts;
 // review the fixture diff, and decide between a compatible change and a new .v2 contract.
 public class EventContractSnapshotTests
 {
-    private static readonly Assembly DomainAssembly = typeof(Order).Assembly;
-
     // Property VALUES that legitimately differ per run (timestamps). Names are still pinned:
     // renaming a volatile property surfaces in the diff as a missing + unexpected key.
     private static readonly string[] VolatileProperties = ["OccurredOnUtc", "LastUpdated"];
@@ -122,7 +120,12 @@ public class EventContractSnapshotTests
 
     private static Dictionary<Type, string> DomainEventContracts()
     {
-        return DomainAssembly.GetTypes()
+        var application = typeof(StarterApp.Application.IApplicationMarker).Assembly;
+        return application.GetReferencedAssemblies()
+            .Where(name => name.Name?.StartsWith(application.GetName().Name!.Split('.')[0] + ".", StringComparison.Ordinal) == true)
+            .Select(Assembly.Load)
+            .Prepend(application)
+            .SelectMany(assembly => assembly.GetTypes())
             .Where(t => t.IsClass && !t.IsAbstract && typeof(IDomainEvent).IsAssignableFrom(t))
             .ToDictionary(
                 t => t,

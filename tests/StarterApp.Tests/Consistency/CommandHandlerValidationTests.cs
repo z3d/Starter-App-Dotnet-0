@@ -50,31 +50,37 @@ public class CommandHandlerValidationTests : CohortValidationTestBase<HandlerFin
         Assert.Equal(1, fingerprint.PrivateMethodCount);
     }
 
+    // Matched by name, as the cohort matches it, so the fixture needs no caching in the application.
+    private interface ICacheInvalidator
+    {
+        Task InvalidateAsync(int id, CancellationToken cancellationToken);
+    }
+
     private sealed class LeanSyntheticHandler
     {
         private readonly ICacheInvalidator _cacheInvalidator;
-        private readonly OwnerPolicyEvaluationTracker _tracker;
+        private readonly TimeProvider _time;
 
-        public LeanSyntheticHandler(ICacheInvalidator cacheInvalidator, OwnerPolicyEvaluationTracker tracker)
+        public LeanSyntheticHandler(ICacheInvalidator cacheInvalidator, TimeProvider time)
         {
             _cacheInvalidator = cacheInvalidator;
-            _tracker = tracker;
+            _time = time;
         }
 
         public Task HandleAsync(CancellationToken cancellationToken)
         {
-            _tracker.MarkEvaluated();
-            return _cacheInvalidator.InvalidateProductAsync(1, cancellationToken);
+            _ = _time.GetUtcNow();
+            return _cacheInvalidator.InvalidateAsync(1, cancellationToken);
         }
     }
 
     private sealed class BusySyntheticHandler
     {
-        private readonly OwnerPolicyEvaluationTracker _tracker;
+        private readonly TimeProvider _time;
 
-        public BusySyntheticHandler(OwnerPolicyEvaluationTracker tracker)
+        public BusySyntheticHandler(TimeProvider time)
         {
-            _tracker = tracker;
+            _time = time;
         }
 
         public Task HandleAsync(CancellationToken cancellationToken)
@@ -92,7 +98,7 @@ public class CommandHandlerValidationTests : CohortValidationTestBase<HandlerFin
         private Task HelperAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _tracker.MarkEvaluated();
+            _ = _time.GetUtcNow();
             return Task.CompletedTask;
         }
     }
@@ -107,7 +113,7 @@ public class CommandHandlerValidationTests : CohortValidationTestBase<HandlerFin
         ICohortFingerprint[] ex = exemplars.ToArray<ICohortFingerprint>();
         var structuralScores = ConsistencyScorer.ScoreAll(all, ex);
 
-        Assert.True(structuralScores.Count >= 9);
+        Assert.Equal(all.Length, structuralScores.Count);
         Assert.True(structuralScores[0].Distance > 0);
     }
 

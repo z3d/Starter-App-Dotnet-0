@@ -5,7 +5,7 @@ public static class BillingModule
     public static IServiceCollection AddBillingModule(this IServiceCollection services)
     {
         services.AddDbContext<Data.BillingDbContext>((provider, options) =>
-            options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>(), postgres =>
+            options.UseNpgsql(provider.GetRequiredService<Npgsql.NpgsqlDataSource>(), postgres =>
                 postgres.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(30), errorCodesToAdd: null))
                    .EnableSensitiveDataLogging(false)
                    .AddInterceptors(

@@ -30,7 +30,7 @@ public class JwtIdentityIntegrationTests : IAsyncLifetime
     public async Task MissingToken_Returns401()
     {
         using var client = _fixture.CreateUnauthenticatedClient();
-        var response = await client.GetAsync("/api/v1/products");
+        var response = await client.GetAsync("/api/v1/settings/appearance");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
@@ -114,31 +114,24 @@ public class JwtIdentityIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task MissingScope_Returns403()
     {
-        var response = await SendWithTokenAsync(TestJwtIdentity.CreateToken(scopes: "customers:read"));
+        var response = await SendWithTokenAsync(TestJwtIdentity.CreateToken(scopes: "assistant:use"));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
         // RFC 6750 step-up challenge: advertises the endpoint's required scope set so a client
         // can re-authorize at the IdP and retry without parsing the problem detail.
         var challenge = response.Headers.WwwAuthenticate.ToString();
         Assert.Contains("insufficient_scope", challenge, StringComparison.Ordinal);
-        Assert.Contains("scope=\"products:read\"", challenge, StringComparison.Ordinal);
+        Assert.Contains("scope=\"settings:read\"", challenge, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task WriteWithoutMfaAmr_Returns403()
     {
         using var client = _fixture.CreateUnauthenticatedClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/products");
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/api/v1/settings/appearance");
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer", TestJwtIdentity.CreateToken(authenticationMethods: "pwd"));
-        request.Content = JsonContent.Create(new CreateProductCommand
-        {
-            Name = "MFA Gap Product",
-            Description = "Should never be created",
-            Price = 10m,
-            Currency = "USD",
-            Stock = 1
-        });
+        request.Content = JsonContent.Create(new { palette = "sky" });
 
         var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -168,7 +161,7 @@ public class JwtIdentityIntegrationTests : IAsyncLifetime
     private async Task<HttpResponseMessage> SendWithTokenAsync(string token)
     {
         using var client = _fixture.CreateUnauthenticatedClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/products");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return await client.SendAsync(request);
     }

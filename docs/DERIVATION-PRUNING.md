@@ -7,7 +7,9 @@ the project: they copy its shapes, keep its rules, and route new work through it
 
 Pruning is one step of deriving a project; the whole order of work (copy, rename, record the template
 commit, the four decisions only a person makes, the first module, this pruning, the teaching material)
-is in `.claude/skills/derivation/SKILL.md`.
+is in `.claude/skills/derivation/SKILL.md`. `scripts/derivation/trial-derivation.sh` walks that order of work
+on a throwaway project, Trial, from the current commit, and runs the derived-project rules on it; CI runs it
+whenever a file a derivation reads changes, so a template change that breaks this guide fails there first.
 
 ## When
 
@@ -51,6 +53,15 @@ applicable (no modules), and in a derived project it fails from the first module
 skill, rule, agent and exemplar that still names one of its types, handlers, endpoints, configurations, tests or files, in backticks or in a code block: those are the teaching files to rewrite onto
 the first module.
 
+## What happens to the tests
+
+At the first module every test in the template falls into one of four kinds, and each kind has one fate:
+
+- **The sample's own tests** (`tests/StarterApp.Tests/Domain/` for its entities, `Application/Commands/`, the sample's validator, API and fuzz tests, `TestBuilders/`) are deleted with the sample.
+- **The tests of a pruned support capability** (its convention tests and the facts in `CqrsConventionTests`, `DomainConventionTests` and `PersistenceConventionTests` that hold it) are deleted with the capability.
+- **A proof over the template's sample** carries `[TemplateOnlyFact]`, the mirror of `[DerivedProjectFact]`: it shows a rule biting by pruning the sample in memory or by pinning the sample's shapes, and in a derived project it is skipped with the reason "it proves a rule on the template's sample, which the first module pruned". The rule it proves still runs on the project's own code. Such a fact is neither deleted nor rewritten.
+- **A test of shared code that borrows the sample's types, routes or fields** is moved onto the module in the same change, never deleted (the table below names the ones known).
+
 ## The discipline
 
 1. **Every removal gets a named, falsifiable re-add trigger, recorded in the fork's
@@ -86,12 +97,25 @@ the first module.
 | Sample domain (Customer/Product/Order) and the `<App>.Domain` project that holds it | required at the first module — it exists to be replaced; `<App>.SharedKernel` stays | n/a (it never comes back) |
 | The web app's sample page (`web/src/sample`) and the `Sample` rail item | with the sample domain it drives; the shell, `src/lib/auth.ts`, `src/lib/api.ts`, the generated client, the primitives, the image and the browser-test fixtures stay | n/a (the project's own screens take its place) |
 | The smoke test's Products, Customers and Orders sections (`scripts/smoke-test.sh`) | with the sample domain whose routes they call; the token, TLS and health parts stay, and the project's own first read and write take the sections' place | n/a (the project's own routes take their place) |
-| Tests that borrow the sample's routes or fields to test shared code: `IdentityProviderOutageTests` (`/api/v1/products`), `PayloadSecretMaskerTests` (`orderId`), `web/src/lib/resilient-fetch.test.ts` (`/api/v1/customers`), the assistant's example find and proposal, their prompt notes and recorded responses, and the sample entries in `payload-log-fields.txt` | moved onto the project's own routes and fields in the same change, not deleted: they test shared code | n/a |
-| The worker's sample operation (`GetOrderConfirmationAsync`, its `OrderConfirmation`, its entries in `WorkerRequests`, the order tables in `ApplicationRoleSetup.WorkerGrants` and its `WorkerOperationsTests` cases) | with the sample domain; `IWorkerOperations`, `AddApplication`, `AddWorkerOperations` and the settlement of a refusal stay while any function sends a request, and go with their tests when none does | the first function that must change or read the application (`docs/runbooks/worker-in-process.md`) |
-| Per-person owner scoping (`owner_subject`, `IOwnerOnlyPolicy`, `IOwnerAuthorizedMutation`) | no module scopes a row to the person who created it, inside a tenant | a module whose rows belong to one person and must be hidden from that person's colleagues |
-| Distributed caching | the slice has no cacheable reads | first read endpoint with measurable repeat traffic |
+| Tests that borrow the sample's types, routes or fields to test shared code: `PayloadSecretMaskerTests` (`orderId`), `PayloadCaptureIntegrationTests`, `PayloadCaptureMiddlewareTests`, `ProblemDetailsTests`, `TenantIsolationApiTests`, `OptimisticConcurrencyIntegrationTests`, `DomainEventsInterceptorTests`, `DomainEventGuardTests`, `OutboxReplayTests`, `OutboxReplayMessageTests`, `PersistenceConventionTests`' outbox capture, `EventContractSnapshotTests`' representative events, `PayloadFunctionTests`, `WorkerHealthTests`, the AppHost's `ServiceBusTopologyConventionTests` and `OutboxToServiceBusIntegrationTests`, `web/src/lib/resilient-fetch.test.ts` and the other web tests that call a sample route, the assistant's tools, prompt notes, vocabulary and recorded responses, and the sample entries in `payload-log-fields.txt` | moved onto the module's routes and types in the same change, not deleted: they test shared code. The platform's own identity, database and session tests already use `tenant_settings` and `/api/v1/settings/appearance`, which stay | n/a |
+| The sample's scopes (`customers:*`, `orders:*`, `products:*`) | with the sample; the dev realm, the AppHost's session scope list, `scripts/lib/dev-idp.sh`, the smoke test, the `.http` file, the Aspire end-to-end fixture, `web/src/lib/auth.ts` (which `web/src/test/deploy.test.ts` holds to the AppHost's list) and the web fixtures all change to the module's scopes together | n/a |
+| The perf and security harness (`tests/k6/`, `dast/`): seeds, scripts, their lib, the k6 baseline, the DAST probe and plan, both READMEs | rewritten onto the module's routes and tables; the perf thresholds are carried to the module's endpoints and recalibrated after its first run, never deleted, and a baseline recorded on the sample is deleted until the first run records the module's | n/a |
+| The worker's sample operation (`GetOrderConfirmationAsync`, its `OrderConfirmation`, its entries in `WorkerRequests`, the order tables in `ApplicationRoleSetup.WorkerGrants` and its `WorkerOperationsTests` cases) | with the sample domain; `IWorkerOperations`, `AddApplication`, `AddWorkerOperations` and the settlement of a refusal stay while any function sends a request, and go with their tests when none does: the worker's project reference to the application, its two `COPY` lines in `src/<App>.Functions/Dockerfile`, its lock file, the operation facts of `WorkerConventionTests`, the worker row of `.claude/rules/recorded-decisions.md` and the worker paragraph of the CQRS skill go too | the first function that must change or read the application (`docs/runbooks/worker-in-process.md`) |
+| Per-person owner scoping (`owner_subject`, `IOwnerOnlyPolicy`, `IOwnerAuthorizedMutation`) | no module scopes a row to the person who created it, inside a tenant. The settings and assistant handlers call `GetRequiredScope()` only to require a signed-in caller: they keep that check on `ICurrentUser`. `CachingConventionTests` requires every cached query to be owner-scoped, so the distributed cache goes with it unless a module redesigns its cache keys | a module whose rows belong to one person and must be hidden from that person's colleagues |
+| Distributed caching | the slice has no cacheable reads. Redis goes with it (the AppHost resource, its packages, `AzureClientAuthentication.ConfigureRedis` and the perf runner's container), and the mediator's `IPipelineBehavior` and `RequestHandlerDelegate`, which sit in `Infrastructure/Caching`, move to `Infrastructure/Mediator` rather than go | first read endpoint with measurable repeat traffic |
 | Feature toggles | the fork deploys continuously with instant rollback | first change that needs dark-launch or a kill switch |
 | Perf gate thresholds | the fork's SLOs differ | recalibrate, don't delete — a red gate found a real defect here on its first night |
+
+## Where the first module meets the platform
+
+What the steps above leave to the deriving agent, found by deriving a trial project from the template (`docs/reviews/REVIEW-2026-12-12-trial-derivation.md`):
+
+- **`TenantSettings` stays on the platform** when the first module does not own the tenant: move the aggregate to `src/<App>.Application/Domain/`, keep its table in `public` and its mapping in `ApplicationDbContext`.
+- **The module's event needs a subscriber.** The sample's two functions are the only Service Bus subscribers, so pruning them leaves the module's event published to nothing and the inbox and settlement code with no caller. Write the module's first function with its subscription in `ServiceBusTopology` and the AppHost in the same change, or list the event as publish-only with who reads it.
+- **The sample's tables are dropped by a Contract script** that names the first module's Expand script as the change it completes (`-- completes: NNNN_Expand_Create<Name>Schema.sql`): `MigrationCompatibilityConventionTests` allows `DROP TABLE` only there, and removing code that read a table has no script of its own.
+- **The web app's sample page is its index route** (`web/src/routes/_app.index.tsx`), so the module's first screen replaces it in the same change; the command palette has its own "Sample" entry; `web/src/lib/journeys.ts` and the record pickers in `assistant-form.tsx` are the sample's; `web/README.md`, the e2e specs, the screenshots and the walkthrough drive it. `api.generated.ts` is regenerated with `npm run gen:api` against the running API; with no stack, edit it to the generated shape and let `web/e2e/run-e2e.sh` check it.
+- **`tests/mutation/run-mutation.sh`** names the module in `MODULES` and drops the Domain project from `PROJECTS`.
+- **A name match for the sample's files also catches** `IJobRunRecorder`, `NpgsqlJobRunRecorder`, `NullJobRunRecorder` and their test ("Recorder"); they are the job runs' and stay.
 
 ## Tenant isolation is never pruned in a multi-tenant product
 

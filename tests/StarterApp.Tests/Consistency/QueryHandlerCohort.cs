@@ -4,7 +4,7 @@ namespace StarterApp.Tests.Consistency;
 /// <summary>
 /// Cohort definition for query handlers. Queries use Dapper + IDbConnection (not EF Core),
 /// return either a single read-model, a plain list, or a paged response, and may opt in
-/// to caching via <see cref="ICacheable"/> on the query type.
+/// to caching via <c>ICacheable</c> on the query type.
 /// </summary>
 /// <remarks>
 /// The feature set intentionally differs from the command-handler cohort. Queries don't
@@ -53,7 +53,7 @@ public class QueryHandlerCohort : ICohortDefinition<QueryHandlerFingerprint>
             IlByteSize = IlInspector.SumIlByteSize(type),
             ConstructorDependencyCount = ctorParams.Length,
             HasPagination = HasPaginationShape(queryType, responseType),
-            IsCacheable = queryType is not null && typeof(ICacheable).IsAssignableFrom(queryType),
+            IsCacheable = queryType is not null && queryType.GetInterfaces().Any(i => i.Name == "ICacheable"),
             ReturnsList = ReturnsListShape(responseType),
             JoinCount = IlInspector.CountSubstringInStringLiterals(type, "JOIN")
                 + IlInspector.CountSubstringInStringLiterals(type, "APPLY")

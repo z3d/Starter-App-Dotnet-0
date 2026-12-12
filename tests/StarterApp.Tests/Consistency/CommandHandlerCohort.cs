@@ -51,7 +51,7 @@ public class CommandHandlerCohort : ICohortDefinition<HandlerFingerprint>
             ConstructorDependencyCount = ctorParams.Length,
             HasLogger = HasLoggerCalls(allMethods),
             HasCacheInvalidator = ctorParams.Any(p =>
-                p.ParameterType == typeof(ICacheInvalidator)),
+                p.ParameterType.Name == "ICacheInvalidator"),
             HasTryCatch = IlInspector.HasExceptionHandling(allMethods),
             PrivateMethodCount = CountPrivateMethods(declaredMethods),
             EntityLoadCount = CountEntityLoads(allMethods)
