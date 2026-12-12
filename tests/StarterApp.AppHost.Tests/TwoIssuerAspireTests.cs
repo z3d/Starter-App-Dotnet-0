@@ -35,7 +35,7 @@ public sealed class TwoIssuerAspireCollection : ICollectionFixture<TwoIssuerAspi
 public class TwoIssuerAspireTests
 {
     private const string CustomersRealm = "starterapp-customers";
-    private const string Scopes = "openid products:read products:write customers:read customers:write orders:read orders:write";
+    private const string Scopes = "openid settings:read";
 
     private readonly TwoIssuerAspireFixture _fixture;
 
@@ -48,15 +48,15 @@ public class TwoIssuerAspireTests
     public async Task ATokenFromEachRealm_IsAccepted_AsItsOwnIssuer()
     {
         using var staff = _fixture.CreateApiClient();
-        Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/v1/settings/appearance")).StatusCode);
 
         using var customer = ApiClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/products");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await CustomerTokenAsync());
         Assert.Equal(HttpStatusCode.OK, (await customer.SendAsync(request)).StatusCode);
     }
 
-    // The sample's routes require no issuer, so a host built from the same identity code stands in for a derived project's route,
+    // The platform's routes require no issuer, so a host built from the same identity code stands in for a derived project's route,
     // validating the realms' real tokens against their real discovery documents and keys.
     [AspireFact]
     public async Task ARouteForOneRealm_RefusesTheOtherRealmsValidToken_With403()
@@ -84,7 +84,7 @@ public class TwoIssuerAspireTests
 
             Assert.Equal(issuer, session.GetProperty("issuer").GetString());
             Assert.Equal(subject, session.GetProperty("subject").GetString());
-            Assert.Equal(HttpStatusCode.OK, (await browser.Api.GetAsync("/api/v1/products")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await browser.Api.GetAsync("/api/v1/settings/appearance")).StatusCode);
         }
     }
 

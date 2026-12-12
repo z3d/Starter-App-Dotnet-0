@@ -31,8 +31,8 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
         await using var host = Host(_fixture);
         using var client = Client(host);
 
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", StaffToken()))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", CustomerToken()))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", StaffToken()))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", CustomerToken()))).StatusCode);
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
         var staffKeyClaimingCustomers = CustomerToken(signingKey: TestJwtIdentity.SigningKey);
         var customersKeyClaimingStaff = TestJwtIdentity.CreateToken(signingKey: CustomersSigningKey);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", staffKeyClaimingCustomers))).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", customersKeyClaimingStaff))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", staffKeyClaimingCustomers))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", customersKeyClaimingStaff))).StatusCode);
     }
 
     [Fact]
@@ -57,8 +57,8 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
         var customersWithStaffAudience = CustomerToken(audience: TestJwtIdentity.Audience);
         var staffWithCustomersAudience = TestJwtIdentity.CreateToken(audience: CustomersAudience);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", customersWithStaffAudience))).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", staffWithCustomersAudience))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", customersWithStaffAudience))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", staffWithCustomersAudience))).StatusCode);
     }
 
     [Fact]
@@ -70,8 +70,8 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
         var unknown = TestJwtIdentity.CreateToken(issuer: "https://unknown-idp.example.test/");
         var badSignature = TestJwtIdentity.CreateToken(signingKey: TestJwtIdentity.UntrustedKey);
 
-        using var unknownResponse = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", unknown));
-        using var badResponse = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", badSignature));
+        using var unknownResponse = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", unknown));
+        using var badResponse = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", badSignature));
 
         Assert.Equal(HttpStatusCode.Unauthorized, unknownResponse.StatusCode);
         Assert.Equal(badResponse.StatusCode, unknownResponse.StatusCode);
@@ -103,8 +103,8 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
         });
         using var client = Client(host);
 
-        using var refused = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", staffIsDown ? StaffToken() : CustomerToken()));
-        using var served = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/products", staffIsDown ? CustomerToken() : StaffToken()));
+        using var refused = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", staffIsDown ? StaffToken() : CustomerToken()));
+        using var served = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", staffIsDown ? CustomerToken() : StaffToken()));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
         Assert.Equal("30", refused.Headers.RetryAfter?.ToString());
@@ -159,20 +159,20 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
         using var client = Client(host);
 
         var staffInA = StaffToken(SharedSubject, tenantId: "tenant-a");
-        var created = await client.SendAsync(Request(HttpMethod.Post, "/api/v1/customers", staffInA, new CreateCustomerCommand { Name = "A", Email = "a@example.test" }));
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var customer = (await created.Content.ReadFromJsonAsync<CustomerDto>())!;
+        var chosen = await client.SendAsync(Request(HttpMethod.Put, "/api/v1/settings/appearance", staffInA, new UpdateTenantSettingsCommand { Palette = "sky" }));
+        Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
 
         var customerInB = CustomerToken(SharedSubject, tenantId: "tenant-b");
-        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Request(HttpMethod.Get, $"/api/v1/customers/{customer.Id}", customerInB))).StatusCode);
+        var other = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", customerInB));
+        Assert.DoesNotContain("sky", await other.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         // The customers issuer's tenant is org_id; its tid claim is not read.
         var tidOnly = CustomerToken(SharedSubject, tenantId: null, extraClaims: new Dictionary<string, object> { ["tid"] = "tenant-a" });
-        using var noTenant = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/customers", tidOnly));
+        using var noTenant = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", tidOnly));
         Assert.Equal(HttpStatusCode.Unauthorized, noTenant.StatusCode);
         Assert.Contains("invalid_token", noTenant.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
 
-        Assert.Equal(["tenant-a"], await TenantsAsync("customers"));
+        Assert.Equal(["tenant-a"], await TenantsAsync("tenant_settings"));
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
         await using var host = Host(_fixture);
         using var client = Client(host);
 
-        using var response = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/customers", StaffToken($"{Customers}#{SharedSubject}")));
+        using var response = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/settings/appearance", StaffToken($"{Customers}#{SharedSubject}")));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Contains("invalid_token", response.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);

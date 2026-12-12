@@ -34,7 +34,7 @@ internal static class IssuerRouteHost
 
         Map(app.MapGroup(StaffOnly).RequireAuthorization().RequireIssuer(TwoIssuerTestIdentity.Staff));
         Map(app.MapGroup(CustomersOnly).RequireAuthorization().RequireIssuer(TwoIssuerTestIdentity.Customers));
-        app.MapGet(Either, () => Results.Ok()).RequireAuthorization().RequireIssuer(TwoIssuerTestIdentity.Staff, TwoIssuerTestIdentity.Customers).RequireScope("orders:read");
+        app.MapGet(Either, () => Results.Ok()).RequireAuthorization().RequireIssuer(TwoIssuerTestIdentity.Staff, TwoIssuerTestIdentity.Customers).RequireScope("settings:read");
         moreRoutes?.Invoke(app);
 
         await app.StartAsync();
@@ -43,7 +43,7 @@ internal static class IssuerRouteHost
 
     private static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/", () => Results.Ok()).RequireScope("orders:read");
-        group.MapPost("/", () => Results.Ok()).RequireScope("orders:write").SecuredBy2Fa();
+        group.MapGet("/", () => Results.Ok()).RequireScope("settings:read");
+        group.MapPost("/", () => Results.Ok()).RequireScope("settings:write").SecuredBy2Fa();
     }
 }

@@ -52,8 +52,8 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
         var staffSession = (await staff.GetFromJsonAsync<BrowserSessionResponse>(BrowserSessionEndpoints.SessionPath))!;
         Assert.Equal((Customers, $"{Customers}#{SharedSubject}"), (customerSession.Issuer, customerSession.Subject));
         Assert.Equal((Staff, SharedSubject), (staffSession.Issuer, staffSession.Subject));
-        Assert.Equal(HttpStatusCode.OK, (await customer.GetAsync("/api/v1/products")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await customer.GetAsync("/api/v1/settings/appearance")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
     [Theory]
@@ -111,7 +111,7 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
         await Rig.SignInAsync(customer, Customers);
 
         rig.Clock.Advance(TimeSpan.FromMinutes(5));
-        Assert.Equal(HttpStatusCode.OK, (await customer.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await customer.GetAsync("/api/v1/settings/appearance")).StatusCode);
         var refresh = Assert.Single(rig.Provider.Requests, request => request.Form["grant_type"] == "refresh_token");
         Assert.Equal(("customers-idp.example.test", "customers-web"), (refresh.Host, refresh.Form["client_id"]));
 
@@ -149,7 +149,7 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
         rig.Provider.CustomersAnswerWithStaffTokens = true;
         await Rig.SignInAsync(browser, Customers);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("/api/v1/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
     [Fact]
