@@ -110,6 +110,7 @@ Each of these cost a session, and none shows up in a diff. The traps that bite o
 | Minimal API endpoints | `.claude/skills/api-design/SKILL.md` |
 | Tests, FsCheck, convention authoring, whether a test is worth having | `.claude/skills/testing-strategy/SKILL.md` |
 | Adding a skill, or turning a finding or a correction into a test, rule or skill | `.claude/skills/skill-authoring/SKILL.md` |
+| Simplifying, cleaning up or removing code, applying YAGNI, or reviewing a diff that deletes edge-case handling, retries or tests | `.claude/skills/removal-on-merit/SKILL.md` |
 | Service Bus emulator, dev tunnels, local CI | `.claude/skills/development-workflow/SKILL.md` |
 | Dependencies, custom mediator | `.claude/skills/technology-stack/SKILL.md` |
 | Architecture audits | `.claude/skills/architecture-review/SKILL.md`, `docs/tracker/`, dated records in `docs/reviews/`, history in `docs/ARCHITECTURE_REVIEW.md` |
