@@ -123,6 +123,7 @@ public class HousekeepingConventionTests : ConventionTestBase
     {
         ["1591"] = "GenerateDocumentationFile is on for the OpenAPI descriptions, and app code carries no XML docs.",
         ["ASPIREAZURE002"] = "PublishAsAzureContainerAppJob is evaluation-only and the only way to publish the migrator as a job.",
+        ["ASPIREAZURE003"] = "The virtual network and private endpoint APIs are evaluation-only and the only way to give the published database a private path.",
     };
 
     [Fact]
