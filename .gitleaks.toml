@@ -15,6 +15,9 @@ regexes = [
   # Dev-only placeholder signing key from the deleted StarterApp.Gateway (b1bf37f..7ffe7ed). The
   # project is gone but the string stays in history, and the secret-scan workflow scans full history.
   '''local-dev-gateway-signing-key-not-a-secret''',
+  # The payload of a made-up token in BrowserSessionStoreTests: base64 of {"sub":"someone"}, asserted absent from the
+  # encrypted session bytes. The generic-api-key rule reads the literal as a key.
+  '''eyJzdWIiOiJzb21lb25lIn0''',
 ]
 # Example/template config files only ever contain placeholder values.
 paths = [
