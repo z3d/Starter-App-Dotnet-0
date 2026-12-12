@@ -7,9 +7,7 @@ the project: they copy its shapes, keep its rules, and route new work through it
 
 Pruning is one step of deriving a project; the whole order of work (copy, rename, record the template
 commit, the four decisions only a person makes, the first module, this pruning, the teaching material)
-is in `.claude/skills/derivation/SKILL.md`. `scripts/derivation/trial-derivation.sh` walks that order of work
-on a throwaway project, Trial, from the current commit, and runs the derived-project rules on it; CI runs it
-whenever a file a derivation reads changes, so a template change that breaks this guide fails there first.
+is in `.claude/skills/derivation/SKILL.md`.
 
 ## When
 
