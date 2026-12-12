@@ -392,6 +392,42 @@ public class BrowserSessionTests
     }
 
     [Fact]
+    public async Task SignOut_WhenTheProviderRefusesTheRevocation_StillSignsOut_AndSaysTheTokenWasNotRevoked()
+    {
+        await using var rig = new Rig(_fixture);
+        await rig.SignInAsync();
+        rig.Provider.RevokeAnswer = HttpStatusCode.ServiceUnavailable;
+
+        var signedOut = await rig.Client.PostAsync(BrowserSessionEndpoints.LogoutPath, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["csrf"] = await rig.CsrfTokenAsync(),
+        }));
+
+        Assert.Equal(HttpStatusCode.Redirect, signedOut.StatusCode);
+        Assert.StartsWith($"{ProviderOrigin}/logout?", signedOut.Headers.Location!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The refresh token could not be revoked at sign-out", rig.Warnings.Messages);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SignOut_WhenTheProvidersAddressesCannotBeRead_SignsOutHere_AndSaysTheProvidersSessionWasLeftOpen()
+    {
+        await using var rig = new Rig(_fixture);
+        await rig.SignInAsync();
+        var csrf = await rig.CsrfTokenAsync();
+        rig.Configuration.Unreachable = true;
+
+        var signedOut = await rig.Client.PostAsync(BrowserSessionEndpoints.LogoutPath, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["csrf"] = csrf,
+        }));
+
+        Assert.Equal(HttpStatusCode.Redirect, signedOut.StatusCode);
+        Assert.Equal($"{BrowserSessionEndpoints.SignedOutPage}?reason=signed-out", signedOut.Headers.Location!.ToString());
+        Assert.Contains("The provider's sign-out address could not be read, so its own session was left open", rig.Warnings.Messages);
+    }
+
+    [Fact]
     public async Task SignOut_AnswersAFetchWithWhereToGo_SoThePageNavigatesItself()
     {
         await using var rig = new Rig(_fixture);
@@ -563,9 +599,10 @@ public class BrowserSessionTests
                 builder.ConfigureTestServices(services =>
                 {
                     services.AddSingleton<TimeProvider>(Clock);
+                    services.AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(new Microsoft.Extensions.Logging.LoggerFactory([Warnings]));
                     services.AddHttpClient(IdentityProviderClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Provider);
                     services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
-                        options.ConfigurationManager = new FixedConfiguration(Discovery()));
+                        options.ConfigurationManager = Configuration);
                 });
             });
             Client = NewBrowser();
@@ -574,6 +611,10 @@ public class BrowserSessionTests
         public ManualClock Clock { get; } = new(DateTimeOffset.UtcNow);
 
         public StubTokenEndpoint Provider { get; }
+
+        public FixedConfiguration Configuration { get; } = new(Discovery());
+
+        public CapturedWarnings Warnings { get; } = new();
 
         public IServiceProvider Services => _factory.Services;
 
@@ -621,6 +662,30 @@ public class BrowserSessionTests
         }
     }
 
+    private sealed class CapturedWarnings : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Messages { get; } = [];
+
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel >= Microsoft.Extensions.Logging.LogLevel.Warning;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (!IsEnabled(logLevel))
+                return;
+            lock (Messages)
+                Messages.Add(formatter(state, exception));
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
     private sealed class FixedConfiguration : IConfigurationManager<OpenIdConnectConfiguration>
     {
         private readonly OpenIdConnectConfiguration _configuration;
@@ -630,7 +695,11 @@ public class BrowserSessionTests
             _configuration = configuration;
         }
 
-        public Task<OpenIdConnectConfiguration> GetConfigurationAsync(CancellationToken cancel) => Task.FromResult(_configuration);
+        public bool Unreachable { get; set; }
+
+        public Task<OpenIdConnectConfiguration> GetConfigurationAsync(CancellationToken cancel) => Unreachable
+            ? throw new InvalidOperationException("IDX20803: Unable to obtain configuration.")
+            : Task.FromResult(_configuration);
 
         public void RequestRefresh()
         {
@@ -668,6 +737,8 @@ public class BrowserSessionTests
 
         public bool RefuseRefresh { get; set; }
 
+        public HttpStatusCode RevokeAnswer { get; set; } = HttpStatusCode.OK;
+
         public (HttpStatusCode Status, string Body)? RefreshAnswer { get; set; }
 
         public (HttpStatusCode Status, string Body)? CodeAnswer { get; set; }
@@ -700,7 +771,7 @@ public class BrowserSessionTests
             }
 
             if (request.RequestUri!.AbsolutePath == "/revoke")
-                return new HttpResponseMessage(HttpStatusCode.OK);
+                return new HttpResponseMessage(RevokeAnswer);
 
             if (form["grant_type"] == "refresh_token")
             {

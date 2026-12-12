@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Callout } from '@/components/ui/primitives'
 import type { RouteField } from '@/lib/assistant'
 import { list } from '@/lib/assistant-routes'
 
@@ -43,6 +44,7 @@ function RecordPicker({
     queryFn: () => list(from.path, from.params),
     staleTime: 15_000,
   })
+  if (records.isError) return <Callout tone="negative">The list to choose from could not be loaded.</Callout>
   return (
     <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={picker}>
       <option value="">{records.isPending ? 'Loading…' : 'Choose…'}</option>

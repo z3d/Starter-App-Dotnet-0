@@ -13,7 +13,11 @@ import { defaultPalette, type PaletteId, palettes } from '@/palettes'
 export function PalettePicker() {
   const appearance = useTenantAppearance()
   const queryClient = useQueryClient()
-  const saved: PaletteId = isPalette(appearance.data?.palette) ? appearance.data.palette : defaultPalette
+  const saved: PaletteId | null = !appearance.data
+    ? null
+    : isPalette(appearance.data.palette)
+      ? appearance.data.palette
+      : defaultPalette
   const [picked, setChosen] = useState<PaletteId | null>(null)
   const chosen = picked ?? saved
 
@@ -65,9 +69,19 @@ export function PalettePicker() {
           )
         })}
       </div>
+      {appearance.isError && !appearance.data ? (
+        <Callout tone="negative">
+          The colour theme in use could not be read, so none is marked. Saving a theme you choose here replaces
+          whichever one is set.
+        </Callout>
+      ) : null}
       {save.error ? <Callout tone="negative">{save.error.message}</Callout> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="accent" disabled={chosen === saved || save.isPending} onClick={() => save.mutate(chosen)}>
+        <Button
+          variant="accent"
+          disabled={chosen === null || chosen === saved || save.isPending}
+          onClick={() => (chosen ? save.mutate(chosen) : undefined)}
+        >
           Save for everyone
         </Button>
         {appearance.data?.updatedBy && appearance.data.lastUpdated ? (

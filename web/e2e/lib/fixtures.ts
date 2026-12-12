@@ -73,9 +73,6 @@ export function tokensFor(user: DevUser): Promise<TokenResponse> {
   return pending
 }
 
-const decode = (jwt: string) =>
-  JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()) as Record<string, unknown>
-
 export async function signInAs(page: Page, user: DevUser): Promise<void> {
   const context = page.context()
   const login = await context.request.get('/api/auth/login?returnTo=/')
@@ -205,5 +202,3 @@ export const rail = (page: Page, label: string) =>
   page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: label, exact: true }).first()
 export const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
 export const result = (page: Page, step: string) => page.getByTestId(`${step}-result`)
-// A distinct suffix per run, so records never collide with an earlier run's on a reused rig.
-export const suffix = () => Date.now().toString().slice(-6)

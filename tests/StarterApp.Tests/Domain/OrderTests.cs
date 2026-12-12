@@ -263,7 +263,7 @@ public class OrderTests
         if (currentStatus != OrderStatus.Pending)
         {
             // Reconstitute the order in the desired state
-            order = Order.Reconstitute(TestOrderId, 1, DateTimeOffset.UtcNow, currentStatus, DateTimeOffset.UtcNow, []);
+            order = Order.Reconstitute(TestOrderId, 1, TestOwnership.OwnerSubject, TestOwnership.TenantId, DateTimeOffset.UtcNow, currentStatus, DateTimeOffset.UtcNow, []);
         }
 
         // Act & Assert
@@ -323,7 +323,7 @@ public class OrderTests
     public void Cancel_FromDeliveredStatus_ShouldThrowDomainRuleException()
     {
         // Arrange
-        var order = Order.Reconstitute(TestOrderId, 1, DateTimeOffset.UtcNow, OrderStatus.Delivered, DateTimeOffset.UtcNow, []);
+        var order = Order.Reconstitute(TestOrderId, 1, TestOwnership.OwnerSubject, TestOwnership.TenantId, DateTimeOffset.UtcNow, OrderStatus.Delivered, DateTimeOffset.UtcNow, []);
 
         // Act & Assert
         var exception = Assert.Throws<DomainRuleException>(() => order.Cancel());
@@ -407,7 +407,7 @@ public class OrderTests
         };
 
         // Act
-        var order = Order.Reconstitute(TestOrderId, 1, orderDate, OrderStatus.Confirmed, lastUpdated, items);
+        var order = Order.Reconstitute(TestOrderId, 1, TestOwnership.OwnerSubject, TestOwnership.TenantId, orderDate, OrderStatus.Confirmed, lastUpdated, items);
 
         // Assert
         Assert.Equal(TestOrderId, order.Id);

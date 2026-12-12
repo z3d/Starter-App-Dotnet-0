@@ -68,7 +68,7 @@ public class OrderStateMachineFuzzTests
             (ValueTuple<OrderStatus, OrderStatus> pair) =>
             {
                 var (current, target) = pair;
-                var order = Order.Reconstitute(Guid.CreateVersion7(), 1, DateTimeOffset.UtcNow, current, DateTimeOffset.UtcNow, []);
+                var order = Order.Reconstitute(Guid.CreateVersion7(), 1, TestOwnership.OwnerSubject, TestOwnership.TenantId, DateTimeOffset.UtcNow, current, DateTimeOffset.UtcNow, []);
                 try
                 { order.UpdateStatus(target); return false; }
                 catch (DomainRuleException) { return true; }
@@ -91,7 +91,7 @@ public class OrderStateMachineFuzzTests
                     new(id, 1, "Fuzz Product", 1, Money.Create(10m, "USD"))
                 };
 
-                var order = Order.Reconstitute(id, customerId, orderDate, status, lastUpdated, items);
+                var order = Order.Reconstitute(id, customerId, TestOwnership.OwnerSubject, TestOwnership.TenantId, orderDate, status, lastUpdated, items);
 
                 return order.Id == id
                     && order.CustomerId == customerId

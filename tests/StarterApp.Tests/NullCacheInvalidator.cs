@@ -1,6 +1,6 @@
-namespace StarterApp.Application.Infrastructure.Caching;
+namespace StarterApp.Tests;
 
-public class NullCacheInvalidator : ICacheInvalidator
+internal sealed class NullCacheInvalidator : ICacheInvalidator
 {
     public static readonly NullCacheInvalidator Instance = new();
 

@@ -141,6 +141,14 @@ describe('the cancel-order card', () => {
     expect(screen.getByRole('button', { name: 'Confirm cancelling' })).toBeDisabled()
   })
 
+  it('says the order could not be read, not that it could not be found, when the read fails for another reason', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ title: 'Something went wrong' }, 500))
+    renderCard({ kind: 'cancel-order', orderId: ORDER })
+
+    expect(await screen.findByText(/could not be read\. Nothing was changed/)).toBeInTheDocument()
+    expect(screen.queryByText(/could not be found/)).not.toBeInTheDocument()
+  })
+
   it('says so and changes nothing when the order cannot be found', async () => {
     renderCard({ kind: 'cancel-order', orderId: '0193a000-0000-7000-8000-0000000000ff' })
 

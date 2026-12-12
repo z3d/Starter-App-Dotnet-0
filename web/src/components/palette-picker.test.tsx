@@ -24,9 +24,9 @@ function api(saved: { palette: string | null; updatedBy?: string; lastUpdated?: 
   return sent
 }
 
-function renderPicker() {
+function renderPicker(queryClient = new QueryClient()) {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <PalettePicker />
     </QueryClientProvider>,
   )
@@ -64,5 +64,36 @@ describe('PalettePicker', () => {
     expect(sent.at(-1)).toEqual({ method: 'PUT', body: { palette: 'sky' } })
     expect(window.localStorage.getItem(paletteKey)).toBe('sky')
     expect(await screen.findByTestId('appearance-changed')).toHaveTextContent('Last changed by admin-1')
+  })
+
+  it('says the theme in use could not be read, marks none, and saves only a theme the person picks', async () => {
+    const sent: Array<{ method: string; body: unknown }> = []
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const body = request.method === 'PUT' ? await request.json() : undefined
+      sent.push({ method: request.method, body })
+      return request.method === 'PUT'
+        ? new Response(JSON.stringify({ palette: (body as { palette: string }).palette }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : new Response(JSON.stringify({ title: 'Forbidden' }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/problem+json' },
+          })
+    })
+    const user = userEvent.setup()
+    renderPicker(new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+
+    expect(await screen.findByText(/The colour theme in use could not be read/)).toBeInTheDocument()
+    expect(screen.queryByText('in use')).not.toBeInTheDocument()
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('button', { name: 'Save for everyone' })).toBeDisabled()
+
+    await user.click(screen.getByRole('radio', { name: /Sky/ }))
+    await user.click(screen.getByRole('button', { name: 'Save for everyone' }))
+
+    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'PUT', body: { palette: 'sky' } }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Sky/ })).toHaveTextContent('in use'))
+    expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument()
   })
 })

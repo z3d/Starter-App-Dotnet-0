@@ -7,11 +7,6 @@ export function money(value: number | string | null | undefined, options: { cent
   return (options.cents ? aud2 : aud0).format(Number(value))
 }
 
-export function percent(value: number | string | null | undefined, digits = 1) {
-  if (value === null || value === undefined || value === '') return '—'
-  return `${Number(value).toFixed(digits)}%`
-}
-
 // A plain "2026-07-01" is a calendar day, so it is read in the browser's own timezone rather than as UTC midnight.
 export function day(iso: string | null | undefined) {
   if (!iso) return '—'

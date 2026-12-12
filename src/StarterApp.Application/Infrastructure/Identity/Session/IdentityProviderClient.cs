@@ -13,20 +13,14 @@ public sealed class IdentityProviderClient
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IOptionsMonitor<JwtBearerOptions> _bearerOptions;
-    private readonly IdentityIssuers _issuers;
 
     public IdentityProviderClient(
         IHttpClientFactory httpClientFactory,
-        IOptionsMonitor<JwtBearerOptions> bearerOptions,
-        IdentityIssuers issuers)
+        IOptionsMonitor<JwtBearerOptions> bearerOptions)
     {
         _httpClientFactory = httpClientFactory;
         _bearerOptions = bearerOptions;
-        _issuers = issuers;
     }
-
-    public Task<OpenIdConnectConfiguration> ConfigurationAsync(CancellationToken cancellationToken) =>
-        ConfigurationAsync(_issuers.Default, cancellationToken);
 
     public async Task<OpenIdConnectConfiguration> ConfigurationAsync(IdentityIssuer issuer, CancellationToken cancellationToken)
     {
@@ -34,9 +28,6 @@ public sealed class IdentityProviderClient
             ?? throw new InvalidOperationException("The bearer handler has no configuration manager, so the identity provider's endpoints are unknown.");
         return await manager.GetConfigurationAsync(cancellationToken);
     }
-
-    public Task<IdentityProviderTokens> ExchangeCodeAsync(string code, string codeVerifier, Uri redirectUri, CancellationToken cancellationToken) =>
-        ExchangeCodeAsync(_issuers.Default, code, codeVerifier, redirectUri, cancellationToken);
 
     public Task<IdentityProviderTokens> ExchangeCodeAsync(IdentityIssuer issuer, string code, string codeVerifier, Uri redirectUri, CancellationToken cancellationToken) =>
         RequestTokensAsync(issuer, new Dictionary<string, string>
@@ -47,18 +38,12 @@ public sealed class IdentityProviderClient
             ["redirect_uri"] = redirectUri.ToString(),
         }, cancellationToken);
 
-    public Task<IdentityProviderTokens> RefreshAsync(string refreshToken, CancellationToken cancellationToken) =>
-        RefreshAsync(_issuers.Default, refreshToken, cancellationToken);
-
     public Task<IdentityProviderTokens> RefreshAsync(IdentityIssuer issuer, string refreshToken, CancellationToken cancellationToken) =>
         RequestTokensAsync(issuer, new Dictionary<string, string>
         {
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = refreshToken,
         }, cancellationToken);
-
-    public Task RevokeAsync(string refreshToken, CancellationToken cancellationToken) =>
-        RevokeAsync(_issuers.Default, refreshToken, cancellationToken);
 
     public async Task RevokeAsync(IdentityIssuer issuer, string refreshToken, CancellationToken cancellationToken)
     {
@@ -70,6 +55,7 @@ public sealed class IdentityProviderClient
                 ["token"] = refreshToken,
                 ["token_type_hint"] = "refresh_token",
             }, cancellationToken);
+            response.EnsureSuccessStatusCode();
         }
     }
 

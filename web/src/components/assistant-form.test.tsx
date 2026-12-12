@@ -7,14 +7,16 @@ import { RouteFields, applies, missing, plain, sendable, words } from './assista
 
 vi.mock('@/lib/assistant-routes', () => ({
   list: (path: string) =>
-    Promise.resolve(
-      path === '/api/v1/customers'
-        ? [
-            { id: 7, name: 'Ada Lovelace' },
-            { id: 9, name: 'Grace Hopper' },
-          ]
-        : [],
-    ),
+    path === '/api/v1/products'
+      ? Promise.reject(new Error('Request failed with 500'))
+      : Promise.resolve(
+          path === '/api/v1/customers'
+            ? [
+                { id: 7, name: 'Ada Lovelace' },
+                { id: 9, name: 'Grace Hopper' },
+              ]
+            : [],
+        ),
 }))
 
 const fields: RouteField[] = [
@@ -75,6 +77,21 @@ describe('the form a change is asked for with', () => {
       isActive: false,
       customerId: 7,
     })
+  })
+
+  it('says the list could not be loaded when the read of the records to pick from fails', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouteFields
+          fields={[{ name: 'productId', required: true, kind: 'uuid', options: [] }]}
+          values={{}}
+          onChange={() => {}}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('The list to choose from could not be loaded.')).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Choose…' })).not.toBeInTheDocument()
   })
 
   it('reads field names and values the way a person does', () => {

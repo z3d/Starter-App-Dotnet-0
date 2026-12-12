@@ -223,14 +223,14 @@ public class Order : AggregateRoot, IStatusTransitions<OrderStatus>
         };
     }
 
-    internal static Order Reconstitute(Guid id, int customerId, DateTimeOffset orderDate, OrderStatus status, DateTimeOffset lastUpdated, List<OrderItem> items)
+    internal static Order Reconstitute(Guid id, int customerId, string ownerSubject, string tenantId, DateTimeOffset orderDate, OrderStatus status, DateTimeOffset lastUpdated, List<OrderItem> items)
     {
         var order = new Order
         {
             Id = id,
             CustomerId = customerId,
-            OwnerSubject = OwnershipDefaults.LegacyOwnerSubject,
-            TenantId = OwnershipDefaults.LegacyTenantId,
+            OwnerSubject = ownerSubject,
+            TenantId = tenantId,
             OrderDate = orderDate,
             Status = status,
             DateCreated = orderDate,

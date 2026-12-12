@@ -250,8 +250,9 @@ public static class BrowserSessionEndpoints
                 return Leave(context, QueryHelpers.AddQueryString(configuration.EndSessionEndpoint, query));
             }
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
+            loggerFactory.CreateLogger(typeof(BrowserSessionEndpoints)).LogWarning(ex, "The provider's sign-out address could not be read, so its own session was left open");
         }
 
         return Leave(context, SignedOut(reason));

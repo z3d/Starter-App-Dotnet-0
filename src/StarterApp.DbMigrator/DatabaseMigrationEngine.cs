@@ -30,6 +30,8 @@ public static class DatabaseMigrationEngine
         {
             acquire.CommandText = "SELECT pg_advisory_lock(@key)";
             acquire.Parameters.AddWithValue("key", MigrationLockKey);
+            // The wait for another run can outlast any command timeout, the default thirty seconds included.
+            acquire.CommandTimeout = 0;
             acquire.ExecuteNonQuery();
         }
 

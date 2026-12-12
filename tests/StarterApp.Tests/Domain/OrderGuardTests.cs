@@ -11,7 +11,7 @@ public class OrderGuardTests
     private static Order NewOrder() => new(1, Owner, Tenant, DateTimeOffset.UtcNow);
 
     private static Order OrderIn(OrderStatus status) =>
-        Order.Reconstitute(TestOrderId, 1, DateTimeOffset.UtcNow, status, DateTimeOffset.UtcNow, []);
+        Order.Reconstitute(TestOrderId, 1, TestOwnership.OwnerSubject, TestOwnership.TenantId, DateTimeOffset.UtcNow, status, DateTimeOffset.UtcNow, []);
 
     private static Order OrderOfThreeLines()
     {

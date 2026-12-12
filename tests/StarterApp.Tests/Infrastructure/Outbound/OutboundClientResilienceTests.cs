@@ -180,7 +180,7 @@ public class OutboundClientResilienceTests
     }
 
     private static Task TokenCall(OutboundHost host, string grant) => grant == "code"
-        ? host.IdentityProviderClient.ExchangeCodeAsync("code", "verifier", new Uri("https://web.test/signed-in"), host.Ending)
+        ? host.IdentityProviderClient.ExchangeCodeAsync(host.DefaultIssuer, "code", "verifier", new Uri("https://web.test/signed-in"), host.Ending)
         : host.Send(IdentityProviderClient.HttpClientName);
 
     private static async Task<UpstreamServiceException> CutAt(OutboundHost host, ScriptedEndpoint endpoint, Task call, TimeSpan timeout)

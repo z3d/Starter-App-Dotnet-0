@@ -45,7 +45,7 @@ public class ProductTests
         // (TestEntities.Product coalesces a null price to a default for ergonomics).
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new Product(name, description, price!, stock,
-                OwnershipDefaults.LegacyOwnerSubject, OwnershipDefaults.LegacyTenantId));
+                TestOwnership.OwnerSubject, TestOwnership.TenantId));
 
         Assert.Equal("price", exception.ParamName);
     }

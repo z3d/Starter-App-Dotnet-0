@@ -89,8 +89,8 @@ Value objects are embedded in the entity that owns them (`Customer.Email`, `Prod
 ## Reconstitute
 
 ```csharp
-internal static Order Reconstitute(Guid id, int customerId, DateTimeOffset orderDate,
-    OrderStatus status, DateTimeOffset lastUpdated, List<OrderItem> items)
+internal static Order Reconstitute(Guid id, int customerId, string ownerSubject, string tenantId,
+    DateTimeOffset orderDate, OrderStatus status, DateTimeOffset lastUpdated, List<OrderItem> items)
 ```
 
 `internal static`, visible to the test project via `InternalsVisibleTo`.

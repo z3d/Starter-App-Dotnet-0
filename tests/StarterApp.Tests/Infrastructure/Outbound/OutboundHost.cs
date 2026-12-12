@@ -31,7 +31,7 @@ public sealed class OutboundHost : IAsyncDisposable
     public static readonly IReadOnlyDictionary<string, Func<OutboundHost, CancellationToken, Task>> Clients =
         new Dictionary<string, Func<OutboundHost, CancellationToken, Task>>(StringComparer.Ordinal)
         {
-            [IdentityProviderClient.HttpClientName] = (host, token) => host.IdentityProviderClient.RefreshAsync("refresh-token", token),
+            [IdentityProviderClient.HttpClientName] = (host, token) => host.IdentityProviderClient.RefreshAsync(host.DefaultIssuer, "refresh-token", token),
             [ClaudeAssistantModel.HttpClientName] = (host, token) => host.Assistant.CreateAsync(AModelTurn(), token),
         };
 
@@ -87,6 +87,8 @@ public sealed class OutboundHost : IAsyncDisposable
     public CancellationToken Ending => _ending.Token;
 
     public IdentityProviderClient IdentityProviderClient => _services.GetRequiredService<IdentityProviderClient>();
+
+    public IdentityIssuer DefaultIssuer => _services.GetRequiredService<IdentityIssuers>().Default;
 
     public IAssistantModel Assistant => _services.GetRequiredService<IAssistantModel>();
 

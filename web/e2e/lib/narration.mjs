@@ -5,7 +5,7 @@
 // picks the voice (en-AU-NatashaNeural by default, en-AU-WilliamMultilingualNeural is the other
 // Australian one); NARRATOR=none records silently.
 import { execSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { presenter, presenting } from './presenter.mjs'
 
@@ -89,7 +89,7 @@ export function cueing(page, clips) {
 }
 
 // Names the recording, mixes the lines onto it at their cues and converts to mp4 (ffmpeg on the
-// path; without it the silent webm stays). Returns the file written.
+// path; without it the silent webm stays; a failed conversion throws). Returns the file written.
 export function finish({ out, name, started, cues, clips, work }) {
   // Playwright names the recording page@<hash>.webm; ignore an earlier run's output (including a
   // zero-byte file left by a crash) so a stale file can never be converted in place of the new one.
@@ -105,10 +105,14 @@ export function finish({ out, name, started, cues, clips, work }) {
   console.error(
     `narration: ${Object.keys(clips).length} lines, ${cues.length} cues over ${Math.round(total / 1000)} s: ${cues.map((c) => `${c.key}@${Math.round(c.at / 1000)}s`).join(' ')}`,
   )
-  let final = target
   try {
     execSync('ffmpeg -version', { stdio: 'ignore' })
-    final = `${out}/${name}-walkthrough.mp4`
+  } catch {
+    if (work) rmSync(work, { recursive: true, force: true })
+    return target
+  }
+  const final = `${out}/${name}-walkthrough.mp4`
+  try {
     const spoken = cues.filter((cue) => clips[cue.key])
     if (spoken.length === 0) {
       execSync(`ffmpeg -y -loglevel error -i "${target}" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "${final}"`)
@@ -139,12 +143,14 @@ export function finish({ out, name, started, cues, clips, work }) {
         `ffmpeg -y -loglevel error -i "${target}" ${inputs} -filter_complex "${filter}" -map "[picture]" -map "[voice]" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest -movflags +faststart "${final}"`,
       )
     }
-    rmSync(target, { force: true })
-  } catch {
-    // no ffmpeg: the webm stays
+  } catch (error) {
+    rmSync(final, { force: true })
+    throw error
+  } finally {
+    if (work) rmSync(work, { recursive: true, force: true })
   }
-  if (work) rmSync(work, { recursive: true, force: true })
-  return existsSync(final) ? final : target
+  rmSync(target, { force: true })
+  return final
 }
 
 // Clears a crashed run's page@<hash>.webm so only this run's recording is a candidate.

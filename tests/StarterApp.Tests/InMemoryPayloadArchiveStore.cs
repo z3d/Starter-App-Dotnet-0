@@ -1,4 +1,6 @@
-namespace StarterApp.ServiceDefaults.Payloads;
+using StarterApp.ServiceDefaults.Payloads;
+
+namespace StarterApp.Tests;
 
 public sealed class InMemoryPayloadArchiveStore : IPayloadArchiveStore
 {

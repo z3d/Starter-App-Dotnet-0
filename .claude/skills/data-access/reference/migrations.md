@@ -93,7 +93,7 @@ A rename is two releases: Expand adds the new column and the code writes both; C
 Two resolvers, deliberately different:
 
 - **API** (`src/StarterApp.Api/Program.cs`): `GetConnectionString("database") ?? throw ...` — only `database`, no fallback. Aspire injects it; a misconfigured deployment fails loudly rather than quietly using the wrong database.
-- **DbMigrator** (`src/StarterApp.DbMigrator/Program.cs`): `database` → `postgres` → `DefaultConnection`, the last being the local `appsettings.json` fallback for standalone migration runs.
+- **DbMigrator** (`src/StarterApp.DbMigrator/Program.cs`): `database` → `postgres` → `DefaultConnection`, for a migration run by hand outside Aspire. Nothing in this repository sets the last two (`docs/tracker/open/2026-12-13-removals-that-wait-on-the-owner.md`).
 
 ## Aspire wiring
 

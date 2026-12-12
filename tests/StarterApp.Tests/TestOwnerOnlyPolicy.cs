@@ -3,9 +3,9 @@ namespace StarterApp.Tests;
 internal static class TestOwnerOnlyPolicy
 {
     public static IOwnerOnlyPolicy Instance { get; } = new OwnerOnlyPolicy(new CurrentUser(
-        OwnershipDefaults.LegacyOwnerSubject,
+        TestOwnership.OwnerSubject,
         AuthenticatedPrincipalType.User,
-        OwnershipDefaults.LegacyTenantId,
+        TestOwnership.TenantId,
         ["customers:read", "customers:write", "orders:read", "orders:write", "products:read", "products:write", "settings:read", "settings:write"]), new OwnerPolicyEvaluationTracker());
 
     public static IOwnerOnlyPolicy For(string subject, string tenantId)

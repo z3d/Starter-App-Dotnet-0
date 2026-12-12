@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Callout } from '@/components/ui/primitives'
-import { call, client } from '@/lib/api'
+import { ApiError, call, client } from '@/lib/api'
 import { type AssistantArea, pageFor, type Proposal, send } from '@/lib/assistant'
 import { day, money } from '@/lib/format'
 import { useSession } from '@/lib/session'
@@ -105,7 +105,13 @@ function CancelOrderCard({
   })
 
   if (order.isError)
-    return <Callout tone="negative">The assistant named an order that could not be found. Nothing was changed.</Callout>
+    return (
+      <Callout tone="negative">
+        {order.error instanceof ApiError && order.error.status === 404
+          ? 'The assistant named an order that could not be found. Nothing was changed.'
+          : 'The order the assistant named could not be read. Nothing was changed.'}
+      </Callout>
+    )
   if (!order.data) return <p className="text-ink-tertiary">Loading the order…</p>
 
   return (

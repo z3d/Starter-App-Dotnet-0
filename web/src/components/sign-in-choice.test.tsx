@@ -4,13 +4,17 @@ import * as auth from '@/lib/auth'
 import type { SignInIssuer } from '@/lib/sign-in-issuers'
 import { SignInChoice } from './sign-in-choice'
 
-const state = vi.hoisted(() => ({ issuers: [] as SignInIssuer[] }))
+const state = vi.hoisted(() => ({ issuers: [] as SignInIssuer[], failing: false }))
 
-vi.mock('@/lib/sign-in-issuers', () => ({ signInIssuers: () => Promise.resolve(state.issuers) }))
+vi.mock('@/lib/sign-in-issuers', () => ({
+  signInIssuers: () =>
+    state.failing ? Promise.reject(new Error('Request failed with 500')) : Promise.resolve(state.issuers),
+}))
 
 let go: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   window.sessionStorage.clear()
+  state.failing = false
   window.history.replaceState({}, '', '/orders')
   go = vi.spyOn(auth.browser, 'go').mockImplementation(() => {})
 })
@@ -39,5 +43,20 @@ describe('SignInChoice', () => {
     expect(went().searchParams.get('issuer')).toBe('staff')
     expect(went().searchParams.get('returnTo')).toBe('/orders')
     expect(go).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the ways to sign in could not be loaded and starts no sign-in, then signs in once a retry answers', async () => {
+    state.failing = true
+    state.issuers = [{ name: 'default', displayName: 'default' }]
+    render(<SignInChoice />)
+
+    expect(await screen.findByText('The ways to sign in could not be loaded')).toBeInTheDocument()
+    expect(go).not.toHaveBeenCalled()
+
+    state.failing = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(go).toHaveBeenCalledTimes(1))
+    expect(went().searchParams.has('issuer')).toBe(false)
   })
 })

@@ -12,8 +12,7 @@ public static class PayloadArchiveConfiguration
 
         return !string.IsNullOrWhiteSpace(configuration["PayloadCapture:ConnectionString"]) ||
             !string.IsNullOrWhiteSpace(configuration["PayloadCapture:AccountUri"]) ||
-            !string.IsNullOrWhiteSpace(configuration.GetConnectionString("payloadarchive")) ||
-            !string.IsNullOrWhiteSpace(configuration.GetConnectionString("payloadstorage"));
+            !string.IsNullOrWhiteSpace(configuration.GetConnectionString("payloadarchive"));
     }
 
     public static bool IsConfigured(PayloadCaptureOptions options, IConfiguration configuration)
@@ -42,8 +41,7 @@ public static class PayloadArchiveConfiguration
     private static string? ResolveConnectionString(PayloadCaptureOptions options, IConfiguration configuration)
     {
         var connectionString = options.ConnectionString
-            ?? configuration.GetConnectionString("payloadarchive")
-            ?? configuration.GetConnectionString("payloadstorage");
+            ?? configuration.GetConnectionString("payloadarchive");
         return string.IsNullOrWhiteSpace(connectionString) ? null : connectionString;
     }
 }

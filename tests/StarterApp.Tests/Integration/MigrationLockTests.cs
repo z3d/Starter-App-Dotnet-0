@@ -12,7 +12,14 @@ public class MigrationLockTests
     }
 
     [Fact]
-    public async Task Migrate_WhenAnotherRunHoldsTheLock_WaitsForItThenSucceeds()
+    public Task Migrate_WhenAnotherRunHoldsTheLock_WaitsForItThenSucceeds() =>
+        WaitsForTheLockThenSucceeds(_fixture.ConnectionString);
+
+    [Fact]
+    public Task Migrate_WhenAnotherRunHoldsTheLockLongerThanTheCommandTimeout_StillWaits() =>
+        WaitsForTheLockThenSucceeds(new NpgsqlConnectionStringBuilder(_fixture.ConnectionString) { CommandTimeout = 1 }.ConnectionString);
+
+    private async Task WaitsForTheLockThenSucceeds(string migratorConnectionString)
     {
         await using var dataSource = NpgsqlDataSource.Create(_fixture.ConnectionString);
         await using var otherRun = await dataSource.OpenConnectionAsync();
@@ -22,7 +29,7 @@ public class MigrationLockTests
             await acquire.ExecuteNonQueryAsync();
         }
 
-        var migration = Task.Run(() => DatabaseMigrationEngine.Migrate(_fixture.ConnectionString));
+        var migration = Task.Run(() => DatabaseMigrationEngine.Migrate(migratorConnectionString));
 
         await Task.Delay(TimeSpan.FromSeconds(2));
         Assert.False(migration.IsCompleted, "The migrator must wait while another run holds the migration lock.");
