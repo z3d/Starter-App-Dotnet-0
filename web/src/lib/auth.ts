@@ -44,12 +44,9 @@ export function rememberedIssuer(): string | undefined {
   return window.sessionStorage.getItem(issuerKey) ?? undefined
 }
 
-export function signIn(
-  returnTo: string = here(),
-  extra: Record<string, string> = {},
-  issuer: string | undefined = rememberedIssuer(),
-): void {
-  if (issuer) window.sessionStorage.setItem(issuerKey, issuer)
+export function signIn(returnTo: string = here(), extra: Record<string, string> = {}, chosenIssuer?: string): void {
+  if (chosenIssuer) window.sessionStorage.setItem(issuerKey, chosenIssuer)
+  const issuer = chosenIssuer ?? rememberedIssuer()
   const query = new URLSearchParams({ returnTo, ...extra, ...(issuer ? { issuer } : {}) })
   browser.go(`/api/auth/login?${query.toString()}`)
 }

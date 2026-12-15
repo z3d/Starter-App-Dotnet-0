@@ -31,6 +31,20 @@ describe('signIn with an issuer', () => {
     expect(went().searchParams.get('issuer')).toBe('customers')
   })
 
+  it('writes the issuer to the tab only when it is passed as a fresh choice, never one it has just read back', () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    auth.signIn('/', {}, 'customers')
+    expect(write.mock.calls).toEqual([['starterapp.issuer', 'customers']])
+    write.mockClear()
+
+    auth.signIn('/')
+    auth.signInWithScopes(['orders:read'])
+    auth.stepUp('Bearer error="insufficient_user_authentication"')
+
+    expect(went().searchParams.get('issuer')).toBe('customers')
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it('names no issuer when none was chosen', () => {
     auth.signIn('/')
     expect(went().searchParams.has('issuer')).toBe(false)
