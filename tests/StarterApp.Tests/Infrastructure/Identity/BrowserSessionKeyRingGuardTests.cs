@@ -38,6 +38,41 @@ public class BrowserSessionKeyRingGuardTests
         Assert.Contains("Identity:Session:KeyRing:KeyVaultKeyUri is required", refused.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Production", "Identity:Session:KeyRing:BlobUri")]
+    [InlineData("Production", "Identity:Session:KeyRing:KeyVaultKeyUri")]
+    [InlineData("Staging", "Identity:Session:KeyRing:BlobUri")]
+    [InlineData("Staging", "Identity:Session:KeyRing:KeyVaultKeyUri")]
+    public void Deployed_OnTheIssuerList_WithAnIssuerThatKeepsSessions_AndAKeyRingSettingMissing_TheApiRefusesToStart_NamingIt(string environmentName, string missing)
+    {
+        var settings = IssuerListSessions();
+        settings.Remove(missing);
+        using var provider = BuildProvider(environmentName, settings);
+
+        var refused = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+        Assert.Contains($"{missing} is required outside Development or Testing", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Deployed_OnTheIssuerList_WithBothKeyRingSettings_TheApiStarts()
+    {
+        using var provider = BuildProvider("Production", IssuerListSessions());
+
+        provider.GetRequiredService<IStartupValidator>().Validate();
+    }
+
+    [Fact]
+    public void Deployed_OnTheIssuerList_WithNoIssuerKeepingSessions_NeedsNoKeyRing()
+    {
+        var settings = IssuerListSessions();
+        foreach (var key in settings.Keys.Where(key => key.Contains(":Session:", StringComparison.Ordinal)).ToList())
+            settings.Remove(key);
+        using var provider = BuildProvider("Production", settings);
+
+        provider.GetRequiredService<IStartupValidator>().Validate();
+    }
+
     [Fact]
     public void Deployed_WithBothKeyRingSettings_TheApiStarts()
     {
@@ -97,6 +132,20 @@ public class BrowserSessionKeyRingGuardTests
         ["Identity:Audience"] = "starterapp-api",
         ["Identity:Session:ClientId"] = "starterapp-session",
         ["Identity:Session:ClientSecret"] = "made-up-secret",
+        ["Identity:Session:WebOrigin"] = "https://app.example.com",
+        ["Identity:Session:KeyRing:BlobUri"] = BlobUri,
+        ["Identity:Session:KeyRing:KeyVaultKeyUri"] = KeyVaultKeyUri,
+    };
+
+    private static Dictionary<string, string?> IssuerListSessions() => new()
+    {
+        ["Identity:DefaultIssuer"] = "staff",
+        ["Identity:Issuers:staff:Authority"] = "https://staff.example.com/realms/starterapp",
+        ["Identity:Issuers:staff:Audience"] = "starterapp-api",
+        ["Identity:Issuers:customers:Authority"] = "https://customers.example.com/",
+        ["Identity:Issuers:customers:Audience"] = "starterapp-api",
+        ["Identity:Issuers:customers:Session:ClientId"] = "customers-session",
+        ["Identity:Issuers:customers:Session:ClientSecret"] = "made-up-secret",
         ["Identity:Session:WebOrigin"] = "https://app.example.com",
         ["Identity:Session:KeyRing:BlobUri"] = BlobUri,
         ["Identity:Session:KeyRing:KeyVaultKeyUri"] = KeyVaultKeyUri,

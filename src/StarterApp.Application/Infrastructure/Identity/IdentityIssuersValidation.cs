@@ -71,6 +71,14 @@ internal sealed partial class IdentityIssuersValidation : IValidateOptions<Ident
         if (options.Issuers.Values.Any(issuer => issuer.Session.Enabled) && !WebOriginIsValid())
             failures.Add("Identity:Session:WebOrigin must be the web app's origin (https, or http on this machine in Development) when an issuer has a Session:ClientId.");
 
+        if (options.Issuers.Values.Any(issuer => issuer.Session.Enabled) && !DevelopmentLike())
+        {
+            if (string.IsNullOrWhiteSpace(_configuration["Identity:Session:KeyRing:BlobUri"]))
+                failures.Add("Identity:Session:KeyRing:BlobUri is required outside Development or Testing when an issuer has a Session:ClientId: the key ring that encrypts the sessions must be shared by every replica and survive a restart.");
+            if (string.IsNullOrWhiteSpace(_configuration["Identity:Session:KeyRing:KeyVaultKeyUri"]))
+                failures.Add("Identity:Session:KeyRing:KeyVaultKeyUri is required outside Development or Testing when an issuer has a Session:ClientId: the key ring that encrypts the sessions must itself be encrypted by a key the application cannot export.");
+        }
+
         return Result(failures);
     }
 

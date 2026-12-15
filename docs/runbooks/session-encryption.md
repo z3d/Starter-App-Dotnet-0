@@ -30,7 +30,7 @@ The worker and the API both also hold Storage Blob Data Contributor on the whole
 
 ## How to tell it is working
 
-- **The API starts.** Deployed without either setting it stops at start-up with "Identity:Session:KeyRing:BlobUri is required outside Development or Testing when Identity:Session:ClientId is set: ..." (or the same for `KeyVaultKeyUri`).
+- **The API starts.** Deployed without either setting it stops at start-up with "Identity:Session:KeyRing:BlobUri is required outside Development or Testing when Identity:Session:ClientId is set: ..." (or the same for `KeyVaultKeyUri`). On the issuer list the sentence ends "when an issuer has a Session:ClientId", and it fires when any issuer under `Identity:Issuers` has one.
 - **The blob exists** after the first sign-in: `keys.xml` in the container, holding one `<key>` that names the vault key and carries Microsoft's comment "This key is encrypted with Azure Key Vault.", with no `<masterKey>` element (that element is the key in clear, as in a local key ring).
 - **The table holds no token.** Read a row (`SELECT value FROM browser_sessions LIMIT 1` as an administrator): the value starts with the bytes `09 F0 C9 F0` and contains no `eyJ` (the start of every JWT).
 - **No warning in the logs** saying "A browser session entry could not be read", beyond the first hour after this change is deployed (see below).
