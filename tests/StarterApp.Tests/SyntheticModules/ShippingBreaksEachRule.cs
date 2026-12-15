@@ -36,6 +36,12 @@ namespace StarterApp.Tests.SyntheticModules.Modules.Shipping.Application
         public static Guid IdOf(Billing.Domain.Invoice invoice) => invoice.Id;
     }
 
+    public sealed record TrackParcelQuery(Guid ParcelId) : IQuery<Contracts.ParcelSummary?>;
+
+    public sealed record FindInvoiceForParcelQuery(Guid ParcelId) : IQuery<Billing.Contracts.InvoiceSummary?>;
+
+    public sealed record InvoiceParcelCommand(Guid ParcelId) : ICommand, IRequest<List<Billing.Contracts.InvoiceSummary>>;
+
     public static class ReadsBillingTables
     {
         public static string OwnSql() => "SELECT id FROM shipping.parcels WHERE id = @Id";

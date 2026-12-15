@@ -58,6 +58,19 @@ public class ModuleRuleProofTests
     }
 
     [Fact]
+    public void TheResultTypeRule_AdmitsAModulesOwnContract_AndFailsAnotherModulesAndOneReturnedFromOutside()
+    {
+        var failing = CqrsConventionTests.ResultTypeFailures(Synthetic, Map, out var queries, out var commands)
+            .Select(failure => failure[..failure.IndexOf(" returns ", StringComparison.Ordinal)])
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Contains(typeof(SyntheticModules.Modules.Shipping.Application.TrackParcelQuery), queries);
+        Assert.Contains(typeof(SyntheticModules.Modules.Billing.Application.IssueInvoiceCommand), commands);
+        Assert.Equal(["FindInvoiceForParcelQuery", "FindInvoiceFromOutsideQuery", "InvoiceParcelCommand"], failing);
+    }
+
+    [Fact]
     public void TheSchemaRule_FailsAForeignSchemaAndAnotherModulesEntity()
     {
         var failures = ModuleConventionTests.SchemaFailures(Map);

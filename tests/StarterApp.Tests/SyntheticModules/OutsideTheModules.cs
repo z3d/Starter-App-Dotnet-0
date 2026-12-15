@@ -14,6 +14,8 @@ namespace StarterApp.Tests.SyntheticModules.Host
             StarterApp.Tests.SyntheticModules.Modules.Billing.BillingModule.AddBillingModule(services);
     }
 
+    public sealed record FindInvoiceFromOutsideQuery(Guid InvoiceId) : IQuery<StarterApp.Tests.SyntheticModules.Modules.Billing.Contracts.InvoiceSummary?>;
+
     public static class ReachesIntoBillingFromOutside
     {
         public static Guid IdOf(StarterApp.Tests.SyntheticModules.Modules.Billing.Domain.Invoice invoice) => invoice.Id;

@@ -473,34 +473,43 @@ public partial class CqrsConventionTests : ConventionTestBase
     [Fact]
     public void Queries_ReturnReadModels_AndCommands_ReturnDtos()
     {
-        var requests = ApplicationTypes()
+        var failures = ResultTypeFailures(ApplicationTypes(), ModuleRegistry.Map, out var queries, out var commands);
+        Assert.NotEmpty(queries);
+        Assert.NotEmpty(commands);
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    internal static List<string> ResultTypeFailures(IEnumerable<Type> types, ModuleMap map, out List<Type> queries, out List<Type> commands)
+    {
+        var requests = types
             .Where(t => t.IsClass && !t.IsAbstract && !IsCompilerGenerated(t))
             .Select(t => (Request: t, Result: t.GetInterfaces()
                 .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequest<>))?.GetGenericArguments()[0]))
             .Where(r => r.Result is not null)
             .ToList();
-        var queries = requests.Where(r => r.Request.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQuery<>))).ToList();
-        var commands = requests.Where(r => r.Request.GetInterfaces().Contains(typeof(ICommand))).ToList();
-        Assert.NotEmpty(queries);
-        Assert.NotEmpty(commands);
+        var queryRequests = requests.Where(r => r.Request.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQuery<>))).ToList();
+        var commandRequests = requests.Where(r => r.Request.GetInterfaces().Contains(typeof(ICommand))).ToList();
+        queries = [.. queryRequests.Select(q => q.Request)];
+        commands = [.. commandRequests.Select(c => c.Request)];
 
-        var failures = queries
+        return queryRequests
             .Where(q => !QueriesReturningDtos.ContainsKey(q.Request.Name))
-            .Where(q => !Leaves(q.Result!).All(t => t.Name.EndsWith("ReadModel", StringComparison.Ordinal) || IsModuleContract(t)))
-            .Select(q => $"{q.Request.Name} returns {q.Result!.Name}; a query returns a ReadModel")
-            .Concat(commands
-                .Where(c => !Leaves(c.Result!).All(t => t == typeof(Unit) || t.Name.EndsWith("Dto", StringComparison.Ordinal) || IsModuleContract(t)))
-                .Select(c => $"{c.Request.Name} returns {c.Result!.Name}; a command returns a Dto or Unit"))
-            .Concat(QueriesReturningDtos.Keys.Where(name => queries.All(q => q.Request.Name != name))
+            .Where(q => !Leaves(q.Result!).All(t => t.Name.EndsWith("ReadModel", StringComparison.Ordinal) || IsOwnModuleContract(q.Request, t, map)))
+            .Select(q => $"{q.Request.Name} returns {q.Result!.Name}; a query returns a ReadModel, or a contract of its own module")
+            .Concat(commandRequests
+                .Where(c => !Leaves(c.Result!).All(t => t == typeof(Unit) || t.Name.EndsWith("Dto", StringComparison.Ordinal) || IsOwnModuleContract(c.Request, t, map)))
+                .Select(c => $"{c.Request.Name} returns {c.Result!.Name}; a command returns a Dto, Unit, or a contract of its own module"))
+            .Concat(QueriesReturningDtos.Keys.Where(name => map == ModuleRegistry.Map && queryRequests.All(q => q.Request.Name != name))
                 .Select(name => $"{name} is no longer a query; remove it from QueriesReturningDtos"))
             .ToList();
-
-        Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
-    // A module's handler may return its own contract record (module-authoring skill), the type other modules read too.
-    private static bool IsModuleContract(Type type) =>
-        ModuleRegistry.Map.GetOwningModule(type) is { } module && ModuleRegistry.Map.IsContractsNamespace(type.Namespace, module);
+    // A module's handler may return its own contract record (module-authoring skill), never another module's: that one is read through its I<Name>Reads.
+    private static bool IsOwnModuleContract(Type request, Type result, ModuleMap map) =>
+        map.GetOwningModule(result) is { } module
+        && map.IsContractsNamespace(result.Namespace, module)
+        && map.GetOwningModule(request) == module;
 
     private static IEnumerable<Type> Leaves(Type type)
     {
