@@ -79,4 +79,8 @@ Another issuer's valid token gets 403. A name that is not configured stops start
 - `GET /api/auth/issuers` lists both, and the web app's sign-in offers both by their display names.
 - Anything new that keys on a person uses `ICurrentUser.Subject`, never a raw `sub`, or the same `sub` from the two providers becomes one person.
 
+## Taking an issuer out
+
+Remove its entry under `Identity:Issuers`. Its tokens are then refused with 401, and each browser session it signed in ends at its next request: the person sees the session-ended page and signs in with an issuer that is still there. The API sends those sessions' refresh tokens to nobody, so revoke them at the removed provider itself if they must not outlive it. Rows its users own keep their `<name>#<sub>` owner, so never reuse the name for another provider.
+
 Locally, `Identity__SecondRealm=true dotnet run --project dev/StarterApp.AppHost` runs the stack with a second dev realm, `starterapp-customers`, as the second issuer.

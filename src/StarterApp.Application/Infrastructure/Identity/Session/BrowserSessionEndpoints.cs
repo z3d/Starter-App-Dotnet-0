@@ -50,6 +50,10 @@ public static class BrowserSessionEndpoints
         presented is not null
         && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(presented), Encoding.UTF8.GetBytes(expected));
 
+    // A session made before there were several issuers names none and is the default issuer's; a name no longer configured is nobody's.
+    internal static IdentityIssuer? IssuerOf(BrowserSessionRecord session, IdentityIssuers issuers) =>
+        session.Issuer is null ? issuers.Default : issuers.Find(session.Issuer);
+
     private static async Task<IResult> SignIn(
         HttpContext context,
         [FromQuery] string? returnTo,
@@ -222,7 +226,9 @@ public static class BrowserSessionEndpoints
             return Leave(context, SignedOut(reason));
 
         await store.RemoveSessionAsync(cookie!, cancellationToken);
-        var signedInWith = issuers.Find(session.Issuer) ?? issuers.Default;
+        if (IssuerOf(session, issuers) is not { } signedInWith)
+            return Leave(context, SignedOut(reason));
+
         if (session.RefreshToken is { } refreshToken)
         {
             try

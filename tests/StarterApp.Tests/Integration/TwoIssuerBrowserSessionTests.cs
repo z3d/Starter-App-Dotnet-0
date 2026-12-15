@@ -127,6 +127,44 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
         Assert.DoesNotContain(rig.Provider.Requests, request => request.Host == "staff-idp.example.test");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task ASessionWhoseIssuerIsNoLongerConfigured_Ends_AndItsTokensAreSentNowhere(int minutesUntilTheAccessTokenExpires)
+    {
+        await using var rig = new Rig(_fixture);
+        using var browser = rig.NewBrowser();
+        var cookie = await rig.SaveSessionOfARemovedIssuerAsync(TimeSpan.FromMinutes(minutesUntilTheAccessTokenExpires));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
+        request.Headers.Add("Cookie", $"{BrowserSessionCookies.Session}={cookie}");
+        using var response = await browser.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("expired", Assert.Single(response.Headers.GetValues(BrowserSessionEndpoints.EndedHeader)));
+        Assert.Empty(rig.Provider.Requests);
+        var stored = await rig.Sessions.GetSessionAsync(cookie, CancellationToken.None);
+        Assert.Equal(("expired", null, null), (stored!.EndedBecause, stored.AccessToken, stored.RefreshToken));
+    }
+
+    [Fact]
+    public async Task SigningOutOfASessionWhoseIssuerIsNoLongerConfigured_RevokesNothing_AndGoesToNoProvider()
+    {
+        await using var rig = new Rig(_fixture);
+        using var browser = rig.NewBrowser();
+        var cookie = await rig.SaveSessionOfARemovedIssuerAsync(TimeSpan.FromMinutes(5));
+
+        using var logout = new HttpRequestMessage(HttpMethod.Post, BrowserSessionEndpoints.LogoutPath);
+        logout.Headers.Add("Cookie", $"{BrowserSessionCookies.Session}={cookie}");
+        logout.Headers.Add(BrowserSessionEndpoints.CsrfHeader, Rig.RemovedIssuerCsrf);
+        logout.Headers.Add("Accept", "application/json");
+        var signedOut = await (await browser.SendAsync(logout)).Content.ReadFromJsonAsync<SignOutResponse>();
+
+        Assert.Equal($"{BrowserSessionEndpoints.SignedOutPage}?reason=signed-out", signedOut!.Location);
+        Assert.Empty(rig.Provider.Requests);
+        Assert.Null(await rig.Sessions.GetSessionAsync(cookie, CancellationToken.None));
+    }
+
     [Fact]
     public async Task ACallbackNamingAnotherIssuer_IsRefused()
     {
@@ -200,6 +238,29 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
         public ManualClock Clock { get; } = new(DateTimeOffset.UtcNow);
 
         public StubProviders Provider { get; } = new();
+
+        public const string RemovedIssuerCsrf = "csrf-of-a-removed-issuer";
+
+        public BrowserSessionStore Sessions => _factory.Services.GetRequiredService<BrowserSessionStore>();
+
+        // What a deployment holds after an issuer is taken out of its settings while that issuer's people are signed in.
+        public async Task<string> SaveSessionOfARemovedIssuerAsync(TimeSpan accessTokenLasts)
+        {
+            var cookie = BrowserSessionStore.NewSecret();
+            var now = Clock.GetUtcNow();
+            await Sessions.SaveSessionAsync(cookie, new BrowserSessionRecord
+            {
+                AccessToken = CustomerToken(SharedSubject),
+                RefreshToken = "refresh-of-a-removed-issuer",
+                IdToken = "id-of-a-removed-issuer",
+                AccessTokenExpiresAt = now + accessTokenLasts,
+                CreatedAt = now,
+                LastSeenAt = now,
+                CsrfToken = RemovedIssuerCsrf,
+                Issuer = "partners",
+            }, TimeSpan.FromHours(1), CancellationToken.None);
+            return cookie;
+        }
 
         public HttpClient NewBrowser() =>
             _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
