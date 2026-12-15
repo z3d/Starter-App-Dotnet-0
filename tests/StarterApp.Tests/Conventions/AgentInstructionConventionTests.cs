@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace StarterApp.Tests.Conventions;
 
 public class AgentInstructionConventionTests : ConventionTestBase
@@ -29,8 +27,8 @@ public class AgentInstructionConventionTests : ConventionTestBase
         var unix = "# Title\n\nA line.\nAnother, with an é.\n";
         var windows = unix.Replace("\n", "\r\n", StringComparison.Ordinal);
 
-        Assert.Equal(Encoding.UTF8.GetByteCount(unix), BudgetBytes(Encoding.UTF8.GetBytes(unix)));
-        Assert.Equal(BudgetBytes(Encoding.UTF8.GetBytes(unix)), BudgetBytes(Encoding.UTF8.GetBytes(windows)));
+        Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(unix), BudgetBytes(System.Text.Encoding.UTF8.GetBytes(unix)));
+        Assert.Equal(BudgetBytes(System.Text.Encoding.UTF8.GetBytes(unix)), BudgetBytes(System.Text.Encoding.UTF8.GetBytes(windows)));
     }
 
     [Fact]
