@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Fails when a package is behind within its major version, has a newer major out, is deprecated,
-or is on an Aspire line Microsoft no longer supports. Run after `dotnet restore`. Entries in
+or is on an Aspire line Microsoft no longer supports. A package nothing references directly is
+checked too when Directory.Packages.props pins its version. Run after `dotnet restore`. Entries in
 .package-drift-ignore are skipped until their date: `<package> until YYYY-MM-DD <reason>` skips the
 package from every check, `<package>@<major> until YYYY-MM-DD <reason>` only that new major."""
 import datetime
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -14,13 +16,23 @@ SOLUTION = "StarterApp.slnx"
 ASPIRE = "Aspire.Hosting.AppHost"
 
 
+def pinned():
+    return set(re.findall(r'<PackageVersion\s+Include="([^"]+)"', (ROOT / "Directory.Packages.props").read_text()))
+
+
+# CentralPackageTransitivePinningEnabled: a PackageVersion also sets the version of a package nothing references directly,
+# and nothing else raises it. A transitive package with no pin moves with the package that brings it.
 def listed(flag, *extra):
     out = subprocess.run(
-        ["dotnet", "list", SOLUTION, "package", flag, *extra, "--format", "json"],
+        ["dotnet", "list", SOLUTION, "package", flag, *extra, "--include-transitive", "--format", "json"],
         cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    pins = pinned()
     found = {}
     for project in json.loads(out).get("projects", []):
         for framework in project.get("frameworks", []):
+            for package in framework.get("transitivePackages", []):
+                if package["id"] in pins:
+                    found.setdefault(package["id"], package)
             for package in framework.get("topLevelPackages", []):
                 found[package["id"]] = package
     return found
@@ -94,7 +106,8 @@ def main():
     if problems:
         print("Package drift:\n" + "\n".join(f"- {problem}" for problem in problems))
         print("\nRaise the version in Directory.Packages.props, run `dotnet restore --force-evaluate`, and commit the props file with the lock files. "
-              "A package that cannot move yet gets a dated line in .package-drift-ignore, as `<package>@<major>` when only its new major waits.")
+              "A package that cannot move yet gets a dated line in .package-drift-ignore, as `<package>@<major>` when only its new major waits. "
+              "A pin on a package nothing references directly is removed instead when the package that brings it now asks for a version with the fix.")
         return 1
     print("No package is behind within its major version, on an older major than it need be, deprecated or unsupported.")
     return 0
