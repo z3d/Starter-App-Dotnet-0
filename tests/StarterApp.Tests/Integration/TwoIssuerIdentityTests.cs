@@ -176,6 +176,41 @@ public class TwoIssuerIdentityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AnElevatedScopeInAnotherIssuersToken_IsRefusedOnTheRouteThatNeedsIt_UnlessThatIssuerIsSetToGrantIt()
+    {
+        var change = new UpdateTenantSettingsCommand { Palette = "sky" };
+        await using (var host = Host(_fixture))
+        {
+            using var client = Client(host);
+
+            using var refused = await client.SendAsync(Request(HttpMethod.Put, "/api/v1/settings/appearance", CustomerToken(), change));
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Contains("insufficient_scope", refused.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
+            Assert.Empty(await TenantsAsync("tenant_settings"));
+
+            using var staff = await client.SendAsync(Request(HttpMethod.Put, "/api/v1/settings/appearance", StaffToken(), change));
+            Assert.Equal(HttpStatusCode.OK, staff.StatusCode);
+        }
+
+        await using var granting = Host(_fixture, new Dictionary<string, string?> { ["Identity:Issuers:customers:GrantsElevatedScopes"] = "true" });
+        using var grantingClient = Client(granting);
+        using var admitted = await grantingClient.SendAsync(Request(HttpMethod.Put, "/api/v1/settings/appearance", CustomerToken(), change));
+        Assert.Equal(HttpStatusCode.OK, admitted.StatusCode);
+    }
+
+    [Fact]
+    public void EveryElevatedScope_IsRequiredByARoute()
+    {
+        var required = _fixture.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<ScopeRequiredMetadata>())
+            .Select(metadata => metadata.Scope)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.NotEmpty(ElevatedScopes.All);
+        Assert.All(ElevatedScopes.All, scope => Assert.Contains(scope, required));
+    }
+
+    [Fact]
     public async Task ADefaultIssuerSubject_ShapedLikeAnotherIssuers_HasNoIdentity()
     {
         await using var host = Host(_fixture);

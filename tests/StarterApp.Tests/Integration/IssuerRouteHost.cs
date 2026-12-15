@@ -43,7 +43,7 @@ internal static class IssuerRouteHost
 
     private static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/", () => Results.Ok()).RequireScope("settings:read");
-        group.MapPost("/", () => Results.Ok()).RequireScope("settings:write").SecuredBy2Fa();
+        group.MapGet("/", () => Results.Ok()).RequireScope("orders:read");
+        group.MapPost("/", () => Results.Ok()).RequireScope("orders:write").SecuredBy2Fa();
     }
 }

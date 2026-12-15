@@ -63,11 +63,15 @@ internal sealed class JwtIdentityMiddleware
         if (authenticationMethods.Any(method => issuer.MfaValues.Contains(method, StringComparer.Ordinal)))
             authenticationMethods.Add(TwoFactorEndpointFilter.RequiredAuthenticationMethod);
 
+        var scopes = ReadMultiValueClaim(principal, [.. issuer.ScopeClaims]);
+        if (!issuer.GrantsElevatedScopes)
+            scopes.RemoveAll(ElevatedScopes.All.Contains);
+
         return new CurrentUser(
             issuer.QualifySubject(subject),
             principalType,
             tenantId,
-            ReadMultiValueClaim(principal, [.. issuer.ScopeClaims]),
+            scopes,
             authenticationMethods,
             issuer.Name);
     }

@@ -24,7 +24,8 @@ These are the owner's decisions, recorded in `docs/decisions/` (the derivation s
 - **The audience** its access tokens carry for this API.
 - **Where the tenant comes from.** A claim (`TenantClaim`, `tid` unless set) or one fixed tenant (`TenantId`) for an issuer whose tokens carry none. Two issuers that give the same tenant id share that tenant's rows; that is how staff see their customers' data. A token without its issuer's tenant is refused with 401.
 - **Where its scopes and second factor are.** `ScopeClaims` (`scp` and `scope` unless set), `AuthenticationMethodClaims` (`amr` unless set) and `MfaValues` (`mfa` unless set). Read them from a real access token from the provider, for this API, before filling them in.
-- **Which routes it may call.** Routes that are for one kind of user only say so with `RequireIssuer`.
+- **Whether it grants elevated scopes.** `GrantsElevatedScopes` is true for the default issuer and false for every other one unless set. An issuer that does not grant them has the scopes in `ElevatedScopes.All` (`settings:write` in the template) dropped from its tokens when the identity is mapped, so its users cannot change a tenant's settings whatever their token says. Set it to `true` only for an issuer whose administrators are meant to administer here, and add the project's own administrative scopes to `ElevatedScopes.All` (`docs/decisions/2026-12-15-an-elevated-scope-counts-only-from-an-issuer-set-to-grant-it.md`).
+- **Which routes it may call.** Routes that are for one kind of user only say so with `RequireIssuer`, whatever scopes that user holds.
 - **Its browser-session client,** if its users sign in through the web app: client id, secret, scopes, and the audience or organisation the sign-in asks for.
 
 ### Change the settings
@@ -51,6 +52,7 @@ Move the flat settings into the list; the two shapes together stop start-up. `ap
         "ScopeClaims": [ "scope" ],
         "AuthenticationMethodClaims": [ "acr" ],
         "MfaValues": [ "the provider's multi-factor acr value" ],
+        "GrantsElevatedScopes": false,
         "Session": { "ClientId": "customers-web", "Scope": "openid orders:read" }
       }
     },
@@ -73,6 +75,7 @@ Another issuer's valid token gets 403. A name that is not configured stops start
 
 - Every test passes; `IdentitySchemeConventionTests` lists the schemes it found if anything else was registered.
 - A token from each issuer is accepted on a route that requires none; each issuer's routes refuse the other's token with 403.
+- A token from an issuer that does not grant elevated scopes, carrying `settings:write`, gets 403 `insufficient_scope` on `PUT /api/v1/settings/appearance`, and `GET /api/auth/session` for its users lists no elevated scope.
 - `GET /api/auth/issuers` lists both, and the web app's sign-in offers both by their display names.
 - Anything new that keys on a person uses `ICurrentUser.Subject`, never a raw `sub`, or the same `sub` from the two providers becomes one person.
 

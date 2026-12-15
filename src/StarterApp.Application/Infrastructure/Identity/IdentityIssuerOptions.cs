@@ -29,5 +29,8 @@ public sealed class IdentityIssuerOptions
 
     public List<string>? MfaValues { get; set; }
 
+    // Unset means true for the default issuer and false for every other one.
+    public bool? GrantsElevatedScopes { get; set; }
+
     public IdentityIssuerSessionOptions Session { get; set; } = new();
 }

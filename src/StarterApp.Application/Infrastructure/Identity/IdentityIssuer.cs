@@ -41,6 +41,8 @@ public sealed class IdentityIssuer
 
     public IReadOnlyList<string> MfaValues { get; }
 
+    public bool GrantsElevatedScopes => Options.GrantsElevatedScopes ?? IsDefault;
+
     public string SubjectPrefix => IsDefault ? string.Empty : Name + SubjectSeparator;
 
     public string QualifySubject(string subject) => SubjectPrefix + subject;

@@ -25,7 +25,7 @@ public class IssuerIdentityMappingTests
                     AuthenticationMethodClaims = ["acr"],
                     MfaValues = ["http://schemas.openid.net/pape/policies/2007/06/multi-factor"],
                 },
-                ["partners"] = new IdentityIssuerOptions { Authority = "https://partners.example.test/", Audience = "api", TenantId = "partner-tenant" },
+                ["partners"] = new IdentityIssuerOptions { Authority = "https://partners.example.test/", Audience = "api", TenantId = "partner-tenant", GrantsElevatedScopes = true },
             },
         }),
         Options.Create(new JwtIdentityOptions()),
@@ -89,6 +89,36 @@ public class IssuerIdentityMappingTests
         var staff = await RunAsync("Bearer", ("sub", "x"), ("tid", "t"), ("scp", "orders:read"), ("acr", "http://schemas.openid.net/pape/policies/2007/06/multi-factor"));
         Assert.True(staff.HasScope("orders:read"));
         Assert.False(staff.HasAuthenticationMethod("mfa"));
+    }
+
+    [Fact]
+    public async Task AnElevatedScope_IsKeptFromTheDefaultIssuer_AndDroppedFromAnyOtherIssuerThatIsNotSetToGrantIt()
+    {
+        Assert.NotEmpty(ElevatedScopes.All);
+        foreach (var elevated in ElevatedScopes.All)
+        {
+            var staff = await RunAsync("Bearer", ("sub", "x"), ("tid", "t"), ("scp", $"orders:read {elevated}"));
+            Assert.True(staff.HasScope(elevated));
+
+            var customer = await RunAsync("Bearer.customers", ("sub", "x"), ("org_id", "t"), ("permissions", $"orders:read {elevated}"));
+            Assert.False(customer.HasScope(elevated));
+            Assert.True(customer.HasScope("orders:read"));
+
+            var customerWithAnArray = await RunAsync("Bearer.customers", ("sub", "x"), ("org_id", "t"), ("permissions", $"[\"{elevated}\",\"orders:read\"]"));
+            Assert.False(customerWithAnArray.HasScope(elevated));
+            Assert.True(customerWithAnArray.HasScope("orders:read"));
+
+            var partner = await RunAsync("Bearer.partners", ("sub", "x"), ("scope", elevated));
+            Assert.True(partner.HasScope(elevated));
+        }
+    }
+
+    [Fact]
+    public void TheDefaultIssuer_CanBeSetNotToGrantElevatedScopes()
+    {
+        var issuer = new IdentityIssuer("staff", isDefault: true, new IdentityIssuerOptions { GrantsElevatedScopes = false });
+
+        Assert.False(issuer.GrantsElevatedScopes);
     }
 
     private static async Task<ICurrentUser> RunAsync(string scheme, params (string Type, string Value)[] claims)
