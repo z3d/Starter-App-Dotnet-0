@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
 using StarterApp.Application.Infrastructure.Outbox;
 
 namespace StarterApp.Application.Data;
@@ -24,6 +26,7 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
             return;
 
         var now = timeProvider.GetUtcNow();
+        MarkAggregatesWhoseChildRowsChange(context);
         StampAuditColumns(context, now);
 
         var newAggregates = context.ChangeTracker.Entries<AggregateRoot>()
@@ -57,6 +60,52 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
         foreach (var aggregate in aggregatesWithEvents)
             aggregate.ClearDomainEvents();
     }
+
+    // A change to a child row alone leaves the aggregate's own row, and so its xmin, as it was, and two such changes would both pass.
+    private static void MarkAggregatesWhoseChildRowsChange(DbContext context)
+    {
+        var tracked = context.ChangeTracker.Entries().ToList();
+        var changed = tracked
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .SelectMany(entry => WithOwners(entry, tracked))
+            .Where(entry => entry.Entity is not AggregateRoot)
+            .Distinct()
+            .ToList();
+        if (changed.Count == 0)
+            return;
+
+        foreach (var aggregate in tracked.Where(entry => entry is { Entity: AggregateRoot, State: EntityState.Unchanged }))
+        {
+            var childRowChanges = aggregate.Collections
+                .Select(collection => collection.Metadata)
+                .OfType<INavigation>()
+                .Any(navigation => changed.Any(child => navigation.ForeignKey.DeclaringEntityType.IsAssignableFrom(child.Metadata) && PointsAt(child, navigation.ForeignKey, aggregate)));
+            if (!childRowChanges)
+                continue;
+
+            if (aggregate.Metadata.FindProperty("LastUpdated") is not null)
+                aggregate.Property("LastUpdated").IsModified = true;
+            else
+                aggregate.State = EntityState.Modified;
+        }
+    }
+
+    // A value object a child owns is an entry of its own: replacing it can leave the child's entry unchanged.
+    private static IEnumerable<EntityEntry> WithOwners(EntityEntry entry, List<EntityEntry> tracked)
+    {
+        yield return entry;
+        while (entry.Metadata.FindOwnership() is { } ownership
+               && tracked.FirstOrDefault(candidate => ownership.PrincipalEntityType.IsAssignableFrom(candidate.Metadata) && PointsAt(entry, ownership, candidate)) is { } owner)
+        {
+            yield return owner;
+            entry = owner;
+        }
+    }
+
+    private static bool PointsAt(EntityEntry child, IForeignKey foreignKey, EntityEntry aggregate) =>
+        foreignKey.Properties.Zip(foreignKey.PrincipalKey.Properties).All(pair => Equals(
+            child.State == EntityState.Deleted ? child.Property(pair.First.Name).OriginalValue : child.Property(pair.First.Name).CurrentValue,
+            aggregate.Property(pair.Second.Name).CurrentValue));
 
     private static void StampAuditColumns(DbContext context, DateTimeOffset now)
     {
