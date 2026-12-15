@@ -1,6 +1,6 @@
 ---
 name: removal-on-merit
-description: Decides what code to keep, add or delete in a codebase that agents write and maintain, by whether a case can be reached and what happens when it is hit, never by who wrote the code or how rare the case is. Use when simplifying, refactoring, cleaning up or removing "dead" or "unnecessary" code; when asked to apply YAGNI or to reduce over-engineering; when reviewing a diff that deletes edge-case handling, validation, retries, fallbacks or tests; and when deciding which edge cases new code should handle. Gives the three questions to answer before a removal, a decision checklist, the removal note (Removed, Scenario, Behaviour now, Evidence) and keep-versus-delete examples from this repository.
+description: Decides what code to keep, add or delete in a codebase that agents write and maintain, by whether a case can be reached and what happens when it is hit, never by who wrote the code or how rare the case is. Use before handing over any change, for the three questions over the files it touched; when simplifying, refactoring, cleaning up or removing "dead" or "unnecessary" code; when asked to apply YAGNI or to reduce over-engineering; when reviewing a diff that deletes edge-case handling, validation, retries, fallbacks or tests; and when deciding which edge cases new code should handle. Gives the three questions to answer before a removal, a decision checklist, the removal note (Removed, Scenario, Behaviour now, Evidence) and keep-versus-delete examples from this repository.
 user-invocable: false
 ---
 
@@ -22,6 +22,12 @@ YAGNI ("you aren't gonna need it") was mostly an argument about cost. Writing an
 5. **Every removal carries a removal note** (below) in the commit message. If the removal needs a passing test deleted or weakened, it is a decision to stop supporting a real scenario. Stop and ask the person. Never fold it into a cleanup.
 6. **If you cannot establish whether a case can be reached, keep the code** and record the question as a tracker entry in `docs/tracker/open/`, with where you looked.
 7. **New code meets the same standard.** Handle and test the edge cases that can be reached. Leave out the speculative ones, and do not add a setting or an interface for a caller that does not exist.
+
+## When it runs
+
+- **On every change, over what the change touched.** Before a change is handed over, its author answers the three questions of rule 3 for the handling in the files the change added or edited, and for nothing else. This is the three questions, not the checklist below, and no sweep of the rest of the repository. What fails them is removed in the same change with its removal note, and the hand-over says what was removed, or "nothing to remove" (`AGENTS.md`, "Running a task"). It is the author's habit: no hook blocks a commit on it.
+- **Over the whole repository, at set points.** The checklist below, across every project: when a derived project takes the template, after its pruning (`.claude/skills/derivation/SKILL.md`), and in this repository after any change that removes a feature or a caller, because what served only that feature or caller has no path to it any more. What the run cannot settle goes to the tracker (rule 6).
+- **When asked,** as before.
 
 ## Checklist
 
