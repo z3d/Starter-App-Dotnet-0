@@ -56,6 +56,21 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
+    [Fact]
+    public async Task ASession_IsDescribedThroughItsIssuersClaimMapping_NotByFixedClaimNames()
+    {
+        await using var rig = new Rig(_fixture);
+        using var customer = rig.NewBrowser();
+        rig.Provider.CustomersExtraClaims = new Dictionary<string, object> { ["scope"] = "from-a-claim-this-issuer-does-not-map", ["amr"] = "not-this-issuers-method-claim" };
+        await Rig.SignInAsync(customer, Customers);
+
+        var session = (await customer.GetFromJsonAsync<BrowserSessionResponse>(BrowserSessionEndpoints.SessionPath))!;
+
+        var expected = TestJwtIdentity.DefaultScopes.Split(' ').Except(ElevatedScopes.All).Order(StringComparer.Ordinal);
+        Assert.Equal(expected, session.Scope.Split(' ').Order(StringComparer.Ordinal));
+        Assert.Equal(["mfa", CustomersMfaAcr], session.AuthenticationMethods.Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData("partners")]
     [InlineData("Customers")]
@@ -318,6 +333,8 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
 
         public bool CustomersAnswerWithStaffTokens { get; set; }
 
+        public IReadOnlyDictionary<string, object>? CustomersExtraClaims { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken)).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
@@ -330,7 +347,7 @@ public class TwoIssuerBrowserSessionTests : IAsyncLifetime
                 return new HttpResponseMessage(HttpStatusCode.OK);
 
             var customers = request.RequestUri.Host == "customers-idp.example.test";
-            var token = customers && !CustomersAnswerWithStaffTokens ? CustomerToken(SharedSubject) : TestJwtIdentity.CreateToken(subject: SharedSubject);
+            var token = customers && !CustomersAnswerWithStaffTokens ? CustomerToken(SharedSubject, extraClaims: CustomersExtraClaims) : TestJwtIdentity.CreateToken(subject: SharedSubject);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new Dictionary<string, object>

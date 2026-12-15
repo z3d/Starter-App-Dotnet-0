@@ -270,15 +270,14 @@ public static class BrowserSessionEndpoints
         var expires = long.TryParse(principal.FindFirstValue("exp"), CultureInfo.InvariantCulture, out var seconds)
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : (DateTimeOffset?)null;
-        var scopes = principal.FindAll("scope").Concat(principal.FindAll("scp")).Select(claim => claim.Value);
         return Results.Ok(new BrowserSessionResponse
         {
             Subject = currentUser.Subject,
             Issuer = currentUser.Issuer,
             TenantId = currentUser.TenantId,
             DisplayName = principal.FindFirstValue("name") ?? principal.FindFirstValue("preferred_username"),
-            Scope = string.Join(' ', scopes),
-            AuthenticationMethods = principal.FindAll("amr").Select(claim => claim.Value).ToList(),
+            Scope = string.Join(' ', currentUser.Scopes),
+            AuthenticationMethods = [.. currentUser.AuthenticationMethods],
             AccessExpiresAt = expires,
             CsrfToken = BrowserSessionMiddleware.CurrentSession(context)?.CsrfToken,
             IdleMinutes = sessionOptions.Value.IdleMinutes,
