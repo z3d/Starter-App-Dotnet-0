@@ -45,6 +45,22 @@ public class MigratorLoginTests
             rows);
     }
 
+    [Fact]
+    public async Task TheMigratorLogin_HoldsNoPredefinedRole_AndNobodyHoldsAPrivilegeOnAParameter()
+    {
+        await using var connection = await OpenAsync(_fixture.MigratorConnectionString);
+
+        var predefined = (await connection.QueryAsync<string>("""
+            SELECT r.rolname::text FROM pg_roles r
+            WHERE r.rolname LIKE 'pg\_%' AND r.rolname <> 'pg_database_owner' AND pg_has_role(session_user, r.oid, 'MEMBER')
+            ORDER BY 1
+            """)).ToList();
+        var parameters = (await connection.QueryAsync<string>("SELECT parname::text FROM pg_parameter_acl ORDER BY 1")).ToList();
+
+        Assert.Empty(predefined);
+        Assert.Empty(parameters);
+    }
+
     [Theory]
     [InlineData("function")]
     [InlineData("role")]

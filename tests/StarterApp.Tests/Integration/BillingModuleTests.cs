@@ -33,6 +33,9 @@ public class BillingModuleTests : IAsyncLifetime
 
     private string AdminConnectionString => new NpgsqlConnectionStringBuilder(_fixture.ConnectionString) { Database = Database }.ConnectionString;
 
+    // The module's script, the platform's scripts and the role set-up run as the migrator's login, as when deployed; the superuser only seeds and checks.
+    private string MigratorConnectionString => new NpgsqlConnectionStringBuilder(_fixture.MigratorConnectionString) { Database = Database }.ConnectionString;
+
     private string ApiConnectionString => new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { Database = Database }.ConnectionString;
 
     public async ValueTask InitializeAsync()
@@ -40,15 +43,15 @@ public class BillingModuleTests : IAsyncLifetime
         await MigrateOwnDatabaseAsync();
         await DropSchemaAsync();
 
-        await using (var admin = await OpenAsync(AdminConnectionString))
-        await using (var transaction = await admin.BeginTransactionAsync())
+        await using (var migrator = await OpenAsync(MigratorConnectionString))
+        await using (var transaction = await migrator.BeginTransactionAsync())
         {
-            await admin.ExecuteAsync("TRUNCATE public.outbox_messages", transaction: transaction);
-            await admin.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(TestPaths.RepoRoot, MigrationScript)), transaction: transaction);
+            await migrator.ExecuteAsync("TRUNCATE public.outbox_messages", transaction: transaction);
+            await migrator.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(TestPaths.RepoRoot, MigrationScript)), transaction: transaction);
             await transaction.CommitAsync();
         }
 
-        await ApplicationRoleSetup.ApplyAsync(AdminConnectionString, []);
+        await ApplicationRoleSetup.ApplyAsync(MigratorConnectionString, []);
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -152,8 +155,8 @@ public class BillingModuleTests : IAsyncLifetime
 
     private async Task DropSchemaAsync()
     {
-        await using var admin = await OpenAsync(AdminConnectionString);
-        await admin.ExecuteAsync("DROP SCHEMA IF EXISTS billing CASCADE");
+        await using var migrator = await OpenAsync(MigratorConnectionString);
+        await migrator.ExecuteAsync("DROP SCHEMA IF EXISTS billing CASCADE");
     }
 
     private async Task MigrateOwnDatabaseAsync()
@@ -164,13 +167,13 @@ public class BillingModuleTests : IAsyncLifetime
             if (_migrated)
                 return;
 
-            await using (var server = await OpenAsync(_fixture.ConnectionString))
+            await using (var server = await OpenAsync(_fixture.MigratorConnectionString))
             {
                 await server.ExecuteAsync($"DROP DATABASE IF EXISTS {Database} WITH (FORCE)");
                 await server.ExecuteAsync($"CREATE DATABASE {Database}");
             }
 
-            Assert.True(DatabaseMigrationEngine.MigrateDatabase(AdminConnectionString, typeof(DatabaseMigrationEngine).Assembly));
+            Assert.True(DatabaseMigrationEngine.MigrateDatabase(MigratorConnectionString, typeof(DatabaseMigrationEngine).Assembly));
             _migrated = true;
         }
         finally

@@ -92,7 +92,7 @@ public class MigrationTransactionTests
     }
 
     private string ScratchDatabase() =>
-        new NpgsqlConnectionStringBuilder(_fixture.ConnectionString) { Database = "migration_" + Guid.NewGuid().ToString("N")[..12] }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(_fixture.MigratorConnectionString) { Database = "migration_" + Guid.NewGuid().ToString("N")[..12] }.ConnectionString;
 
     private static async Task<string[]> JournalAsync(string database)
     {
