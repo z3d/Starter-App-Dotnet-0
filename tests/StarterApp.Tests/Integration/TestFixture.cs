@@ -25,6 +25,8 @@ public class TestDatabaseFixture : IAsyncLifetime
 
     public string WorkerConnectionString => LoginConnectionString(WorkerLogin, WorkerPassword);
 
+    public string MigratorConnectionString => ConnectionString;
+
     private string LoginConnectionString(string login, string password) =>
         new NpgsqlConnectionStringBuilder(ConnectionString) { Username = login, Password = password }.ConnectionString;
     private Respawner _respawner = null!;
@@ -52,13 +54,13 @@ public class TestDatabaseFixture : IAsyncLifetime
 
             // Run DbUp migrations on the test database
             Console.WriteLine("Applying database migrations using DbUp...");
-            if (!RunDbUpMigrations(ConnectionString))
+            if (!RunDbUpMigrations(MigratorConnectionString))
             {
                 throw new InvalidOperationException("Failed to apply database migrations");
             }
             Console.WriteLine("Database migrations applied successfully");
 
-            await StarterApp.DbMigrator.ApplicationRoleSetup.ApplyAsync(ConnectionString,
+            await StarterApp.DbMigrator.ApplicationRoleSetup.ApplyAsync(MigratorConnectionString,
             [
                 new StarterApp.DbMigrator.ApplicationLogin(StarterApp.DbMigrator.ApplicationRoleSetup.ApplicationRole, ApplicationLogin, ApplicationPassword, null),
                 new StarterApp.DbMigrator.ApplicationLogin(StarterApp.DbMigrator.ApplicationRoleSetup.WorkerRole, WorkerLogin, WorkerPassword, null),
@@ -172,6 +174,9 @@ public class ApiTestFixture : WebApplicationFactory<IApiMarker>, IAsyncLifetime
     public string ApplicationConnectionString => _dbFixture.ApplicationConnectionString;
 
     public string WorkerConnectionString => _dbFixture.WorkerConnectionString;
+
+    // The login the migration scripts and the role set-up ran as.
+    public string MigratorConnectionString => _dbFixture.MigratorConnectionString;
 
     // Parameterless constructor for xUnit collection fixture
     public ApiTestFixture()
