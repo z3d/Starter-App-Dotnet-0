@@ -25,7 +25,12 @@ public class TestDatabaseFixture : IAsyncLifetime
 
     public string WorkerConnectionString => LoginConnectionString(WorkerLogin, WorkerPassword);
 
-    public string MigratorConnectionString => ConnectionString;
+    // What a managed server gives its administrator: no superuser, CREATEDB and CREATEROLE, and membership of the provider's administrator group, which owns the database.
+    public const string MigratorLogin = "starterapp_admin";
+    private const string MigratorPassword = "migrator-test-password";
+    private const string AdministratorGroup = "managed_server_admins";
+
+    public string MigratorConnectionString => LoginConnectionString(MigratorLogin, MigratorPassword);
 
     private string LoginConnectionString(string login, string password) =>
         new NpgsqlConnectionStringBuilder(ConnectionString) { Username = login, Password = password }.ConnectionString;
@@ -52,6 +57,8 @@ public class TestDatabaseFixture : IAsyncLifetime
             ConnectionString = _postgresContainer.GetConnectionString();
             Console.WriteLine($"Using connection string: {ConnectionString}");
 
+            await CreateMigratorLoginAsync();
+
             // Run DbUp migrations on the test database
             Console.WriteLine("Applying database migrations using DbUp...");
             if (!RunDbUpMigrations(MigratorConnectionString))
@@ -75,6 +82,19 @@ public class TestDatabaseFixture : IAsyncLifetime
             Console.WriteLine($"Error initializing test database: {ex}");
             throw;
         }
+    }
+
+    private async Task CreateMigratorLoginAsync()
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            $"""
+            CREATE ROLE {AdministratorGroup} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+            CREATE ROLE {MigratorLogin} LOGIN PASSWORD '{MigratorPassword}' NOSUPERUSER NOBYPASSRLS CREATEDB CREATEROLE IN ROLE {AdministratorGroup};
+            ALTER DATABASE {DbName} OWNER TO {AdministratorGroup};
+            """, connection);
+        await command.ExecuteNonQueryAsync();
     }
 
     private static bool RunDbUpMigrations(string connectionString)
@@ -168,7 +188,7 @@ public class ApiTestFixture : WebApplicationFactory<IApiMarker>, IAsyncLifetime
     // Set here so a BUILD variable on the machine running the tests is never what readiness names.
     public const string Build = "build-under-test";
 
-    // The administrator's: setup and checks that see every tenant.
+    // The superuser's: setup and checks that see every tenant, and the reset between tests. Nothing is migrated on it.
     public string ConnectionString => _dbFixture.ConnectionString;
 
     public string ApplicationConnectionString => _dbFixture.ApplicationConnectionString;
