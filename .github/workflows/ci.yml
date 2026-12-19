@@ -185,9 +185,9 @@ jobs:
         IDP_WAIT_SECONDS: "360"
       run: web/e2e/run-e2e.sh
 
-    - name: Upload the report on failure or cancellation
+    - name: Keep the report on failure or cancellation
       if: (failure() || cancelled()) && !env.ACT
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: ./.github/actions/keep-report
       with:
         name: playwright-report
         path: |
@@ -277,9 +277,9 @@ jobs:
           docker logs "$id" > "aspire-logs/$(docker inspect -f '{{.Name}}' "$id" | tr -d /).log" 2>&1 || true
         done
 
-    - name: Upload the containers' logs
+    - name: Keep the containers' logs
       if: (failure() || cancelled()) && !env.ACT
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: ./.github/actions/keep-report
       with:
         name: aspire-logs
         path: |

@@ -65,12 +65,13 @@ jobs:
       env:
         K6_SCRIPT: ${{ github.event.inputs.k6_script || 'tests/k6/load.js' }}
 
-    - name: Upload k6 summary
+    - name: Keep the k6 summary
       if: always() && !env.ACT
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: ./.github/actions/keep-report
       with:
         name: k6-summary
         path: |
           tests/k6/reports/summary.json
           tests/k6/reports/api.log
+        retention-days: 30
         if-no-files-found: ignore

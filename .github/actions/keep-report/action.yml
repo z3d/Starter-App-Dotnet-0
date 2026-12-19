@@ -1,0 +1,42 @@
+name: Keep a report
+description: >-
+  On a self-hosted runner, copy a job's report files to a folder on the machine, keyed by repository,
+  name, run and attempt, and remove that report's folders older than its retention days; on a
+  GitHub-hosted runner, upload them as an artifact as before. A private repository on GitHub Free
+  has 500 MB of artifact storage a month, which the nightly scans used up (keep-report.sh).
+
+inputs:
+  name:
+    description: "The report's name: the artifact's name, and its folder's on the machine"
+    required: true
+  path:
+    description: "Files and folders to keep, one per line, relative to the workspace"
+    required: true
+  retention-days:
+    description: "Days to keep it, on GitHub or on the machine"
+    default: '7'
+  if-no-files-found:
+    description: "warn, error or ignore, as actions/upload-artifact takes it"
+    default: 'warn'
+
+runs:
+  using: composite
+  steps:
+    - name: Keep it on the machine
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        REPORT_NAME: ${{ inputs.name }}
+        REPORT_PATHS: ${{ inputs.path }}
+        RETENTION_DAYS: ${{ inputs.retention-days }}
+        IF_NO_FILES_FOUND: ${{ inputs.if-no-files-found }}
+      run: bash "$GITHUB_ACTION_PATH/keep-report.sh"
+
+    - name: Upload it
+      if: runner.environment != 'self-hosted'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}

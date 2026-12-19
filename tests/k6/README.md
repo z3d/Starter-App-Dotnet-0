@@ -43,7 +43,7 @@ products / 20k orders with items for the primary `k6-user`, plus ~1k each across
 owner identities so owner-scope predicates have real cardinality), starts the API in
 validating tokens from a throwaway dev Keycloak (the committed starterapp realm), mints a `k6-user` access token, and runs k6. Any threshold breach makes k6 exit
 non-zero and fails the run; the summary export and API log land in `tests/k6/reports/`
-(git-ignored, uploaded as the `k6-summary` artifact in CI).
+(git-ignored, kept as `k6-summary` in CI by `.github/actions/keep-report`: an artifact on a GitHub-hosted runner, `~/ci-reports` on a self-hosted one).
 
 Redis matters for the latency signal: the by-id customer/product queries are `ICacheable`
 (10-min TTL). Without Redis the API falls back to an in-process memory cache (`Program.cs`
