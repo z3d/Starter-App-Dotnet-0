@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
 namespace StarterApp.Tests.Infrastructure;
 
 // The domain reads no clock. This is the one place a timestamp enters a saved row, so it pins
@@ -106,6 +108,69 @@ public class DomainEventsInterceptorTests
         }
     }
 
+    [Fact]
+    public async Task AChildAddedToAnInsertOnlyAggregate_IsInserted_AndTheAggregatesRowIsNotWritten()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var clock = new SettableTimeProvider(First);
+        Guid archiveId;
+        await using (var context = new ArchiveContext(dbName, clock, new SaveRecorder()))
+        {
+            var archive = new Archive();
+            archive.File("first");
+            context.Archives.Add(archive);
+            await context.SaveChangesAsync();
+            archiveId = archive.Id;
+        }
+
+        var recorder = new SaveRecorder();
+        await using (var context = new ArchiveContext(dbName, clock, recorder))
+        {
+            var archive = await context.Archives.Include(a => a.Items).SingleAsync();
+            archive.File("second");
+            var saved = await context.SaveChangesAsync();
+
+            // Its table may refuse any UPDATE, so the save carries the child's insert and nothing else.
+            Assert.Equal(1, saved);
+            Assert.Equal((typeof(ArchiveItem), EntityState.Added), Assert.Single(recorder.Writes));
+            Assert.Equal(EntityState.Unchanged, context.Entry(archive).State);
+        }
+
+        await using (var context = new ArchiveContext(dbName, clock, new SaveRecorder()))
+        {
+            var archive = await context.Archives.Include(a => a.Items).SingleAsync();
+            Assert.Equal(archiveId, archive.Id);
+            Assert.Equal(["first", "second"], archive.Items.Select(item => item.Label).Order());
+        }
+    }
+
+    [Fact]
+    public async Task AChildAddedToAnAggregateWithOnlyAConcurrencyToken_WritesTheAggregatesRow()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var clock = new SettableTimeProvider(First);
+        await using (var context = new ArchiveContext(dbName, clock, new SaveRecorder()))
+        {
+            var shelf = new Shelf();
+            shelf.Stock("first");
+            context.Shelves.Add(shelf);
+            await context.SaveChangesAsync();
+        }
+
+        var recorder = new SaveRecorder();
+        await using (var context = new ArchiveContext(dbName, clock, recorder))
+        {
+            var shelf = await context.Shelves.Include(s => s.Books).SingleAsync();
+            shelf.Stock("second");
+            var saved = await context.SaveChangesAsync();
+
+            Assert.Equal(2, saved);
+            Assert.Equal(2, recorder.Writes.Count);
+            Assert.Contains((typeof(Shelf), EntityState.Modified), recorder.Writes);
+            Assert.Contains((typeof(ShelfBook), EntityState.Added), recorder.Writes);
+        }
+    }
+
     private sealed class Basket : AggregateRoot
     {
         private readonly List<BasketLine> _lines = [];
@@ -161,6 +226,99 @@ public class DomainEventsInterceptorTests
                 basket.Navigation(b => b.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
             });
             modelBuilder.Entity<BasketLine>().OwnsOne(line => line.Price);
+            modelBuilder.Entity<OutboxMessage>();
+        }
+    }
+
+    // Neither LastUpdated nor a concurrency token: rows are only ever inserted.
+    private sealed class Archive : AggregateRoot
+    {
+        private readonly List<ArchiveItem> _items = [];
+
+        public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+        public IReadOnlyList<ArchiveItem> Items => _items;
+
+        public void File(string label) => _items.Add(new ArchiveItem(label));
+    }
+
+    private sealed class ArchiveItem(string label)
+    {
+        public int Id { get; private set; }
+
+        public Guid ArchiveId { get; private set; }
+
+        public string Label { get; private set; } = label;
+    }
+
+    // A concurrency token but no LastUpdated.
+    private sealed class Shelf : AggregateRoot
+    {
+        private readonly List<ShelfBook> _books = [];
+
+        public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+        public Guid Stamp { get; private set; } = Guid.CreateVersion7();
+
+        public IReadOnlyList<ShelfBook> Books => _books;
+
+        public void Stock(string title) => _books.Add(new ShelfBook(title));
+    }
+
+    private sealed class ShelfBook(string title)
+    {
+        public int Id { get; private set; }
+
+        public Guid ShelfId { get; private set; }
+
+        public string Title { get; private set; } = title;
+    }
+
+    // Registered after DomainEventsInterceptor, so it sees each entry in the state the save will write it.
+    private sealed class SaveRecorder : SaveChangesInterceptor
+    {
+        public List<(Type Type, EntityState State)> Writes { get; } = [];
+
+        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        {
+            Record(eventData.Context!);
+            return base.SavingChanges(eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Record(eventData.Context!);
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+
+        private void Record(DbContext context) =>
+            Writes.AddRange(context.ChangeTracker.Entries()
+                .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .Select(entry => (entry.Metadata.ClrType, entry.State)));
+    }
+
+    private sealed class ArchiveContext(string databaseName, TimeProvider clock, SaveRecorder recorder) : DbContext
+    {
+        public DbSet<Archive> Archives => Set<Archive>();
+
+        public DbSet<Shelf> Shelves => Set<Shelf>();
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+            optionsBuilder.UseInMemoryDatabase(databaseName).AddInterceptors(new DomainEventsInterceptor(clock), recorder);
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Archive>(archive =>
+            {
+                archive.HasMany(a => a.Items).WithOne().HasForeignKey(item => item.ArchiveId);
+                archive.Navigation(a => a.Items).UsePropertyAccessMode(PropertyAccessMode.Field);
+            });
+            modelBuilder.Entity<Shelf>(shelf =>
+            {
+                shelf.Property(s => s.Stamp).IsConcurrencyToken();
+                shelf.HasMany(s => s.Books).WithOne().HasForeignKey(book => book.ShelfId);
+                shelf.Navigation(s => s.Books).UsePropertyAccessMode(PropertyAccessMode.Field);
+            });
             modelBuilder.Entity<OutboxMessage>();
         }
     }
