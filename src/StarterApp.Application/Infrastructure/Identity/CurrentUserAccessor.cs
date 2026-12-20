@@ -18,6 +18,8 @@ internal sealed class CurrentUserAccessor : ICurrentUser
 
     public IReadOnlySet<string> AuthenticationMethods => _currentUser.AuthenticationMethods;
 
+    public IReadOnlySet<string> Roles => _currentUser.Roles;
+
     public void Set(CurrentUser currentUser)
     {
         _currentUser = currentUser;
@@ -31,5 +33,10 @@ internal sealed class CurrentUserAccessor : ICurrentUser
     public bool HasAuthenticationMethod(string authenticationMethod)
     {
         return _currentUser.HasAuthenticationMethod(authenticationMethod);
+    }
+
+    public bool HasRole(string role)
+    {
+        return _currentUser.HasRole(role);
     }
 }

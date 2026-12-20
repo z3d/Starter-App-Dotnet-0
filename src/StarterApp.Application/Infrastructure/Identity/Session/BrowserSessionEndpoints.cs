@@ -278,6 +278,7 @@ public static class BrowserSessionEndpoints
             DisplayName = principal.FindFirstValue("name") ?? principal.FindFirstValue("preferred_username"),
             Scope = string.Join(' ', currentUser.Scopes),
             AuthenticationMethods = [.. currentUser.AuthenticationMethods],
+            Roles = [.. currentUser.Roles.Order(StringComparer.Ordinal)],
             AccessExpiresAt = expires,
             CsrfToken = BrowserSessionMiddleware.CurrentSession(context)?.CsrfToken,
             IdleMinutes = sessionOptions.Value.IdleMinutes,

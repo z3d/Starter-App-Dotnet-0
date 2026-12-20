@@ -8,6 +8,7 @@ public sealed class CurrentUser : ICurrentUser
         string tenantId,
         IEnumerable<string> scopes,
         IEnumerable<string>? authenticationMethods = null,
+        IEnumerable<string>? roles = null,
         string? issuer = null)
     {
         Issuer = issuer ?? string.Empty;
@@ -16,6 +17,7 @@ public sealed class CurrentUser : ICurrentUser
         TenantId = tenantId;
         Scopes = new HashSet<string>(scopes, StringComparer.Ordinal);
         AuthenticationMethods = new HashSet<string>(authenticationMethods ?? Array.Empty<string>(), StringComparer.Ordinal);
+        Roles = new HashSet<string>(roles ?? Array.Empty<string>(), StringComparer.Ordinal);
     }
 
     public static CurrentUser Anonymous { get; } = new(
@@ -38,6 +40,8 @@ public sealed class CurrentUser : ICurrentUser
 
     public IReadOnlySet<string> AuthenticationMethods { get; }
 
+    public IReadOnlySet<string> Roles { get; }
+
     public bool HasScope(string scope)
     {
         return Scopes.Contains(scope);
@@ -46,5 +50,10 @@ public sealed class CurrentUser : ICurrentUser
     public bool HasAuthenticationMethod(string authenticationMethod)
     {
         return AuthenticationMethods.Contains(authenticationMethod);
+    }
+
+    public bool HasRole(string role)
+    {
+        return Roles.Contains(role);
     }
 }

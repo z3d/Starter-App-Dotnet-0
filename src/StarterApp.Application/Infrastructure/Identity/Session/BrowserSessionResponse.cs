@@ -14,6 +14,9 @@ public sealed class BrowserSessionResponse
 
     public List<string> AuthenticationMethods { get; set; } = [];
 
+    // The roles the person holds, after the issuer's staff-role filter, so the screens can show what each role uses; the API still decides.
+    public List<string> Roles { get; set; } = [];
+
     public DateTimeOffset? AccessExpiresAt { get; set; }
 
     public string? CsrfToken { get; set; }

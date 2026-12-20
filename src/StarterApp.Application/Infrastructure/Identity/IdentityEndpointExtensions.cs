@@ -11,6 +11,15 @@ public static class IdentityEndpointExtensions
         return builder;
     }
 
+    public static RouteHandlerBuilder RequireRole(this RouteHandlerBuilder builder, params string[] roles)
+    {
+        builder.WithMetadata(new RoleRequiredMetadata(roles))
+            .AddEndpointFilter<RoleEndpointFilter>()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        return builder;
+    }
+
     public static RouteHandlerBuilder SecuredBy2Fa(this RouteHandlerBuilder builder)
     {
         builder.WithMetadata(new TwoFactorRequiredMetadata(TwoFactorEndpointFilter.RequiredAuthenticationMethod))

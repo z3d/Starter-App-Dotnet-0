@@ -29,8 +29,14 @@ public sealed class IdentityIssuerOptions
 
     public List<string>? MfaValues { get; set; }
 
+    // Where the roles are ("roles" unless set), for an issuer whose tokens name them in another claim.
+    public List<string>? RoleClaims { get; set; }
+
     // Unset means true for the default issuer and false for every other one.
     public bool? GrantsElevatedScopes { get; set; }
+
+    // Unset means true for the default issuer and false for every other one.
+    public bool? GrantsStaffRoles { get; set; }
 
     public IdentityIssuerSessionOptions Session { get; set; } = new();
 }

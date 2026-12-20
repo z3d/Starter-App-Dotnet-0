@@ -18,7 +18,12 @@ public interface ICurrentUser
 
     IReadOnlySet<string> AuthenticationMethods { get; }
 
+    // The token's roles, less any staff role its issuer is not set to grant (StaffRoles, GrantsStaffRoles).
+    IReadOnlySet<string> Roles { get; }
+
     bool HasScope(string scope);
 
     bool HasAuthenticationMethod(string authenticationMethod);
+
+    bool HasRole(string role);
 }

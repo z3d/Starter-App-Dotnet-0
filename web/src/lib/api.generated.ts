@@ -399,6 +399,7 @@ export interface components {
             displayName?: null | string;
             scope?: string;
             authenticationMethods?: string[];
+            roles?: string[];
             /** Format: date-time */
             accessExpiresAt?: null | string;
             csrfToken?: null | string;

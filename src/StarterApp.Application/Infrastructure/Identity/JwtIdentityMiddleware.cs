@@ -67,12 +67,18 @@ internal sealed class JwtIdentityMiddleware
         if (!issuer.GrantsElevatedScopes)
             scopes.RemoveAll(ElevatedScopes.All.Contains);
 
+        // A customer issuer's own roles pass; a staff role passes only from an issuer set to grant staff roles.
+        var roles = ReadMultiValueClaim(principal, [.. issuer.RoleClaims]);
+        if (!issuer.GrantsStaffRoles)
+            roles.RemoveAll(StaffRoles.All.Contains);
+
         return new CurrentUser(
             issuer.QualifySubject(subject),
             principalType,
             tenantId,
             scopes,
             authenticationMethods,
+            roles,
             issuer.Name);
     }
 

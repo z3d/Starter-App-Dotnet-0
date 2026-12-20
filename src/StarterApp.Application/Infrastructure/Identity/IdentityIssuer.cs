@@ -7,6 +7,7 @@ public sealed class IdentityIssuer
     private static readonly string[] DefaultScopeClaims = ["scp", "scope"];
     private static readonly string[] DefaultAuthenticationMethodClaims = ["amr"];
     private static readonly string[] DefaultMfaValues = [TwoFactorEndpointFilter.RequiredAuthenticationMethod];
+    private static readonly string[] DefaultRoleClaims = ["roles"];
 
     public IdentityIssuer(string name, bool isDefault, IdentityIssuerOptions options)
     {
@@ -17,6 +18,7 @@ public sealed class IdentityIssuer
         ScopeClaims = options.ScopeClaims is { Count: > 0 } scopes ? [.. scopes] : DefaultScopeClaims;
         AuthenticationMethodClaims = options.AuthenticationMethodClaims is { Count: > 0 } methods ? [.. methods] : DefaultAuthenticationMethodClaims;
         MfaValues = options.MfaValues is { Count: > 0 } mfa ? [.. mfa] : DefaultMfaValues;
+        RoleClaims = options.RoleClaims is { Count: > 0 } roles ? [.. roles] : DefaultRoleClaims;
     }
 
     public string Name { get; }
@@ -41,7 +43,11 @@ public sealed class IdentityIssuer
 
     public IReadOnlyList<string> MfaValues { get; }
 
+    public IReadOnlyList<string> RoleClaims { get; }
+
     public bool GrantsElevatedScopes => Options.GrantsElevatedScopes ?? IsDefault;
+
+    public bool GrantsStaffRoles => Options.GrantsStaffRoles ?? IsDefault;
 
     public string SubjectPrefix => IsDefault ? string.Empty : Name + SubjectSeparator;
 

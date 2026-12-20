@@ -54,6 +54,7 @@ keep productId
 keep quantity
 keep required
 keep role
+keep roles
 keep route
 keep routes
 keep scope

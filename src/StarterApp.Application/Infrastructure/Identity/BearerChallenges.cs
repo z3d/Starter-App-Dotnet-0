@@ -23,6 +23,8 @@ internal static class BearerChallenges
     public static string InsufficientScope(IEnumerable<string> requiredScopes) =>
         $"Bearer error=\"insufficient_scope\", scope=\"{string.Join(' ', requiredScopes)}\"";
 
+    public static string InsufficientRole() => "Bearer error=\"insufficient_scope\"";
+
     public static string InsufficientUserAuthentication(string? acrValues) =>
         string.IsNullOrWhiteSpace(acrValues)
             ? "Bearer error=\"insufficient_user_authentication\""
