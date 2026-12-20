@@ -84,6 +84,29 @@ internal static class TwoIssuerTestIdentity
     public static string StaffToken(string subject = TestJwtIdentity.DefaultSubject, string? tenantId = TestJwtIdentity.DefaultTenantId) =>
         TestJwtIdentity.CreateToken(subject: subject, tenantId: tenantId);
 
+    // The default issuer's token as TestJwtIdentity makes it, with its roles in the roles claim.
+    public static string StaffTokenWithRoles(params string[] roles)
+    {
+        var now = DateTime.UtcNow;
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = TestJwtIdentity.Issuer,
+            Audience = TestJwtIdentity.Audience,
+            NotBefore = now.AddMinutes(-1),
+            IssuedAt = now.AddMinutes(-1),
+            Expires = now.AddMinutes(5),
+            Claims = new Dictionary<string, object>
+            {
+                ["sub"] = TestJwtIdentity.DefaultSubject,
+                ["tid"] = TestJwtIdentity.DefaultTenantId,
+                ["scope"] = TestJwtIdentity.DefaultScopes,
+                ["amr"] = TestJwtIdentity.DefaultAuthenticationMethods.Split(' '),
+                ["roles"] = roles,
+            },
+            SigningCredentials = new SigningCredentials(TestJwtIdentity.SigningKey, SecurityAlgorithms.RsaSha256),
+        });
+    }
+
     public static string CustomerToken(
         string subject = TestJwtIdentity.DefaultSubject,
         string? tenantId = TestJwtIdentity.DefaultTenantId,
