@@ -85,7 +85,8 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
 
             if (aggregate.Metadata.FindProperty("LastUpdated") is not null)
                 aggregate.Property("LastUpdated").IsModified = true;
-            else
+            // An insert-only aggregate has neither, nothing to move, and its table may refuse any UPDATE.
+            else if (aggregate.Metadata.GetProperties().Any(property => property.IsConcurrencyToken))
                 aggregate.State = EntityState.Modified;
         }
     }
