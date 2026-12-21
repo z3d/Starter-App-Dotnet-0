@@ -4,6 +4,8 @@ namespace StarterApp.Tests.Integration;
 [Trait("Category", "Integration")]
 public class OrderApiTests : IAsyncLifetime
 {
+    private static readonly JsonSerializerOptions EnumsByName = new(JsonSerializerOptions.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+
     private readonly ApiTestFixture _fixture;
     private readonly ITestOutputHelper _output;
 
@@ -77,7 +79,7 @@ public class OrderApiTests : IAsyncLifetime
     private async Task UpdateOrderStatusAndAssertAsync(Guid orderId, OrderStatus status)
     {
         var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{orderId}/status",
-            new UpdateOrderStatusCommand { OrderId = orderId, Status = status });
+            new UpdateOrderStatusCommand { OrderId = orderId, Status = status }, EnumsByName);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -389,7 +391,7 @@ public class OrderApiTests : IAsyncLifetime
         };
 
         // Act
-        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{createdOrder.Id}/status", updateCommand);
+        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{createdOrder.Id}/status", updateCommand, EnumsByName);
 
         // Debug: Log the response details if it fails
         if (!response.IsSuccessStatusCode)
@@ -420,7 +422,7 @@ public class OrderApiTests : IAsyncLifetime
         };
 
         // Act
-        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{nonExistentOrderId}/status", updateCommand);
+        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{nonExistentOrderId}/status", updateCommand, EnumsByName);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -439,7 +441,7 @@ public class OrderApiTests : IAsyncLifetime
         };
 
         // Act - URL ID doesn't match command ID
-        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{urlId}/status", updateCommand);
+        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{urlId}/status", updateCommand, EnumsByName);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -700,7 +702,7 @@ public class OrderApiTests : IAsyncLifetime
         };
 
         // Act
-        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{createdOrder.Id}/status", invalidUpdateCommand);
+        var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/orders/{createdOrder.Id}/status", invalidUpdateCommand, EnumsByName);
 
         // Assert — business rule violation returns 409 Conflict via global exception handler
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);

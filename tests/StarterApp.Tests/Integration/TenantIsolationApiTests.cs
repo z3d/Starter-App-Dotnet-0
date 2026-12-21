@@ -75,7 +75,7 @@ public class TenantIsolationApiTests : IAsyncLifetime
 
         await AssertAnswersAsMissingAsync(HttpMethod.Get, "/api/v1/orders/{0}", order.Id, missingOrder, null, subject);
         await AssertAnswersAsMissingAsync(HttpMethod.Put, "/api/v1/orders/{0}/status", order.Id, missingOrder,
-            id => new UpdateOrderStatusCommand { OrderId = (Guid)id, Status = OrderStatus.Confirmed }, subject);
+            id => new { orderId = (Guid)id, status = nameof(OrderStatus.Confirmed) }, subject);
         await AssertAnswersAsMissingAsync(HttpMethod.Post, "/api/v1/orders/{0}/cancel", order.Id, missingOrder, null, subject);
         await AssertAnswersAsMissingAsync(HttpMethod.Get, "/api/v1/orders/customer/{0}", customer.Id, MissingId, null, subject);
 

@@ -70,7 +70,7 @@ public class ValidateOrderStatusFilter : IEndpointFilter
         EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var status = context.GetArgument<string>(0);
-        if (!Enum.TryParse<OrderStatus>(status, out _))
+        if (!EnumNamesMiddleware.TryReadName<OrderStatus>(status, out _))
             return Results.BadRequest("Invalid order status");
         return await next(context);
     }

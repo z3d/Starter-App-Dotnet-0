@@ -3,6 +3,7 @@ using Scalar.AspNetCore;
 using StarterApp.Api.Endpoints;
 using StarterApp.Application.Infrastructure.ClientEvents;
 using StarterApp.Application.Infrastructure.Identity.Session;
+using StarterApp.Application.Infrastructure.Validation;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,7 +19,7 @@ builder.AddApplication(connectionString);
 
 builder.Services.AddApiProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddApiOpenApi();
 builder.Services.AddApiCors(builder.Configuration, builder.Environment);
@@ -63,6 +64,7 @@ try
     app.UseWebAppFallback();
     app.UseJwtIdentity();
     app.UseRateLimiter();
+    app.UseMiddleware<EnumNamesMiddleware>();
 
     app.MapApiEndpoints();
 

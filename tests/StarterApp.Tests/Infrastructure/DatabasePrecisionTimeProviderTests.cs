@@ -210,7 +210,7 @@ public sealed class DatabasePrecisionTimeProviderTests
         builder.AddServiceDefaults();
         builder.AddApplication(builder.Configuration.GetConnectionString("database")!);
         builder.Services.AddApiProblemDetails();
-        builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddApiOpenApi();
         builder.Services.AddApiCors(builder.Configuration, builder.Environment);

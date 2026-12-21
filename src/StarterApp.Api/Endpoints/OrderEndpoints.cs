@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using StarterApp.Application.Infrastructure.Validation;
 
 namespace StarterApp.Api.Endpoints;
 
@@ -91,7 +92,7 @@ public class OrderEndpoints : IEndpointDefinition
 
     private static async Task<IResult> GetOrdersByStatus(string status, IMediator mediator, CancellationToken cancellationToken, int page = 1, int pageSize = 50)
     {
-        if (!Enum.TryParse<OrderStatus>(status, ignoreCase: true, out var orderStatus))
+        if (!EnumNamesMiddleware.TryReadName<OrderStatus>(status, out var orderStatus))
         {
             var validStatuses = string.Join(", ", Enum.GetNames<OrderStatus>());
             return Results.Problem(detail: $"Invalid status '{status}'. Valid values: {validStatuses}", statusCode: StatusCodes.Status400BadRequest);
