@@ -4,9 +4,9 @@
     "net10.0": {
       "Anthropic": {
         "type": "Direct",
-        "requested": "[13.23.0, )",
-        "resolved": "13.23.0",
-        "contentHash": "0zwBBvF/v3C/2mAQPYt1fJIgUc2CMAaDbztCKqg2flL0JFqeOMOiXFtwhDxQlchiICNiIqGW+P4vHrynAqlENQ==",
+        "requested": "[13.24.0, )",
+        "resolved": "13.24.0",
+        "contentHash": "vcfzilBXjGd5WtvYywosX3X/DlJO5kMsyEzxjhCZQKOtuoQKBu+sVLVsP/hYD8XFwyo3RUikXnaVNzJWB1YTlA==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
