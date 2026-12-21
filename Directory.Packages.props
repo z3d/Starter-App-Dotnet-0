@@ -11,24 +11,24 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageVersion Include="Anthropic" Version="13.21.0" />
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.KeyVault" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.Network" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.PostgreSQL" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.Redis" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.DevTunnels" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Redis" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Seq" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.1" />
-    <PackageVersion Include="Aspire.StackExchange.Redis.DistributedCaching" Version="17.0.1" />
-    <PackageVersion Include="Microsoft.Azure.StackExchangeRedis" Version="3.3.1" />
+    <PackageVersion Include="Anthropic" Version="13.23.0" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.KeyVault" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Network" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.PostgreSQL" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Redis" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.DevTunnels" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Redis" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Seq" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.2" />
+    <PackageVersion Include="Aspire.StackExchange.Redis.DistributedCaching" Version="17.0.2" />
+    <PackageVersion Include="Microsoft.Azure.StackExchangeRedis" Version="4.0.0" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" Version="1.5.5" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Keys" Version="1.6.5" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
@@ -72,11 +72,11 @@
     <PackageVersion Include="Npgsql.OpenTelemetry" Version="10.0.4" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.5.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageVersion Include="Serilog.Enrichers.Sensitive" Version="2.1.0" />
