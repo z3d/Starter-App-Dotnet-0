@@ -10,7 +10,7 @@ namespace StarterApp.Tests.Infrastructure.Identity;
 
 public sealed class BrowserSessionKeyRingTests : IDisposable
 {
-    private const string KeyVaultKeyUri = "https://made-up-vault.vault.azure.net/keys/session-key-ring";
+    private const string KeyVaultKeyUri = StandInVault.KeyVaultKeyUri;
 
     private readonly DirectoryInfo _sharedRing = Directory.CreateTempSubdirectory("session-key-ring-");
     private readonly DirectoryInfo _otherRing = Directory.CreateTempSubdirectory("session-key-ring-");
@@ -97,9 +97,27 @@ public sealed class BrowserSessionKeyRingTests : IDisposable
         vault.Down = true;
         using var restarted = Replica(vault);
         var store = restarted.Store(_cache);
-        await Assert.ThrowsAsync<CryptographicException>(() => store.GetSessionAsync(cookie, CancellationToken.None));
+        await Assert.ThrowsAsync<BrowserSessionKeyRingUnavailableException>(() => store.GetSessionAsync(cookie, CancellationToken.None));
 
         vault.Down = false;
+        Assert.Equal("made-up", (await store.GetSessionAsync(cookie, CancellationToken.None))?.AccessToken);
+    }
+
+    [Fact]
+    public async Task WhileTheVaultCannotBeReached_ANewSessionCannotBeSaved_AndSavesOnceItIsBack()
+    {
+        var vault = new StandInVault();
+        using (var first = Replica(vault))
+            await first.Store(_cache).SaveSessionAsync(BrowserSessionStore.NewSecret(), Session(), TimeSpan.FromMinutes(5), CancellationToken.None);
+
+        vault.Down = true;
+        using var restarted = Replica(vault);
+        var store = restarted.Store(_cache);
+        var cookie = BrowserSessionStore.NewSecret();
+        await Assert.ThrowsAsync<BrowserSessionKeyRingUnavailableException>(() => store.SaveSessionAsync(cookie, Session(), TimeSpan.FromMinutes(5), CancellationToken.None));
+
+        vault.Down = false;
+        await store.SaveSessionAsync(cookie, Session(), TimeSpan.FromMinutes(5), CancellationToken.None);
         Assert.Equal("made-up", (await store.GetSessionAsync(cookie, CancellationToken.None))?.AccessToken);
     }
 
@@ -139,49 +157,7 @@ public sealed class BrowserSessionKeyRingTests : IDisposable
         _otherRing.Delete(recursive: true);
     }
 
-    private TestKeyRing Replica(StandInVault vault) =>
-        new(_sharedRing, new Dictionary<string, string?> { ["Identity:Session:KeyRing:KeyVaultKeyUri"] = KeyVaultKeyUri },
-            (services, _) => services.AddKeyedSingleton<IKeyEncryptionKeyResolver>(BrowserSessionKeyRing.KeyResolverServiceKey, vault));
+    private TestKeyRing Replica(StandInVault vault) => vault.Replica(_sharedRing);
 
     private static BrowserSessionRecord Session() => new() { AccessToken = "made-up", CsrfToken = "csrf" };
-
-    private sealed class StandInVault : IKeyEncryptionKeyResolver, IKeyEncryptionKey
-    {
-        private int _wraps;
-        private int _unwraps;
-
-        public int Wraps => _wraps;
-
-        public int Unwraps => _unwraps;
-
-        public bool Down { get; set; }
-
-        public string KeyId => KeyVaultKeyUri;
-
-        public IKeyEncryptionKey Resolve(string keyId, CancellationToken cancellationToken = default) =>
-            keyId == KeyVaultKeyUri ? this : throw new InvalidOperationException($"No key {keyId} in the stand-in vault.");
-
-        public Task<IKeyEncryptionKey> ResolveAsync(string keyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Resolve(keyId, cancellationToken));
-
-        public byte[] WrapKey(string algorithm, ReadOnlyMemory<byte> key, CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref _wraps);
-            return Down ? throw new InvalidOperationException("The stand-in vault cannot be reached.") : Flip(key);
-        }
-
-        public Task<byte[]> WrapKeyAsync(string algorithm, ReadOnlyMemory<byte> key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(WrapKey(algorithm, key, cancellationToken));
-
-        public byte[] UnwrapKey(string algorithm, ReadOnlyMemory<byte> encryptedKey, CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref _unwraps);
-            return Down ? throw new InvalidOperationException("The stand-in vault cannot be reached.") : Flip(encryptedKey);
-        }
-
-        public Task<byte[]> UnwrapKeyAsync(string algorithm, ReadOnlyMemory<byte> encryptedKey, CancellationToken cancellationToken = default) =>
-            Task.FromResult(UnwrapKey(algorithm, encryptedKey, cancellationToken));
-
-        private static byte[] Flip(ReadOnlyMemory<byte> bytes) => [.. bytes.ToArray().Select(value => (byte)(value ^ 0x5A))];
-    }
 }

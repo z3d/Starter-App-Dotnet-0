@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using StarterApp.Application.Infrastructure.Identity.Session;
+using StarterApp.Tests.Infrastructure.Identity;
 
 namespace StarterApp.Tests.Integration;
 
@@ -557,6 +558,59 @@ public class BrowserSessionTests
         Assert.Equal(HttpStatusCode.OK, (await rig.Client.GetAsync("/api/v1/settings/appearance")).StatusCode);
     }
 
+    [Fact]
+    public async Task WhileTheKeyRingsVaultCannotBeReached_ARequestWithASession_Answers503WithRetryAfter_AndTheSessionIsKept()
+    {
+        var vault = new StandInVault();
+        var ring = Directory.CreateTempSubdirectory("session-key-ring-");
+        try
+        {
+            string cookie;
+            string accessToken;
+            using (var before = vault.Replica(ring))
+            await using (var first = new Rig(_fixture, keyRing: before))
+            {
+                cookie = SessionCookie(await first.SignInAsync());
+                accessToken = first.Provider.LastAccessToken!;
+            }
+
+            vault.Down = true;
+            using var restarted = vault.Replica(ring);
+            await using var second = new Rig(_fixture, keyRing: restarted);
+            using var browser = second.NewBrowserWithoutCookieJar();
+
+            using var response = await browser.SendAsync(WithSessionCookie(cookie));
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Equal(TimeSpan.FromSeconds(30), response.Headers.RetryAfter?.Delta);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("Try again shortly", body, StringComparison.Ordinal);
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+            Assert.Contains(second.Warnings.Messages, message => message.Contains("The session key ring could not be used", StringComparison.Ordinal));
+            foreach (var secret in new[] { accessToken, cookie, ClientSecret })
+            {
+                Assert.DoesNotContain(secret, body, StringComparison.Ordinal);
+                Assert.DoesNotContain(second.Warnings.Messages, message => message.Contains(secret, StringComparison.Ordinal));
+            }
+
+            vault.Down = false;
+            using var recovered = await browser.SendAsync(WithSessionCookie(cookie));
+            Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        }
+        finally
+        {
+            ring.Delete(recursive: true);
+        }
+    }
+
+    private static HttpRequestMessage WithSessionCookie(string cookie)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
+        request.Headers.Add("Cookie", $"{BrowserSessionCookies.Session}={cookie}");
+        return request;
+    }
+
     private static string SessionCookie(HttpResponseMessage callback) =>
         Assert.Single(callback.Headers.GetValues("Set-Cookie"), value => value.StartsWith(BrowserSessionCookies.Session + "=", StringComparison.Ordinal))
             .Split(';')[0][(BrowserSessionCookies.Session.Length + 1)..];
@@ -583,7 +637,7 @@ public class BrowserSessionTests
     {
         private readonly WebApplicationFactory<IApiMarker> _factory;
 
-        public Rig(ApiTestFixture fixture, int idleMinutes = 30)
+        public Rig(ApiTestFixture fixture, int idleMinutes = 30, TestKeyRing? keyRing = null)
         {
             Provider = new StubTokenEndpoint();
             _factory = fixture.WithWebHostBuilder(builder =>
@@ -603,6 +657,10 @@ public class BrowserSessionTests
                     services.AddHttpClient(IdentityProviderClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Provider);
                     services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                         options.ConfigurationManager = Configuration);
+                    if (keyRing is not null)
+                        services.AddSingleton(provider => keyRing.Store(
+                            provider.GetRequiredKeyedService<Microsoft.Extensions.Caching.Distributed.IDistributedCache>(BrowserSessionStore.CacheServiceKey),
+                            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<BrowserSessionStore>>()));
                 });
             });
             Client = NewBrowser();

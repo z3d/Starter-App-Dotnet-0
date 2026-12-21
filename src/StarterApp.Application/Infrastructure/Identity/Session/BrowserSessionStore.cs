@@ -60,7 +60,7 @@ public sealed class BrowserSessionStore
         GetAsync<BrowserSessionRecord>(SessionPrefix + Hash(cookieValue), _sessions, "session", cancellationToken);
 
     public Task SaveSessionAsync(string cookieValue, BrowserSessionRecord session, TimeSpan lifetime, CancellationToken cancellationToken) =>
-        SetAsync(SessionPrefix + Hash(cookieValue), session, _sessions, lifetime, cancellationToken);
+        SetAsync(SessionPrefix + Hash(cookieValue), session, _sessions, "session", lifetime, cancellationToken);
 
     public Task RemoveSessionAsync(string cookieValue, CancellationToken cancellationToken) =>
         _cache.RemoveAsync(SessionPrefix + Hash(cookieValue), cancellationToken);
@@ -69,7 +69,7 @@ public sealed class BrowserSessionStore
         GetAsync<BrowserSignInRecord>(SignInPrefix + Hash(state), _signIns, "sign-in", cancellationToken);
 
     public Task SaveSignInAsync(string state, BrowserSignInRecord signIn, CancellationToken cancellationToken) =>
-        SetAsync(SignInPrefix + Hash(state), signIn, _signIns, SignInLifetime, cancellationToken);
+        SetAsync(SignInPrefix + Hash(state), signIn, _signIns, "sign-in", SignInLifetime, cancellationToken);
 
     public Task RemoveSignInAsync(string state, CancellationToken cancellationToken) =>
         _cache.RemoveAsync(SignInPrefix + Hash(state), cancellationToken);
@@ -89,7 +89,7 @@ public sealed class BrowserSessionStore
         catch (Exception exception) when (exception is CryptographicException or JsonException)
         {
             if (exception is CryptographicException && ItsKeyIsInTheRingButCannotBeUsedNow(bytes))
-                throw;
+                throw KeyRingUnavailable(exception, kind);
 
             _logger.LogWarning("A browser {EntryKind} entry could not be read ({Reason}); it was removed, so the person signs in again",
                 kind, exception.GetType().Name);
@@ -116,7 +116,24 @@ public sealed class BrowserSessionStore
         }
     }
 
-    private Task SetAsync<T>(string key, T value, IDataProtector protector, TimeSpan lifetime, CancellationToken cancellationToken) =>
-        _cache.SetAsync(key, protector.Protect(JsonSerializer.SerializeToUtf8Bytes(value)),
-            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = lifetime }, cancellationToken);
+    private BrowserSessionKeyRingUnavailableException KeyRingUnavailable(Exception exception, string kind)
+    {
+        _logger.LogError(exception, "The session key ring could not be used for a browser {EntryKind} entry; the entry is kept and the request answers 503", kind);
+        return new BrowserSessionKeyRingUnavailableException(exception);
+    }
+
+    private Task SetAsync<T>(string key, T value, IDataProtector protector, string kind, TimeSpan lifetime, CancellationToken cancellationToken)
+    {
+        byte[] protectedValue;
+        try
+        {
+            protectedValue = protector.Protect(JsonSerializer.SerializeToUtf8Bytes(value));
+        }
+        catch (CryptographicException exception)
+        {
+            throw KeyRingUnavailable(exception, kind);
+        }
+
+        return _cache.SetAsync(key, protectedValue, new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = lifetime }, cancellationToken);
+    }
 }

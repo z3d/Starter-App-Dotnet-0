@@ -39,4 +39,25 @@ public class ProblemDetailsCustomizationTests
         Assert.Equal(["Email must be a valid email address"], errors["Email"]);
         Assert.Equal(["Name is required"], errors["Name"]);
     }
+
+    [Fact]
+    public void AddApiProblemDetails_WithTheSessionKeyRingUnavailable_AsksTheCallerToRetry_AndSaysNothingOfTheCause()
+    {
+        var services = new ServiceCollection();
+        services.AddApiProblemDetails();
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptions<ProblemDetailsOptions>>().Value;
+        var httpContext = new DefaultHttpContext();
+        httpContext.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature
+        {
+            Error = new StarterApp.Application.Infrastructure.Identity.Session.BrowserSessionKeyRingUnavailableException(
+                new CryptographicException("The key {made-up} was not found in the key ring."))
+        });
+        var problemDetails = new ProblemDetails();
+
+        options.CustomizeProblemDetails!(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = problemDetails });
+
+        Assert.Equal("30", httpContext.Response.Headers.RetryAfter.ToString());
+        Assert.Equal("Your session cannot be read or saved just now. Try again shortly.", problemDetails.Detail);
+    }
 }

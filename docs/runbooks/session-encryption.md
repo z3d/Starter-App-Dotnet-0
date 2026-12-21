@@ -40,7 +40,7 @@ The worker and the API both also hold Storage Blob Data Contributor on the whole
 
 - **The first deployment with this change**: every entry written before it is plain JSON, which reads as no session. Each is removed when next read and its person signs in once. A browser that moves back to an old revision during a rolling rollout is signed out again.
 - **The key ring is lost** (the blob deleted, the key deleted or disabled, a role removed): every live session reads as no session and everyone signs in again. Sessions are the only thing under these keys, so nothing else is lost.
-- **The vault cannot be reached while a replica loads the ring**: requests that carry a session cookie fail on that replica, and sign-ins fail, until it answers; the entries and the cookies are kept, so nobody is signed out by it.
+- **The vault cannot be reached while a replica loads the ring**: requests that carry a session cookie fail on that replica, and sign-ins fail, until it answers, each with a 503, `Retry-After: 30` and an Error saying "The session key ring could not be used" (`docs/decisions/2026-12-21-an-unusable-session-key-ring-answers-503.md`); the entries and the cookies are kept, so nobody is signed out by it.
 
 ## A project not on Azure
 

@@ -47,6 +47,10 @@ public static class ServiceCollectionExtensions
                         context.ProblemDetails.Title = assistantUnavailable.Title;
                         context.ProblemDetails.Detail = assistantUnavailable.Message;
                         break;
+                    case BrowserSessionKeyRingUnavailableException:
+                        context.HttpContext.Response.Headers.RetryAfter = "30";
+                        context.ProblemDetails.Detail = "Your session cannot be read or saved just now. Try again shortly.";
+                        break;
                 }
             };
         });
