@@ -10,7 +10,7 @@ namespace StarterApp.AppHost.Tests;
 
 public class PublishedShapeTests
 {
-    private const string AcknowledgementVariable = "DEPLOY_ACK_DEV_IDP";
+    private const string AcknowledgementSetting = "DEPLOY_ACK_DEV_IDP";
     private static readonly string[] PublishArguments = ["--operation", "publish", "--publisher", "default"];
 
     [Fact]
@@ -288,23 +288,9 @@ public class PublishedShapeTests
         Assert.DoesNotContain(environment.Keys, key => key is "Identity__Authority" or "Identity__MetadataAddress" or "Identity__Session__ClientId" or "Identity__Session__ClientSecret");
     }
 
-    private static async Task<IDistributedApplicationTestingBuilder> CreatePublishedAsync(string? acknowledged, params string[] settings)
-    {
-        await AcknowledgementLock.WaitAsync();
-        var previous = Environment.GetEnvironmentVariable(AcknowledgementVariable);
-        Environment.SetEnvironmentVariable(AcknowledgementVariable, acknowledged);
-        try
-        {
-            return await DistributedApplicationTestingBuilder.CreateAsync<Projects.StarterApp_AppHost>([.. PublishArguments, .. settings]);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(AcknowledgementVariable, previous);
-            AcknowledgementLock.Release();
-        }
-    }
-
-    private static readonly SemaphoreSlim AcknowledgementLock = new(1, 1);
+    // Always passed, empty when unacknowledged, so a DEPLOY_ACK_DEV_IDP in the process environment cannot stand in for it.
+    private static Task<IDistributedApplicationTestingBuilder> CreatePublishedAsync(string? acknowledged, params string[] settings) =>
+        DistributedApplicationTestingBuilder.CreateAsync<Projects.StarterApp_AppHost>([.. PublishArguments, $"--{AcknowledgementSetting}={acknowledged}", .. settings]);
 
     private static IResource Resource(IDistributedApplicationTestingBuilder appHost, string name) =>
         appHost.Resources.Single(resource => resource.Name == name);
