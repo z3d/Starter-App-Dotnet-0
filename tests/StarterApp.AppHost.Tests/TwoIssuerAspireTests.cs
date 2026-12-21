@@ -35,7 +35,11 @@ public sealed class TwoIssuerAspireCollection : ICollectionFixture<TwoIssuerAspi
 public class TwoIssuerAspireTests
 {
     private const string CustomersRealm = "starterapp-customers";
-    private const string Scopes = "openid settings:read";
+    private const string StaffScopes = "openid settings:read";
+
+    // A product sets these to a route its customers may read and to the scopes its customers realm offers.
+    private const string CustomerReadableRoute = "/api/v1/settings/appearance";
+    private const string CustomerScopes = "openid settings:read";
 
     private readonly TwoIssuerAspireFixture _fixture;
 
@@ -51,7 +55,7 @@ public class TwoIssuerAspireTests
         Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/v1/settings/appearance")).StatusCode);
 
         using var customer = ApiClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/appearance");
+        using var request = new HttpRequestMessage(HttpMethod.Get, CustomerReadableRoute);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await CustomerTokenAsync());
         Assert.Equal(HttpStatusCode.OK, (await customer.SendAsync(request)).StatusCode);
     }
@@ -73,10 +77,10 @@ public class TwoIssuerAspireTests
     [AspireFact]
     public async Task BrowserSignIn_WorksThroughEachRealm()
     {
-        foreach (var (issuer, username, subject) in new[]
+        foreach (var (issuer, username, subject, route) in new[]
                  {
-                     ("starterapp", "dev-user", "dev-user"),
-                     (CustomersRealm, "dev-customer", $"{CustomersRealm}#dev-customer"),
+                     ("starterapp", "dev-user", "dev-user", "/api/v1/settings/appearance"),
+                     (CustomersRealm, "dev-customer", $"{CustomersRealm}#dev-customer", CustomerReadableRoute),
                  })
         {
             using var browser = new Browser(_fixture.App);
@@ -84,7 +88,7 @@ public class TwoIssuerAspireTests
 
             Assert.Equal(issuer, session.GetProperty("issuer").GetString());
             Assert.Equal(subject, session.GetProperty("subject").GetString());
-            Assert.Equal(HttpStatusCode.OK, (await browser.Api.GetAsync("/api/v1/settings/appearance")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await browser.Api.GetAsync(route)).StatusCode);
         }
     }
 
@@ -112,11 +116,11 @@ public class TwoIssuerAspireTests
         return await client.SendAsync(request);
     }
 
-    private Task<string> CustomerTokenAsync() => PasswordTokenAsync(CustomersRealm, "starterapp-customers-web", "dev-customer");
+    private Task<string> CustomerTokenAsync() => PasswordTokenAsync(CustomersRealm, "starterapp-customers-web", "dev-customer", CustomerScopes);
 
-    private Task<string> StaffPasswordTokenAsync() => PasswordTokenAsync("starterapp", "starterapp-web", "dev-user");
+    private Task<string> StaffPasswordTokenAsync() => PasswordTokenAsync("starterapp", "starterapp-web", "dev-user", StaffScopes);
 
-    private async Task<string> PasswordTokenAsync(string realm, string clientId, string username)
+    private async Task<string> PasswordTokenAsync(string realm, string clientId, string username, string scopes)
     {
         using var keycloak = _fixture.App.CreateHttpClient("keycloak", "http");
         using var response = await keycloak.PostAsync($"/realms/{realm}/protocol/openid-connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -125,7 +129,7 @@ public class TwoIssuerAspireTests
             ["client_id"] = clientId,
             ["username"] = username,
             ["password"] = "dev-password",
-            ["scope"] = Scopes,
+            ["scope"] = scopes,
         }));
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
