@@ -54,6 +54,22 @@ public class OnePooledConnectionPerRequestTests : IAsyncLifetime
             await BurstAsync(route, callers, 1);
     }
 
+    [Fact]
+    public void EveryApiRouteASignedInCallerReaches_IsInTheList()
+    {
+        var served = _fixture.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/v1", StringComparison.Ordinal) == true)
+            .Where(endpoint => endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is null)
+            .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["GET"])
+                .Select(method => $"{method} {Regex.Replace(endpoint.RoutePattern.RawText!, @":[^}]+\}", "}").TrimEnd('/')}"))
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(served);
+
+        var missing = served.Except(Routes.Select(route => route.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        Assert.True(missing.Count == 0, "These routes are not in Routes, so nothing checks they hold one pooled connection at a time:\n  " + string.Join("\n  ", missing));
+    }
+
     private HttpClient HostWithPool(int poolSize)
     {
         var connectionString = new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { MaxPoolSize = poolSize, Timeout = 3 }.ConnectionString;
@@ -94,55 +110,58 @@ public class OnePooledConnectionPerRequestTests : IAsyncLifetime
             Assert.True(status == route.Expected, $"Round {round}, {route.Name}: expected {(int)route.Expected}, got {(int)status}: {body}");
     }
 
-    private sealed record Route(string Name, HttpStatusCode Expected, Func<Caller, Task<HttpRequestMessage>> Prepare);
+    private sealed record Route(string Method, string Template, HttpStatusCode Expected, Func<Caller, Task<HttpRequestMessage>> Prepare)
+    {
+        public string Name => $"{Method} {Template}";
+    }
 
     private static readonly Route[] Routes =
     [
-        new("GET products", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/products"))),
-        new("GET product", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/products/{await caller.CreateProductAsync()}")),
-        new("POST product", HttpStatusCode.Created, caller => Ready(caller.Request(HttpMethod.Post, "/api/v1/products", AProduct()))),
-        new("PUT product", HttpStatusCode.NoContent, async caller =>
+        new("GET", "/api/v1/products", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/products"))),
+        new("GET", "/api/v1/products/{id}", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/products/{await caller.CreateProductAsync()}")),
+        new("POST", "/api/v1/products", HttpStatusCode.Created, caller => Ready(caller.Request(HttpMethod.Post, "/api/v1/products", AProduct()))),
+        new("PUT", "/api/v1/products/{id}", HttpStatusCode.NoContent, async caller =>
         {
             var id = await caller.CreateProductAsync();
             return caller.Request(HttpMethod.Put, $"/api/v1/products/{id}", new UpdateProductCommand { Id = id, Name = "Renamed", Description = "Changed", Price = 2.5m, Currency = "USD", Stock = 7 });
         }),
-        new("DELETE product", HttpStatusCode.NoContent, async caller => caller.Request(HttpMethod.Delete, $"/api/v1/products/{await caller.CreateProductAsync()}")),
+        new("DELETE", "/api/v1/products/{id}", HttpStatusCode.NoContent, async caller => caller.Request(HttpMethod.Delete, $"/api/v1/products/{await caller.CreateProductAsync()}")),
 
-        new("GET customers", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/customers"))),
-        new("GET customer", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/customers/{await caller.CreateCustomerAsync()}")),
-        new("POST customer", HttpStatusCode.Created, caller => Ready(caller.Request(HttpMethod.Post, "/api/v1/customers", ACustomer()))),
-        new("PUT customer", HttpStatusCode.NoContent, async caller =>
+        new("GET", "/api/v1/customers", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/customers"))),
+        new("GET", "/api/v1/customers/{id}", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/customers/{await caller.CreateCustomerAsync()}")),
+        new("POST", "/api/v1/customers", HttpStatusCode.Created, caller => Ready(caller.Request(HttpMethod.Post, "/api/v1/customers", ACustomer()))),
+        new("PUT", "/api/v1/customers/{id}", HttpStatusCode.NoContent, async caller =>
         {
             var id = await caller.CreateCustomerAsync();
             return caller.Request(HttpMethod.Put, $"/api/v1/customers/{id}", new UpdateCustomerCommand { Id = id, Name = "Renamed", Email = $"renamed-{Guid.NewGuid():N}@example.com" });
         }),
-        new("DELETE customer", HttpStatusCode.NoContent, async caller => caller.Request(HttpMethod.Delete, $"/api/v1/customers/{await caller.CreateCustomerAsync()}")),
+        new("DELETE", "/api/v1/customers/{id}", HttpStatusCode.NoContent, async caller => caller.Request(HttpMethod.Delete, $"/api/v1/customers/{await caller.CreateCustomerAsync()}")),
 
-        new("GET order", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/orders/{(await caller.CreateOrderAsync()).Order}")),
-        new("GET orders by customer", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/orders/customer/{(await caller.CreateOrderAsync()).Customer}")),
-        new("GET orders by status", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/orders/status/Pending"))),
-        new("POST order", HttpStatusCode.Created, async caller =>
+        new("GET", "/api/v1/orders/{id}", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/orders/{(await caller.CreateOrderAsync()).Order}")),
+        new("GET", "/api/v1/orders/customer/{customerId}", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/orders/customer/{(await caller.CreateOrderAsync()).Customer}")),
+        new("GET", "/api/v1/orders/status/{status}", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/orders/status/Pending"))),
+        new("POST", "/api/v1/orders", HttpStatusCode.Created, async caller =>
         {
             var customer = await caller.CreateCustomerAsync();
             var product = await caller.CreateProductAsync();
             return caller.Request(HttpMethod.Post, "/api/v1/orders", new CreateOrderCommand { CustomerId = customer, Items = [new CreateOrderItemCommand { ProductId = product, Quantity = 1 }] });
         }),
-        new("PUT order status", HttpStatusCode.OK, async caller =>
+        new("PUT", "/api/v1/orders/{id}/status", HttpStatusCode.OK, async caller =>
         {
             var order = (await caller.CreateOrderAsync()).Order;
             return caller.Request(HttpMethod.Put, $"/api/v1/orders/{order}/status", new UpdateOrderStatusCommand { OrderId = order, Status = OrderStatus.Confirmed });
         }),
-        new("POST order cancel", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Post, $"/api/v1/orders/{(await caller.CreateOrderAsync()).Order}/cancel")),
+        new("POST", "/api/v1/orders/{id}/cancel", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Post, $"/api/v1/orders/{(await caller.CreateOrderAsync()).Order}/cancel")),
 
-        new("GET appearance", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/settings/appearance"))),
-        new("PUT appearance", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Put, "/api/v1/settings/appearance", new UpdateTenantSettingsCommand { Palette = "sky" }))),
+        new("GET", "/api/v1/settings/appearance", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/settings/appearance"))),
+        new("PUT", "/api/v1/settings/appearance", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Put, "/api/v1/settings/appearance", new UpdateTenantSettingsCommand { Palette = "sky" }))),
 
-        new("GET assistant", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/assistant"))),
-        new("GET assistant routes", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/assistant/routes"))),
-        new("POST assistant turn", HttpStatusCode.ServiceUnavailable, caller => Ready(caller.Request(HttpMethod.Post, "/api/v1/assistant/turns",
+        new("GET", "/api/v1/assistant", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/assistant"))),
+        new("GET", "/api/v1/assistant/routes", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/assistant/routes"))),
+        new("POST", "/api/v1/assistant/turns", HttpStatusCode.ServiceUnavailable, caller => Ready(caller.Request(HttpMethod.Post, "/api/v1/assistant/turns",
             new StarterApp.Application.Queries.NextAssistantTurnQuery { Messages = [new() { Role = "user", Text = "List my orders" }] }))),
 
-        new("GET session", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/auth/session"))),
+        new("GET", "/api/auth/session", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/auth/session"))),
     ];
 
     private static Task<HttpRequestMessage> Ready(HttpRequestMessage request) => Task.FromResult(request);
