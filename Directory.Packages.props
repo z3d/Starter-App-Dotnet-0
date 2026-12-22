@@ -86,5 +86,9 @@
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <!-- Transitive pin: Aspire.Hosting 17.0.2 pulls YamlDotNet 18.1.0 into the AppHost and its tests, which
+         carries GHSA-r5w3-c3gf-w53h (recursive node hashing can exhaust the stack; high; NU1903 fails the
+         build under warnings-as-errors). Fixed in 18.1.2. Remove when Aspire's own floor moves past it. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>
