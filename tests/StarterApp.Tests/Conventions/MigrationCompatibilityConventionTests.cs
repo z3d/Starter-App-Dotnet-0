@@ -11,6 +11,7 @@ public class MigrationCompatibilityConventionTests
     private static readonly Regex Completes = new(@"^\s*--\s*completes:\s*(?<script>\d{4}_Expand_[A-Za-z0-9]+\.sql)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
     private static readonly Regex CreatedTable = new(@"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex AddedConstraint = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+ADD\s+CONSTRAINT\s+\w+\s+(?<kind>UNIQUE|CHECK|PRIMARY\s+KEY)", RegexOptions.IgnoreCase);
+    private static readonly Regex AddedForeignKey = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+ADD\s+CONSTRAINT\s+\w+\s+FOREIGN\s+KEY\b(?<rest>[^;]*)", RegexOptions.IgnoreCase);
     private static readonly Regex UniqueIndex = new(@"\bCREATE\s+UNIQUE\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?\w+\s+ON\s+(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex RowSecurityOn = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s[^;]*?\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
     private static readonly Regex AddedColumn = new(@"\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?!CONSTRAINT\b)(?<definition>[^,;]+)", RegexOptions.IgnoreCase);
@@ -95,6 +96,8 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE ONLY customers FORCE ROW LEVEL SECURITY;", "row-level security")]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
+    [InlineData("ALTER TABLE public.orders\n    ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES public.customers (id) ON DELETE CASCADE;", "NOT VALID")]
     public void AnExpandScript_RefusesWhatThePreviousBuildCannotSurvive(string sql, string expected)
     {
         var failures = Check("Expand", sql, _ => true);
@@ -118,6 +121,9 @@ public class MigrationCompatibilityConventionTests
     [InlineData("CREATE OR REPLACE FUNCTION s.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM s.t; RETURN NULL; END $$;")]
     [InlineData("CREATE TABLE invoices (tenant_id varchar(100) NOT NULL);\nALTER TABLE invoices ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;")]
     [InlineData("CREATE POLICY tenant_isolation_customers ON customers USING (tenant_id = 'a') WITH CHECK (tenant_id = 'a');")]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;")]
+    [InlineData("ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id;")]
+    [InlineData("CREATE TABLE notes (id uuid NOT NULL, customer_id uuid NOT NULL);\nALTER TABLE notes ADD CONSTRAINT fk_notes_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);")]
     public void AnExpandScript_AllowsWhatThePreviousBuildSurvives(string sql)
     {
         Assert.Empty(Check("Expand", sql, _ => true));
@@ -256,6 +262,10 @@ public class MigrationCompatibilityConventionTests
         failures.AddRange(AddedConstraint.Matches(body)
             .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
             .Select(match => $"a new {match.Groups["kind"].Value.ToUpperInvariant()} constraint on {match.Groups["table"].Value}, which the previous build still writes."));
+
+        failures.AddRange(AddedForeignKey.Matches(body)
+            .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()) && !Regex.IsMatch(match.Groups["rest"].Value, @"\bNOT\s+VALID\b", RegexOptions.IgnoreCase))
+            .Select(match => $"a foreign key added to {match.Groups["table"].Value} is checked against every row while both tables are locked; add it NOT VALID and VALIDATE CONSTRAINT it in a later script."));
 
         failures.AddRange(RowSecurityOn.Matches(body)
             .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
