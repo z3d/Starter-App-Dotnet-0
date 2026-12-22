@@ -1,10 +1,9 @@
 version: 2
 updates:
-  # No NuGet updater. Dependabot edits Directory.Packages.props but never the per-project
-  # packages.lock.json files, so under locked-mode restore every NuGet PR failed NU1004 and
-  # none ever merged. Bump by hand: change the version in Directory.Packages.props, run
-  # `dotnet restore --force-evaluate`, and commit the props file with the regenerated locks.
-  # Re-add trigger: Dependabot regenerates NuGet lock files for central package management.
+  # No NuGet updater, on purpose: its pull requests leave the per-project packages.lock.json files stale, and the
+  # workaround needs a standing key that can write to this repository. Bump by hand: change the version in
+  # Directory.Packages.props, run `dotnet restore --force-evaluate`, and commit both. The weekly Packages check says
+  # what is behind. Why, and what would change it: docs/decisions/2026-12-22-dependabot-does-not-update-nuget.md.
 
   # GitHub Actions used by the workflows (keeps action versions/SHAs current).
   - package-ecosystem: "github-actions"
