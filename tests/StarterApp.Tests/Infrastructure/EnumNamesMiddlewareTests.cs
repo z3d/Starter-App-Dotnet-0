@@ -106,6 +106,36 @@ public sealed class EnumNamesMiddlewareTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // The binder takes the last of a repeated key, in whichever case, so every one of them is checked.
+    [Theory]
+    [InlineData("""{ "shade": "Light", "Shade": "Light,Dark", "coats": [] }""", "Shade")]
+    [InlineData("""{ "Shade": 1, "shade": "Light", "coats": [] }""", "Shade")]
+    [InlineData("""{ "shade": "Light", "shade": "Light,Dark", "coats": [] }""", "shade")]
+    [InlineData("""{ "shade": "Light", "coats": [], "base": { "shade": "Light" }, "Base": { "shade": 1 } }""", "Base.shade")]
+    public async Task ARepeatedKey_IsCheckedEachTime(string body, string field)
+    {
+        var response = await _client!.PostAsync("/body", new StringContent(body, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>();
+        Assert.Equal(["Give one of: Light, Dark."], problem!.Errors[field]);
+    }
+
+    [Theory]
+    [InlineData("utf-16")]
+    [InlineData("iso-8859-1")]
+    public async Task ABodyInAnotherEncoding_IsCheckedAsTheBinderReadsIt(string charset)
+    {
+        var encoding = Encoding.GetEncoding(charset);
+        using var refused = await _client!.PostAsync("/body", new StringContent("""{ "shade": "Light,Dark", "coats": [] }""", encoding, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var problem = await refused.Content.ReadFromJsonAsync<HttpValidationProblemDetails>();
+        Assert.Equal(["Give one of: Light, Dark."], problem!.Errors["shade"]);
+
+        using var read = await _client!.PostAsync("/body", new StringContent("""{ "shade": "Dark", "coats": [] }""", encoding, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
     [Fact]
     public async Task AMalformedBody_IsLeftToTheFrameworksOwnRefusal()
     {

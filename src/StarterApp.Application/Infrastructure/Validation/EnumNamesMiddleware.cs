@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
@@ -74,40 +74,54 @@ public sealed class EnumNamesMiddleware(RequestDelegate next)
     private static async Task<(string Field, Type Enum)?> BodyRefusalAsync(HttpRequest request, Type body, CancellationToken cancellationToken)
     {
         request.EnableBuffering();
-        JsonNode? node;
         try
         {
-            node = await JsonNode.ParseAsync(request.Body, cancellationToken: cancellationToken);
+            using var document = await ParseAsync(request, cancellationToken);
+            return Refusal(document.RootElement, body, string.Empty, 0);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
         {
+            // Not JSON, or a charset nobody knows: the framework refuses both itself.
             return null;
         }
         finally
         {
             request.Body.Position = 0;
         }
-
-        return Refusal(node, body, string.Empty, 0);
     }
 
-    private static (string Field, Type Enum)? Refusal(JsonNode? node, Type type, string path, int depth)
+    // The binder transcodes a body that is not UTF-8, so the check reads it the same way.
+    private static async Task<JsonDocument> ParseAsync(HttpRequest request, CancellationToken cancellationToken)
     {
-        if (node is null || depth > Deepest)
+        var charset = request.GetTypedHeaders().ContentType?.Charset.Value?.Trim('"');
+        if (string.IsNullOrEmpty(charset) || Encoding.GetEncoding(charset) is not { CodePage: not 65001 } encoding)
+            return await JsonDocument.ParseAsync(request.Body, cancellationToken: cancellationToken);
+
+        await using var transcoded = Encoding.CreateTranscodingStream(request.Body, encoding, Encoding.UTF8, leaveOpen: true);
+        return await JsonDocument.ParseAsync(transcoded, cancellationToken: cancellationToken);
+    }
+
+    private static (string Field, Type Enum)? Refusal(JsonElement node, Type type, string path, int depth)
+    {
+        if (node.ValueKind == JsonValueKind.Null || depth > Deepest)
             return null;
         if (EnumOf(type) is { } enumType)
-            return node is JsonValue value && value.TryGetValue<string>(out var name) && IsName(enumType, name) ? null : (path, enumType);
-        if (node is JsonArray array && ElementOf(type) is { } element)
-            return array.Select((item, index) => Refusal(item, element, $"{path}[{index}]", depth + 1)).FirstOrDefault(refusal => refusal is not null);
-        if (node is not JsonObject members || type == typeof(string) || !type.IsClass)
+            return node.ValueKind == JsonValueKind.String && IsName(enumType, node.GetString()) ? null : (path, enumType);
+        if (node.ValueKind == JsonValueKind.Array && ElementOf(type) is { } element)
+            return node.EnumerateArray().Select((item, index) => Refusal(item, element, $"{path}[{index}]", depth + 1)).FirstOrDefault(refusal => refusal is not null);
+        if (node.ValueKind != JsonValueKind.Object || type == typeof(string) || !type.IsClass)
             return null;
 
+        // A key may be repeated, in any case, and the binder keeps the last: every one of them is checked.
+        var members = node.EnumerateObject().ToLookup(member => member.Name, StringComparer.OrdinalIgnoreCase);
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            var member = members.FirstOrDefault(m => string.Equals(m.Key, property.Name, StringComparison.OrdinalIgnoreCase));
-            var field = path.Length == 0 ? member.Key : $"{path}.{member.Key}";
-            if (member.Key is not null && Refusal(member.Value, property.PropertyType, field, depth + 1) is { } refusal)
-                return refusal;
+            foreach (var member in members[property.Name])
+            {
+                var field = path.Length == 0 ? member.Name : $"{path}.{member.Name}";
+                if (Refusal(member.Value, property.PropertyType, field, depth + 1) is { } refusal)
+                    return refusal;
+            }
         }
 
         return null;
