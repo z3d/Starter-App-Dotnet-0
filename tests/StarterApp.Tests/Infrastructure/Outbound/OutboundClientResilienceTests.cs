@@ -50,14 +50,47 @@ public class OutboundClientResilienceTests
 
     [Theory]
     [MemberData(nameof(Clients))]
-    public async Task APostThatCannotConnect_IsSentOnce(string client)
+    public async Task APostThatCannotConnect_IsSentOnce_AndFailsAsAnUnreachableUpstream(string client)
     {
         await using var host = new OutboundHost();
         var endpoint = host.Endpoint(client);
         endpoint.Unreachable = true;
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => Waits.Finished(host.Post(client), "the call to fail"));
+        var failure = await Assert.ThrowsAsync<UpstreamServiceException>(() => Waits.Finished(host.Post(client), "the call to fail"));
+
+        AssertUnreachable(client, failure);
         Assert.Equal(1, endpoint.Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(Clients))]
+    public async Task AGetThatCannotConnect_IsTriedAsOftenAsTheStandardRetryAllows_ThenFailsAsAnUnreachableUpstream(string client)
+    {
+        await using var host = new OutboundHost();
+        var endpoint = host.Endpoint(client);
+        endpoint.Unreachable = true;
+
+        var call = host.Get(client);
+        await DriveRetries(host, endpoint, Standard.Attempts);
+
+        var failure = await Assert.ThrowsAsync<UpstreamServiceException>(() => Waits.Finished(call, "the call to give up"));
+
+        AssertUnreachable(client, failure);
+        Assert.Equal(Standard.Attempts, endpoint.Count);
+    }
+
+    [Fact]
+    public void AnUnreachableUpstreamAnswers502_WhereABareConnectionFailureWouldAnswer500()
+    {
+        Assert.Equal(StatusCodes.Status500InternalServerError, WebApplicationExtensions.ResolveExceptionStatusCode(new HttpRequestException("Connection refused")));
+    }
+
+    private static void AssertUnreachable(string client, UpstreamServiceException failure)
+    {
+        Assert.False(failure.IsPermanent);
+        Assert.Equal(client, failure.Service);
+        Assert.IsType<HttpRequestException>(failure.InnerException);
+        Assert.Equal(StatusCodes.Status502BadGateway, WebApplicationExtensions.ResolveExceptionStatusCode(failure));
     }
 
     [Theory]
