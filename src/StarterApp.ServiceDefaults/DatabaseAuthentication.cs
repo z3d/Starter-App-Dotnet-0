@@ -21,6 +21,8 @@ public static class DatabaseAuthentication
     internal static readonly TimeSpan TokenRefreshInterval = TimeSpan.FromMinutes(45);
     internal static readonly TimeSpan TokenRetryInterval = TimeSpan.FromSeconds(10);
 
+    internal const string JitOff = "-c jit=off";
+
     public static bool UsesManagedIdentity(string? connectionString)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -44,6 +46,8 @@ public static class DatabaseAuthentication
     {
         // The session store's package casts an expiry through timestamp, which a session outside UTC moves by an hour in a fall-back hour.
         var settings = new NpgsqlConnectionStringBuilder(WithoutGssEncryption(connectionString)) { Timezone = "UTC" };
+        // Sent when the session starts, so a pooled connection's reset keeps it, and no login has to be altered for it.
+        settings.Options = string.IsNullOrWhiteSpace(settings.Options) ? JitOff : $"{settings.Options} {JitOff}";
         if (!UsesManagedIdentity(connectionString))
             return new NpgsqlDataSourceBuilder(settings.ConnectionString).Build();
 
