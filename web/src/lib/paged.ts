@@ -44,3 +44,8 @@ export function usePaged<T>(options: {
 export function countLoaded(count: number, more: boolean) {
   return more ? `${count}+` : String(count)
 }
+
+export function listCount(list: Pick<PagedList<unknown>, 'data' | 'error' | 'hasMore'>, count: number) {
+  if (list.data === undefined) return list.error ? 'Could not be read' : '…'
+  return countLoaded(count, list.hasMore)
+}

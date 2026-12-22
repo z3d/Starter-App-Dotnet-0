@@ -117,7 +117,7 @@ function CancelOrderCard({
   return (
     <Card title="Cancel an order">
       <dl className="space-y-1.5">
-        <Row label="Customer">{customer.data?.name ?? '…'}</Row>
+        <Row label="Customer">{customer.data?.name ?? (customer.isError ? 'Could not be read' : '…')}</Row>
         <Row label="Placed">{day(order.data.orderDate)}</Row>
         <Row label="Status">{words(order.data.status ?? '')}</Row>
         <Row label="Items">
