@@ -156,3 +156,59 @@ describe('the cancel-order card', () => {
     expect(calls.filter((call) => call.startsWith('POST'))).toEqual([])
   })
 })
+
+describe('the customer on the cancel-order card', () => {
+  let customer: () => Promise<Response>
+
+  beforeEach(() => {
+    state.scope = 'customers:read orders:read orders:write assistant:use'
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL((input as Request).url)
+      if (url.pathname === `/api/v1/orders/${ORDER}`)
+        return json({
+          id: ORDER,
+          customerId: 7,
+          orderDate: '2026-11-02T03:00:00Z',
+          status: 'Confirmed',
+          totalIncludingGst: 55,
+          items: [{ productName: 'Widget', quantity: 2 }],
+        })
+      if (url.pathname === '/api/v1/customers/7') return customer()
+      return json({ title: 'Not found' }, 404)
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  async function customerCell() {
+    await screen.findByTestId('assistant-proposal')
+    return screen.getByText('Customer').nextElementSibling as HTMLElement
+  }
+
+  it('reads as loading while the customer is being read', async () => {
+    customer = () => new Promise<Response>(() => {})
+    renderCard({ kind: 'cancel-order', orderId: ORDER })
+
+    const cell = await customerCell()
+    expect(cell).toHaveTextContent('…')
+    expect(cell).not.toHaveTextContent('Could not be read')
+  })
+
+  it('says the customer could not be read when that read fails, instead of loading for ever', async () => {
+    customer = async () => json({ title: 'Something went wrong' }, 500)
+    renderCard({ kind: 'cancel-order', orderId: ORDER })
+
+    const cell = await customerCell()
+    await waitFor(() => expect(cell).toHaveTextContent('Could not be read'))
+    expect(cell).not.toHaveTextContent('…')
+  })
+
+  it('shows the customer by name once read', async () => {
+    customer = async () => json({ id: 7, name: 'Ada Lovelace' })
+    renderCard({ kind: 'cancel-order', orderId: ORDER })
+
+    const cell = await customerCell()
+    await waitFor(() => expect(cell).toHaveTextContent('Ada Lovelace'))
+    expect(cell).not.toHaveTextContent('…')
+    expect(cell).not.toHaveTextContent('Could not be read')
+  })
+})

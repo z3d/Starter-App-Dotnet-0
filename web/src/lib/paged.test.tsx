@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ShowMore } from '@/components/ui/primitives'
-import { countLoaded, usePaged } from './paged'
+import { countLoaded, listCount, usePaged } from './paged'
 
 const pages: Record<number, { data: string[]; hasMore: boolean }> = {
   1: { data: ['Ivy', 'Leo'], hasMore: true },
@@ -46,5 +46,31 @@ describe('a paged list', () => {
   it('marks a count that has more to load', () => {
     expect(countLoaded(100, true)).toBe('100+')
     expect(countLoaded(7, false)).toBe('7')
+  })
+})
+
+describe('the count shown for a paged list', () => {
+  it('reads as loading while the first page is still on its way', () => {
+    expect(listCount({ data: undefined, error: null, hasMore: false }, 0)).toBe('…')
+  })
+
+  it('says the list could not be read when the read failed and nothing was loaded', () => {
+    expect(listCount({ data: undefined, error: new Error('500'), hasMore: false }, 0)).toBe('Could not be read')
+  })
+
+  it('shows nought for a list that was read and is empty', () => {
+    expect(listCount({ data: [], error: null, hasMore: false }, 0)).toBe('0')
+  })
+
+  it('shows the number once the whole list is loaded', () => {
+    expect(listCount({ data: ['Ivy', 'Leo', 'Zara'], error: null, hasMore: false }, 3)).toBe('3')
+  })
+
+  it('marks the number with a plus while more pages remain', () => {
+    expect(listCount({ data: ['Ivy', 'Leo'], error: null, hasMore: true }, 2)).toBe('2+')
+  })
+
+  it('keeps showing what was loaded when a later page fails', () => {
+    expect(listCount({ data: ['Ivy', 'Leo'], error: new Error('500'), hasMore: true }, 2)).toBe('2+')
   })
 })
