@@ -14,6 +14,7 @@ What it costs a derived project:
 
 - A request with an enum that is not a name gets its 400 before the scope, MFA, role and issuer filters, so a caller without the scope learns the enum's names. Nothing else.
 - A client that sent enums as numbers is refused. The generated web client sends names; a test that posts a typed command with `JsonSerializerOptions.Web`, which writes an enum as a number, must send the name (`OrderApiTests` shows one way).
+- The check follows a request type's properties by their own names, through objects and arrays to a depth of 16. An enum that is a dictionary's key or value, sits in a struct, or has its property renamed with `[JsonPropertyName]` is not checked: none is in the template, and a project that adds one extends `EnumNamesMiddleware`.
 - The names compared are `Enum.GetNames`. A member renamed in JSON with `[JsonStringEnumMemberName]`, or a converter naming policy, would have its JSON name refused, and a `[Flags]` enum cannot take a combination: neither is in the template.
 
 **Re-add trigger:** the OpenAPI document reading an enum's names from a custom converter (then a converter replaces the body half of the middleware), or a request that must carry a `[Flags]` combination or a renamed member.

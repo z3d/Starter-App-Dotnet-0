@@ -136,6 +136,27 @@ public sealed class EnumNamesMiddlewareTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
     }
 
+    [Theory]
+    [InlineData("""{ "\ud800": 1, "shade": "Light", "coats": [] }""")]
+    [InlineData("""{ "shade": "\ud800", "coats": [] }""")]
+    public async Task TextThatIsNoText_IsLeftToTheFrameworksOwnRefusal(string body)
+    {
+        var response = await _client!.PostAsync("/body", new StringContent(body, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ABytePastUtf8_IsLeftToTheFrameworksOwnRefusal()
+    {
+        using var content = new ByteArrayContent([.. "{ \"coats\": [], \"shade\": \""u8, 0xFF, .. "\" }"u8]);
+        content.Headers.ContentType = new("application/json");
+
+        var response = await _client!.PostAsync("/body", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task AMalformedBody_IsLeftToTheFrameworksOwnRefusal()
     {

@@ -79,9 +79,9 @@ public sealed class EnumNamesMiddleware(RequestDelegate next)
             using var document = await ParseAsync(request, cancellationToken);
             return Refusal(document.RootElement, body, string.Empty, 0);
         }
-        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            // Not JSON, or a charset nobody knows: the framework refuses both itself.
+            // Not JSON, text that is no text (a lone surrogate, a byte outside UTF-8), or a charset .NET cannot read: the framework answers.
             return null;
         }
         finally
