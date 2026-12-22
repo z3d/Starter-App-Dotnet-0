@@ -176,7 +176,8 @@ public static class DatabaseMigrationEngine
 
     private static string WithSessionTimeouts(string connectionString, TimeSpan lockTimeout, TimeSpan statementTimeout)
     {
-        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        // A pooled connection would stay open, idle, after the run: one per segment's settings, in every database a process migrates.
+        var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false };
         var timeouts = string.Create(CultureInfo.InvariantCulture,
             $"-c lock_timeout={(long)lockTimeout.TotalMilliseconds} -c statement_timeout={Math.Min((long)statementTimeout.TotalMilliseconds, int.MaxValue)}");
         builder.Options = string.IsNullOrWhiteSpace(builder.Options) ? timeouts : $"{builder.Options} {timeouts}";

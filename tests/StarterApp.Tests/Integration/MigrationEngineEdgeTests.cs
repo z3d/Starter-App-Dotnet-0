@@ -135,6 +135,24 @@ public class MigrationEngineEdgeTests
         Assert.Contains("renamed", log, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ARunLeavesNoConnectionOpenToTheDatabase()
+    {
+        var database = ScratchDatabase(_fixture);
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database,
+        [
+            new SqlScript(TableScript, "CREATE TABLE t (id int, note text);"),
+            new SqlScript("0002_Expand_NoteIndex.sql", DatabaseMigrationEngine.NoTransactionHeader + "\nCREATE INDEX CONCURRENTLY ix_t_note ON t (note);"),
+            new SqlScript("0003_Expand_Later.sql", "CREATE TABLE later (id int);"),
+        ]));
+
+        var name = new NpgsqlConnectionStringBuilder(database).Database;
+        await using var watcher = NpgsqlDataSource.Create(_fixture.ConnectionString);
+        await using var command = watcher.CreateCommand("SELECT count(*) FROM pg_stat_activity WHERE datname = $1");
+        command.Parameters.AddWithValue(name!);
+        Assert.Equal(0L, (long)(await command.ExecuteScalarAsync())!);
+    }
+
     [Theory]
     [InlineData("Migrator:LockTimeout", "00:00:00.0001")]
     [InlineData("Migrator:StatementTimeout", "00:00:00.0001")]
