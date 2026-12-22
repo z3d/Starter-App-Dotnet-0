@@ -1,0 +1,159 @@
+using Dapper;
+using DbUp.Engine;
+using static StarterApp.Tests.Integration.MigratorTestSupport;
+
+namespace StarterApp.Tests.Integration;
+
+[Collection("Integration Tests")]
+[Trait("Category", "Integration")]
+public class MigrationEngineEdgeTests
+{
+    private const string TableScript = "0001_Expand_Table.sql";
+
+    private readonly ApiTestFixture _fixture;
+
+    public MigrationEngineEdgeTests(ApiTestFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task AConcurrentBuildStillRunningInAnotherSession_IsNotCalledFailed_AndTheRunWaitsForNoScript()
+    {
+        var database = ScratchDatabase(_fixture);
+        SqlScript table = new(TableScript, "CREATE TABLE busy (id int, note text); INSERT INTO busy VALUES (1, 'a');");
+        SqlScript later = new("0002_Expand_Later.sql", "CREATE TABLE later (id int);");
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [table]));
+
+        await using var dataSource = NpgsqlDataSource.Create(database);
+        await using var traffic = await dataSource.OpenConnectionAsync();
+        await using var transaction = await traffic.BeginTransactionAsync();
+        await traffic.ExecuteAsync("UPDATE busy SET note = 'b' WHERE id = 1", transaction: transaction);
+        var build = Task.Run(() => ExecuteAsync(database, "CREATE INDEX CONCURRENTLY ix_busy_note ON busy (note)"));
+        await WaitUntilAsync(database, "SELECT EXISTS (SELECT 1 FROM pg_stat_progress_create_index p JOIN pg_class c ON c.oid = p.index_relid WHERE c.relname = 'ix_busy_note')");
+
+        bool refused;
+        string log;
+        using (var capture = new MigratorLogCapture())
+        {
+            refused = !DatabaseMigrationEngine.MigrateDatabase(database, [table, later]);
+            log = capture.Text;
+        }
+
+        await transaction.CommitAsync();
+        await build;
+
+        Assert.True(refused, "no script may run while another session's concurrent build is in progress");
+        Assert.Equal([TableScript], await JournalAsync(database));
+        Assert.Contains("being built", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP INDEX", log, StringComparison.Ordinal);
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [table, later]));
+    }
+
+    [Fact]
+    public async Task TheInvalidIndexMessage_NamesTheIndexAsSqlCanUseIt()
+    {
+        var database = ScratchDatabase(_fixture);
+        SqlScript[] scripts =
+        [
+            new(TableScript, "CREATE TABLE codes (code int); INSERT INTO codes VALUES (1), (1);"),
+            new("0002_Expand_CodeIndex.sql", DatabaseMigrationEngine.NoTransactionHeader + "\nCREATE UNIQUE INDEX CONCURRENTLY ix_codes_code ON codes (code);"),
+        ];
+        Assert.False(DatabaseMigrationEngine.MigrateDatabase(database, scripts));
+
+        string log;
+        using (var capture = new MigratorLogCapture())
+        {
+            Assert.False(DatabaseMigrationEngine.MigrateDatabase(database, scripts));
+            log = capture.Text;
+        }
+
+        Assert.Contains("DROP INDEX CONCURRENTLY public.ix_codes_code", log, StringComparison.Ordinal);
+        await ExecuteAsync(database, "DROP INDEX CONCURRENTLY public.ix_codes_code");
+    }
+
+    [Fact]
+    public async Task AConcurrentBuild_KeepsItsWholeStatementTimeoutForTheBuild_AfterWaitingForLocks()
+    {
+        var database = ScratchDatabase(_fixture);
+        var options = Options(
+            ("Migrator:LockTimeout", "00:00:01"),
+            ("Migrator:StatementTimeout", "00:00:02"),
+            ("Migrator:NoTransactionLockTimeout", "00:00:20"));
+        SqlScript table = new(TableScript, "CREATE TABLE busy (id int, note text); INSERT INTO busy VALUES (1, 'a');");
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [table], options));
+
+        await using var dataSource = NpgsqlDataSource.Create(database);
+        await using var traffic = await dataSource.OpenConnectionAsync();
+        await using var transaction = await traffic.BeginTransactionAsync();
+        await traffic.ExecuteAsync("UPDATE busy SET note = 'b' WHERE id = 1", transaction: transaction);
+        var migration = Task.Run(() => DatabaseMigrationEngine.MigrateDatabase(database,
+            [table, new SqlScript("0002_Expand_NoteIndex.sql", DatabaseMigrationEngine.NoTransactionHeader + "\nCREATE INDEX CONCURRENTLY ix_busy_note ON busy (note);")], options));
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        await transaction.CommitAsync();
+
+        Assert.True(await migration.WaitAsync(TimeSpan.FromSeconds(60)), "a wait inside Migrator:NoTransactionLockTimeout must not spend the statement timeout");
+        Assert.True(await ScalarAsync<bool>(database, "SELECT indisvalid FROM pg_index WHERE indexrelid = 'ix_busy_note'::regclass"));
+    }
+
+    [Fact]
+    public async Task TwoRunsAtOnce_OnADatabaseThatDoesNotExistYet_BothSucceed()
+    {
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var database = ScratchDatabase(_fixture);
+            SqlScript[] scripts = [new(TableScript, "CREATE TABLE t (id int);")];
+            using var start = new ManualResetEventSlim();
+            var runs = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+            {
+                start.Wait();
+                return DatabaseMigrationEngine.MigrateDatabase(database, scripts);
+            })).ToArray();
+            start.Set();
+
+            var results = await Task.WhenAll(runs).WaitAsync(TimeSpan.FromSeconds(60));
+            Assert.All(results, Assert.True);
+            Assert.Equal([TableScript], await JournalAsync(database));
+        }
+    }
+
+    [Fact]
+    public async Task AJournalHoldingTheSameScriptUnderAnotherName_IsRefused_AndSaysTheNameChanged()
+    {
+        var database = ScratchDatabase(_fixture);
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("Old.Scripts." + TableScript, "CREATE TABLE t (id int);")]));
+
+        string log;
+        using (var capture = new MigratorLogCapture())
+        {
+            Assert.False(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("New.Scripts." + TableScript, "CREATE TABLE t (id int);")]));
+            log = capture.Text;
+        }
+
+        Assert.Contains("Old.Scripts." + TableScript, log, StringComparison.Ordinal);
+        Assert.Contains("New.Scripts." + TableScript, log, StringComparison.Ordinal);
+        Assert.Contains("renamed", log, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Migrator:LockTimeout", "00:00:00.0001")]
+    [InlineData("Migrator:StatementTimeout", "00:00:00.0001")]
+    [InlineData("Migrator:NoTransactionLockTimeout", "00:00:00.0001")]
+    [InlineData("Migrator:LockTimeout", "30.00:00:00")]
+    [InlineData("Migrator:StatementTimeout", "30.00:00:00")]
+    [InlineData("Migrator:NoTransactionLockTimeout", "30.00:00:00")]
+    public void ATimeoutPostgreSqlWouldReadAsNoLimitOrRefuse_IsRefusedWhenRead(string key, string value)
+    {
+        Assert.Throws<InvalidOperationException>(() => Options((key, value)));
+    }
+
+    private static async Task WaitUntilAsync(string database, string sql)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (!await ScalarAsync<bool>(database, sql))
+        {
+            Assert.True(DateTimeOffset.UtcNow < deadline, "timed out waiting for: " + sql);
+            await Task.Delay(100);
+        }
+    }
+}
