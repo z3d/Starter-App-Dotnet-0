@@ -110,7 +110,7 @@ Each script runs in its own transaction, under `lock_timeout` (`Migrator:LockTim
 `statement_timeout` (`Migrator:StatementTimeout`, 15 minutes), so a script that waits on live traffic's
 lock fails and the run stops with the scripts before it applied; run the job again. A script whose first
 line is `-- migrator: no-transaction` runs outside a transaction and holds one statement, for
-`CREATE INDEX CONCURRENTLY`. Two runs at once are safe: each takes a PostgreSQL advisory lock before
+`CREATE INDEX CONCURRENTLY`, and waits for locks up to `Migrator:NoTransactionLockTimeout` (10 minutes). Two runs at once are safe: each takes a PostgreSQL advisory lock before
 reading `schemaversions`, so the second waits and then finds nothing pending. To add a migration, add the next numbered `.sql` file under
 `src/StarterApp.DbMigrator/Scripts/` with explicit deterministic names for every constraint and
 index, then run the tests; the migration conventions check embedding and naming. Details in
