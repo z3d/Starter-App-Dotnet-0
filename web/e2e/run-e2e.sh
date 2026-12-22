@@ -172,7 +172,7 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
 
   if [[ "$MODE" == "tests" ]]; then
     log "Regenerating the API client from ${API_URL}/openapi/v1.json"
-    (cd "$WEB_DIR" && OPENAPI_URL="${API_URL}/openapi/v1.json" npm run --silent gen:api)
+    (cd "$WEB_DIR" && npx --no-install openapi-typescript "${API_URL}/openapi/v1.json" -o src/lib/api.generated.ts)
     if ! git -C "$REPO_ROOT" diff --exit-code --quiet -- web/src/lib/api.generated.ts; then
       git -C "$REPO_ROOT" --no-pager diff --stat -- web/src/lib/api.generated.ts >&2
       if [[ "${CI:-}" == "true" ]]; then
