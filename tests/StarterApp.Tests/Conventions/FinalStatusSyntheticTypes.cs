@@ -49,3 +49,23 @@ public sealed class TicketThatReopens : IStatusTransitions<TicketStatus>
 
     public static bool CanTransition(TicketStatus from, TicketStatus to) => from == TicketStatus.Closed || to == TicketStatus.Closed;
 }
+
+public sealed class RefundNobodyGuards
+{
+    public ClaimStatus Status { get; private set; }
+
+    public void Move(ClaimStatus to) => Status = to;
+}
+
+public sealed class GuardedRefund : IStatusTransitions<ClaimStatus>
+{
+    public ClaimStatus Status { get; private set; }
+
+    public static bool IsFinal(ClaimStatus status) => status is ClaimStatus.Paid or ClaimStatus.Rejected;
+
+    public static bool CanTransition(ClaimStatus from, ClaimStatus to) => !IsFinal(from) && from != to;
+
+    public void Move(ClaimStatus to) => Status = CanTransition(Status, to) ? to : Status;
+}
+
+public sealed record RefundReport(ClaimStatus Status);
