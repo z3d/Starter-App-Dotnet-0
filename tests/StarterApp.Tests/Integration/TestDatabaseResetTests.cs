@@ -26,6 +26,7 @@ public class TestDatabaseResetTests
             ORDER BY 1 DESC
             """)).ToList();
 
+        var lateWritesEnded = 0;
         // The reset locks its tables in an order of its own, so each is tried until it is one the reset reaches after another.
         foreach (var table in tables)
         {
@@ -52,11 +53,15 @@ public class TestDatabaseResetTests
             }
 
             await reset;
-            Assert.False(lateWriteWasEnded, "PostgreSQL ended the late write, not the reset, so this run did not make the reset lose.");
-            return;
+            // PostgreSQL ends whichever session checks first once the two wait on each other: the reset, unless its one check came before the late write asked.
+            if (!lateWriteWasEnded)
+                return;
+            lateWritesEnded++;
         }
 
-        Assert.Fail("No table was found that the reset waits on while it holds another, so the deadlock could not be set up.");
+        Assert.Fail(lateWritesEnded > 0
+            ? $"PostgreSQL ended the late write, not the reset, on each of the {lateWritesEnded} tables tried, so no run made the reset lose."
+            : "No table was found that the reset waits on while it holds another, so the deadlock could not be set up.");
     }
 
     private async Task<string?> TableTheResetHoldsWhileItWaitsAsync(int latePid)
