@@ -153,6 +153,21 @@ public class MigrationEngineEdgeTests
         Assert.Equal(0L, (long)(await command.ExecuteScalarAsync())!);
     }
 
+    // The run that creates a database connects to the server's own database to do it; that connection is one more the run must not leave open.
+    [Fact]
+    public async Task ARunThatCreatesItsDatabase_LeavesNoConnectionOpenToTheServersOwnDatabase()
+    {
+        var database = ScratchDatabase(_fixture);
+        var name = new NpgsqlConnectionStringBuilder(database).Database;
+
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(TableScript, "CREATE TABLE t (id int);")]));
+
+        await using var watcher = NpgsqlDataSource.Create(_fixture.ConnectionString);
+        await using var command = watcher.CreateCommand("SELECT count(*) FROM pg_stat_activity WHERE datname = 'postgres' AND state = 'idle' AND query ILIKE $1");
+        command.Parameters.AddWithValue($"create database \"{name}\"%");
+        Assert.Equal(0L, (long)(await command.ExecuteScalarAsync())!);
+    }
+
     [Theory]
     [InlineData("Migrator:LockTimeout", "00:00:00.0001")]
     [InlineData("Migrator:StatementTimeout", "00:00:00.0001")]

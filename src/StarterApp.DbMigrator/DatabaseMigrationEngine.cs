@@ -22,7 +22,9 @@ public static class DatabaseMigrationEngine
 
         try
         {
-            EnsureDatabase.For.PostgresqlDatabase(connectionString, upgradeLog);
+            // Unpooled, like the script connections: the connection that creates the database goes to the server's own database, and a pooled
+            // one would stay open there, idle, after the run.
+            EnsureDatabase.For.PostgresqlDatabase(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString, upgradeLog);
         }
         catch (PostgresException created) when (created.SqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation)
         {
