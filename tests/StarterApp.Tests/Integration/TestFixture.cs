@@ -144,6 +144,27 @@ public class TestDatabaseFixture : IAsyncLifetime
         }
     }
 
+    // A host can write a row after its response has gone (a queued log or archive write), so a row from the test before can arrive while
+    // the reset truncates its table, and PostgreSQL ends the deadlock by failing the reset. A failed truncate changes nothing, so the
+    // reset is run again; the late row has landed by then and is truncated with the rest.
+    private async Task ResetOutlastingALateWriteAsync(NpgsqlConnection connection)
+    {
+        const int attempts = 5;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _respawner.ResetAsync(connection);
+                return;
+            }
+            catch (PostgresException deadlock) when (deadlock.SqlState == PostgresErrorCodes.DeadlockDetected && attempt < attempts)
+            {
+                Console.WriteLine($"The reset lost a deadlock to a late write (attempt {attempt}); resetting again");
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt));
+            }
+        }
+    }
+
     public async Task ResetDatabaseAsync()
     {
         try
@@ -158,7 +179,7 @@ public class TestDatabaseFixture : IAsyncLifetime
                 await replica.ExecuteNonQueryAsync();
             try
             {
-                await _respawner.ResetAsync(connection);
+                await ResetOutlastingALateWriteAsync(connection);
             }
             finally
             {
