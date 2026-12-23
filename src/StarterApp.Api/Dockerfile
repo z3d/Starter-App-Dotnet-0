@@ -51,7 +51,7 @@ RUN dotnet publish "StarterApp.Api.csproj" -c Release -o /app/publish /p:UseAppH
 
 # Runtime image: chiseled (no shell, no apt, globalization-invariant), nothing but the runtime.
 # The API uses the Npgsql managed driver; database inspection should happen from the PostgreSQL container or psql-capable tooling.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:b0d2fb5222beaf8dd6501192a8cafbef42a04fcfcc72602ecd4c4e756aacc2fb AS final
 
 WORKDIR /app
 
