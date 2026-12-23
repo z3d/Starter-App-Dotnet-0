@@ -11,6 +11,10 @@ public static class DatabaseMigrationEngine
     // Any number works, as long as every migrator run against this database uses the same one.
     public const long MigrationLockKey = 0x5374_6172_7465_724D;
 
+    // Held shared by every session that is running a script, for as long as that session lasts. A run that takes the migration lock waits
+    // until nobody holds it, so it never starts while a script of a run that lost its lock is still going.
+    public const long ScriptLockKey = MigrationLockKey + 1;
+
     public const string NoTransactionHeader = "-- migrator: no-transaction";
 
     public static bool MigrateDatabase(string connectionString, Assembly scriptsAssembly, MigrationSessionOptions? session = null) =>
@@ -37,6 +41,8 @@ public static class DatabaseMigrationEngine
         using var lockConnection = dataSource.OpenConnection();
         Log.Information("Waiting for the migration lock");
         AcquireMigrationLock(lockConnection);
+        WaitForScriptsStillRunning(lockConnection);
+        var guard = LockGuard(lockConnection);
         Log.Information("Migration lock acquired");
 
         if (ReportInvalidIndexes(lockConnection) || ReportRenumberedScripts(lockConnection, scripts))
@@ -52,7 +58,7 @@ public static class DatabaseMigrationEngine
             var statementTimeout = segment.InTransaction ? session.StatementTimeout : session.StatementTimeout + 3 * session.NoTransactionLockTimeout;
             var builder = DeployChanges.To
                 .PostgresqlDatabase(WithSessionTimeouts(connectionString, lockTimeout, statementTimeout))
-                .WithScripts(segment.Scripts)
+                .WithScripts(segment.Scripts.Select(script => new SqlScript(script.Name, guard + script.Contents)))
                 .LogTo(upgradeLog);
             builder = segment.InTransaction ? builder.WithTransactionPerScript() : builder.WithoutTransaction();
 
@@ -87,6 +93,59 @@ public static class DatabaseMigrationEngine
     }
 
     private static readonly TimeSpan LockPollInterval = TimeSpan.FromSeconds(1);
+
+    // The migration lock is the lock session's, and the scripts run on other sessions. If the lock session is lost while a script runs, the
+    // lock is free though the script is still going, and the script is not in the journal yet: the run that takes the lock next would apply
+    // it a second time. So a script's session holds ScriptLockKey shared, and the run that takes the migration lock waits here until it can
+    // take that key alone, which is when no script is running. Polled, like the migration lock, so the wait holds no snapshot.
+    private static void WaitForScriptsStillRunning(NpgsqlConnection connection)
+    {
+        using var alone = connection.CreateCommand();
+        alone.CommandText = "SELECT pg_try_advisory_lock(@key)";
+        alone.Parameters.AddWithValue("key", ScriptLockKey);
+        var said = false;
+        while (!(bool)alone.ExecuteScalar()!)
+        {
+            if (!said)
+                Log.Warning("A script of another migration run is still running though that run no longer holds the migration lock (its lock connection was lost); waiting for the script to finish");
+            said = true;
+            Thread.Sleep(LockPollInterval);
+        }
+
+        using var release = connection.CreateCommand();
+        release.CommandText = "SELECT pg_advisory_unlock(@key)";
+        release.Parameters.AddWithValue("key", ScriptLockKey);
+        release.ExecuteScalar();
+    }
+
+    // Put in front of every script. The script's session first takes ScriptLockKey shared, then checks that this run's lock session still
+    // holds the migration lock. If it does, no other run holds it, and one that takes it later waits for this session. If it does not, the
+    // script fails before it changes anything, and the run stops: it applies nothing once it has lost the lock.
+    private static string LockGuard(NpgsqlConnection lockConnection)
+    {
+        using var who = lockConnection.CreateCommand();
+        who.CommandText = "SELECT pid, backend_start::text FROM pg_stat_activity WHERE pid = pg_backend_pid()";
+        using var reader = who.ExecuteReader();
+        reader.Read();
+        var (pid, started) = (reader.GetInt32(0), reader.GetString(1));
+        var (high, low) = ((uint)((ulong)MigrationLockKey >> 32), (uint)((ulong)MigrationLockKey & 0xFFFF_FFFF));
+        return string.Create(CultureInfo.InvariantCulture, $"""
+            SELECT pg_advisory_lock_shared({ScriptLockKey});
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                    WHERE l.locktype = 'advisory' AND l.granted AND l.mode = 'ExclusiveLock' AND l.objsubid = 1
+                      AND l.classid = '{high}'::oid AND l.objid = '{low}'::oid
+                      AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                      AND l.pid = {pid} AND a.backend_start = '{started}'::timestamptz) THEN
+                    RAISE EXCEPTION 'This migration run no longer holds the migration lock: its lock connection was lost. It runs nothing more; migrate again.';
+                END IF;
+            END
+            $$;
+
+            """);
+    }
 
     // A CREATE INDEX CONCURRENTLY that failed leaves the index behind INVALID, and IF NOT EXISTS would then journal its script as applied.
     private static bool ReportInvalidIndexes(NpgsqlConnection connection)
