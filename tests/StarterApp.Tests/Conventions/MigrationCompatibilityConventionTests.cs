@@ -11,7 +11,6 @@ public class MigrationCompatibilityConventionTests
     private static readonly Regex Completes = new(@"^\s*--\s*completes:\s*(?<script>\d{4}_Expand_[A-Za-z0-9]+\.sql)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
     private static readonly Regex CreatedTable = new(@"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex AddedConstraint = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+ADD\s+CONSTRAINT\s+\w+\s+(?<kind>UNIQUE|CHECK|PRIMARY\s+KEY)", RegexOptions.IgnoreCase);
-    private static readonly Regex AddedForeignKey = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+ADD\s+CONSTRAINT\s+\w+\s+FOREIGN\s+KEY\b(?<rest>[^;]*)", RegexOptions.IgnoreCase);
     private static readonly Regex UniqueIndex = new(@"\bCREATE\s+UNIQUE\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?\w+\s+ON\s+(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex RowSecurityOn = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s[^;]*?\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
     private static readonly Regex AddedColumn = new(@"\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?!CONSTRAINT\b)(?<definition>[^,;]+)", RegexOptions.IgnoreCase);
@@ -96,8 +95,6 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE ONLY customers FORCE ROW LEVEL SECURITY;", "row-level security")]
-    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
-    [InlineData("ALTER TABLE public.orders\n    ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES public.customers (id) ON DELETE CASCADE;", "NOT VALID")]
     public void AnExpandScript_RefusesWhatThePreviousBuildCannotSurvive(string sql, string expected)
     {
         var failures = Check("Expand", sql, _ => true);
@@ -121,9 +118,6 @@ public class MigrationCompatibilityConventionTests
     [InlineData("CREATE OR REPLACE FUNCTION s.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM s.t; RETURN NULL; END $$;")]
     [InlineData("CREATE TABLE invoices (tenant_id varchar(100) NOT NULL);\nALTER TABLE invoices ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;")]
     [InlineData("CREATE POLICY tenant_isolation_customers ON customers USING (tenant_id = 'a') WITH CHECK (tenant_id = 'a');")]
-    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;")]
-    [InlineData("ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id;")]
-    [InlineData("CREATE TABLE notes (id uuid NOT NULL, customer_id uuid NOT NULL);\nALTER TABLE notes ADD CONSTRAINT fk_notes_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);")]
     public void AnExpandScript_AllowsWhatThePreviousBuildSurvives(string sql)
     {
         Assert.Empty(Check("Expand", sql, _ => true));
@@ -209,6 +203,130 @@ public class MigrationCompatibilityConventionTests
         Assert.Empty(BlockingIndexFailures(sql));
     }
 
+    // A validated ADD FOREIGN KEY reads every row while the script's transaction blocks writes to both tables; VALIDATE CONSTRAINT later blocks none.
+    private static readonly Regex AlteredTable = new(@"^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+(?<actions>[\s\S]*)$", RegexOptions.IgnoreCase);
+    private static readonly Regex NamedForeignKey = new(@"^\s*ADD\s+CONSTRAINT\s+(?<name>\w+)\s+FOREIGN\s+KEY\b", RegexOptions.IgnoreCase);
+
+    // No applied script breaks the check; a script named here would be one that ran before the check and is never edited.
+    private static readonly string[] ForeignKeysAddedBeforeTheCheck = [];
+
+    [Fact]
+    public void AForeignKeyOnATableThatAlreadyExists_IsAddedNotValidAndValidatedByALaterScript()
+    {
+        var expandScripts = EnforcedScripts().Where(file => Kind(file) == "Expand").ToList();
+        Assert.NotEmpty(expandScripts);
+
+        var failures = expandScripts
+            .Where(file => !ForeignKeysAddedBeforeTheCheck.Contains(Path.GetFileName(file)))
+            .SelectMany(file => ForeignKeyFailures(File.ReadAllText(file), ValidatedByALaterScript(file)).Select(failure => $"  {Path.GetFileName(file)}: {failure}"))
+            .ToList();
+
+        Assert.True(failures.Count == 0,
+            "A foreign key on a table an earlier script created is added NOT VALID, and a later script runs ALTER TABLE ... VALIDATE CONSTRAINT:\n" + string.Join("\n", failures));
+    }
+
+    [Fact]
+    public void AScriptExcusedFromTheForeignKeyCheck_IsStillOneThatNeedsIt()
+    {
+        Assert.All(ForeignKeysAddedBeforeTheCheck, name =>
+        {
+            var file = Path.Combine(ScriptsDirectory, name);
+            Assert.Equal("Expand", Kind(file));
+            Assert.NotEmpty(ForeignKeyFailures(File.ReadAllText(file), ValidatedByALaterScript(file)));
+        });
+    }
+
+    [Theory]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
+    [InlineData("ALTER TABLE ONLY sales.orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES sales.customers (id) ON DELETE CASCADE;", "NOT VALID")]
+    [InlineData("ALTER TABLE orders ADD FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;", "without a name")]
+    [InlineData("ALTER TABLE orders ADD COLUMN customer_id uuid NULL CONSTRAINT fk_orders_customer_id REFERENCES customers (id);", "NOT VALID")]
+    [InlineData("ALTER TABLE orders ADD customer_id uuid NULL REFERENCES customers (id);", "NOT VALID")]
+    [InlineData("ALTER TABLE orders\n    ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID,\n    ADD CONSTRAINT fk_orders_shop_id FOREIGN KEY (shop_id) REFERENCES shops (id);", "fk_orders_shop_id")]
+    [InlineData("CREATE TABLE shops (id uuid NOT NULL);\nALTER TABLE orders ADD CONSTRAINT fk_orders_shop_id FOREIGN KEY (shop_id) REFERENCES shops (id);", "NOT VALID")]
+    public void TheForeignKeyCheck_RefusesAValidatedKeyOnAnExistingTable(string sql, string expected)
+    {
+        var failures = ForeignKeyFailures(sql, _ => true);
+
+        Assert.Single(failures);
+        Assert.Contains(expected, failures[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheForeignKeyCheck_RefusesANotValidKeyThatNoLaterScriptValidates()
+    {
+        const string sql = "ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;";
+
+        Assert.Contains("VALIDATE CONSTRAINT fk_orders_customer_id", Assert.Single(ForeignKeyFailures(sql, _ => false)), StringComparison.Ordinal);
+        Assert.Empty(ForeignKeyFailures(sql, name => name == "fk_orders_customer_id"));
+    }
+
+    [Theory]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;")]
+    [InlineData("ALTER TABLE orders ADD COLUMN customer_id uuid NULL;\nALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE RESTRICT NOT VALID;")]
+    [InlineData("CREATE TABLE orders (id uuid NOT NULL, customer_id uuid NOT NULL REFERENCES customers (id), CONSTRAINT fk_orders_shop_id FOREIGN KEY (shop_id) REFERENCES shops (id));")]
+    [InlineData("CREATE TABLE IF NOT EXISTS sales.orders (id uuid NOT NULL, customer_id uuid NOT NULL);\nALTER TABLE sales.orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES sales.customers (id);")]
+    [InlineData("ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id;")]
+    [InlineData("-- ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id); is only a comment\nALTER TABLE orders ADD COLUMN note text NULL;")]
+    [InlineData("CREATE FUNCTION s.f() RETURNS void LANGUAGE plpgsql AS $fn$ BEGIN EXECUTE 'ALTER TABLE s.t ADD CONSTRAINT fk_t_u FOREIGN KEY (u) REFERENCES s.u (id)'; END $fn$;")]
+    public void TheForeignKeyCheck_AllowsANotValidKeyAndAKeyOnANewTable(string sql)
+    {
+        Assert.Empty(ForeignKeyFailures(sql, _ => true));
+    }
+
+    internal static IReadOnlyList<string> ForeignKeyFailures(string sql, Func<string, bool> validatedByALaterScript)
+    {
+        var body = FunctionBody.Replace(Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", ""), "AS '' ");
+        var created = CreatedTable.Matches(body).Select(match => match.Groups["table"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+        var failures = new List<string>();
+
+        foreach (var statement in body.Split(';'))
+        {
+            var altered = AlteredTable.Match(statement);
+            if (!altered.Success || created.Contains(altered.Groups["table"].Value.ToLowerInvariant()))
+                continue;
+
+            var table = altered.Groups["table"].Value;
+            foreach (var action in TopLevelActions(altered.Groups["actions"].Value).Where(action => Regex.IsMatch(action, @"\bREFERENCES\b", RegexOptions.IgnoreCase)))
+            {
+                var named = NamedForeignKey.Match(action);
+                var notValid = Regex.IsMatch(action, @"\bNOT\s+VALID\s*$", RegexOptions.IgnoreCase);
+                if (named.Success && notValid)
+                {
+                    if (!validatedByALaterScript(named.Groups["name"].Value))
+                        failures.Add($"{named.Groups["name"].Value} on {table} is added NOT VALID, but no later script runs VALIDATE CONSTRAINT {named.Groups["name"].Value}.");
+                }
+                else if (notValid)
+                    failures.Add($"a foreign key on {table} is added NOT VALID without a name, so no later script can validate it; name it with ADD CONSTRAINT.");
+                else
+                    failures.Add($"a foreign key on {table} is added validated ('{Regex.Replace(action.Trim(), @"\s+", " ")}'), which reads every row while both tables are locked; add it with ADD CONSTRAINT ... NOT VALID and validate it in a later script.");
+            }
+        }
+
+        return failures;
+    }
+
+    private static IEnumerable<string> TopLevelActions(string actions)
+    {
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i < actions.Length; i++)
+        {
+            depth += actions[i] switch { '(' => 1, ')' => -1, _ => 0 };
+            if (actions[i] == ',' && depth == 0)
+            {
+                yield return actions[start..i];
+                start = i + 1;
+            }
+        }
+        yield return actions[start..];
+    }
+
+    private static Func<string, bool> ValidatedByALaterScript(string file) =>
+        name => Directory.GetFiles(ScriptsDirectory, "*.sql")
+            .Where(later => string.CompareOrdinal(Path.GetFileName(later), Path.GetFileName(file)) > 0)
+            .Any(later => Regex.IsMatch(File.ReadAllText(later), $@"\bVALIDATE\s+CONSTRAINT\s+{Regex.Escape(name)}\b", RegexOptions.IgnoreCase));
+
     internal static IReadOnlyList<string> BlockingIndexFailures(string sql)
     {
         var body = FunctionBody.Replace(Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", ""), "AS '' ");
@@ -262,10 +380,6 @@ public class MigrationCompatibilityConventionTests
         failures.AddRange(AddedConstraint.Matches(body)
             .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
             .Select(match => $"a new {match.Groups["kind"].Value.ToUpperInvariant()} constraint on {match.Groups["table"].Value}, which the previous build still writes."));
-
-        failures.AddRange(AddedForeignKey.Matches(body)
-            .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()) && !Regex.IsMatch(match.Groups["rest"].Value, @"\bNOT\s+VALID\b", RegexOptions.IgnoreCase))
-            .Select(match => $"a foreign key added to {match.Groups["table"].Value} is checked against every row while both tables are locked; add it NOT VALID and VALIDATE CONSTRAINT it in a later script."));
 
         failures.AddRange(RowSecurityOn.Matches(body)
             .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
