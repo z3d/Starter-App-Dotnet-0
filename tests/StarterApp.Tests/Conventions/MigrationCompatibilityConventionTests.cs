@@ -213,27 +213,36 @@ public class MigrationCompatibilityConventionTests
     [Fact]
     public void AForeignKeyOnATableThatAlreadyExists_IsAddedNotValidAndValidatedByALaterScript()
     {
-        var expandScripts = EnforcedScripts().Where(file => Kind(file) == "Expand").ToList();
-        Assert.NotEmpty(expandScripts);
+        var scripts = EnforcedScripts().Select(file => (Path.GetFileName(file), File.ReadAllText(file))).ToList();
+        Assert.NotEmpty(scripts);
 
-        var failures = expandScripts
-            .Where(file => !ForeignKeysAddedBeforeTheCheck.Contains(Path.GetFileName(file)))
-            .SelectMany(file => ForeignKeyFailures(File.ReadAllText(file), ValidatedByALaterScript(file)).Select(failure => $"  {Path.GetFileName(file)}: {failure}"))
-            .ToList();
+        var failures = ForeignKeyFailuresIn(scripts, ForeignKeysAddedBeforeTheCheck);
 
         Assert.True(failures.Count == 0,
-            "A foreign key on a table an earlier script created is added NOT VALID, and a later script runs ALTER TABLE ... VALIDATE CONSTRAINT:\n" + string.Join("\n", failures));
+            "A foreign key on a table an earlier script created is added NOT VALID, and a later script runs ALTER TABLE ... VALIDATE CONSTRAINT. That holds for a Contract script as for an Expand one: adding the key validated reads every row while writes to both tables wait, whichever phase the script is:\n" + string.Join("\n", failures));
     }
 
     [Fact]
     public void AScriptExcusedFromTheForeignKeyCheck_IsStillOneThatNeedsIt()
     {
-        Assert.All(ForeignKeysAddedBeforeTheCheck, name =>
-        {
-            var file = Path.Combine(ScriptsDirectory, name);
-            Assert.Equal("Expand", Kind(file));
-            Assert.NotEmpty(ForeignKeyFailures(File.ReadAllText(file), ValidatedByALaterScript(file)));
-        });
+        var failures = ForeignKeyFailuresIn(EnforcedScripts().Select(file => (Path.GetFileName(file), File.ReadAllText(file))).ToList(), []);
+
+        Assert.All(ForeignKeysAddedBeforeTheCheck, name => Assert.Contains(failures, failure => failure.StartsWith($"  {name}: ", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("0020_Expand_OrderCustomer.sql")]
+    [InlineData("0020_Contract_OrderCustomer.sql")]
+    public void TheForeignKeyCheck_HoldsAContractScriptAsItHoldsAnExpandScript(string name)
+    {
+        const string validated = "-- completes: 0010_Expand_Orders.sql\nALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);";
+        const string notValid = "-- completes: 0010_Expand_Orders.sql\nALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;";
+        (string, string) validates = ("0021_Contract_ValidateOrderCustomer.sql", "-- completes: 0020_Expand_OrderCustomer.sql\nALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id;");
+
+        Assert.Contains(name, Assert.Single(ForeignKeyFailuresIn([(name, validated)], [])), StringComparison.Ordinal);
+        Assert.Contains("VALIDATE CONSTRAINT", Assert.Single(ForeignKeyFailuresIn([(name, notValid)], [])), StringComparison.Ordinal);
+        Assert.Empty(ForeignKeyFailuresIn([(name, notValid), validates], []));
+        Assert.Empty(ForeignKeyFailuresIn([(name, validated)], [name]));
     }
 
     [Theory]
@@ -324,10 +333,14 @@ public class MigrationCompatibilityConventionTests
         yield return actions[start..];
     }
 
-    private static Func<string, bool> ValidatedByALaterScript(string file) =>
-        name => Directory.GetFiles(ScriptsDirectory, "*.sql")
-            .Where(later => string.CompareOrdinal(Path.GetFileName(later), Path.GetFileName(file)) > 0)
-            .Any(later => Regex.IsMatch(File.ReadAllText(later), $@"\bVALIDATE\s+CONSTRAINT\s+{Regex.Escape(name)}\b", RegexOptions.IgnoreCase));
+    internal static IReadOnlyList<string> ForeignKeyFailuresIn(IReadOnlyList<(string Name, string Sql)> scripts, IReadOnlyCollection<string> excused) =>
+        scripts
+            .Where(script => !excused.Contains(script.Name))
+            .SelectMany(script => ForeignKeyFailures(script.Sql, name => scripts
+                    .Where(later => string.CompareOrdinal(later.Name, script.Name) > 0)
+                    .Any(later => Regex.IsMatch(later.Sql, $@"\bVALIDATE\s+CONSTRAINT\s+{Regex.Escape(name)}\b", RegexOptions.IgnoreCase)))
+                .Select(failure => $"  {script.Name}: {failure}"))
+            .ToList();
 
     internal static IReadOnlyList<string> BlockingIndexFailures(string sql)
     {
