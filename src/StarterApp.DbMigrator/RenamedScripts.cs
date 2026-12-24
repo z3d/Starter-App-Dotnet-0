@@ -3,7 +3,7 @@ using Npgsql;
 namespace StarterApp.DbMigrator;
 
 // The journal knows a script by its name, so a renamed script would run again. Each rename here is made in the journal before any script runs.
-// An entry is the script's old name and the name it has in this build, both as file names or both as whole journal names.
+// An entry is the script's old name and the name it has in this build, both as file names (0001_Expand_Things.sql) or both as whole journal names.
 public static class RenamedScripts
 {
     public static readonly IReadOnlyList<(string Old, string New)> All = [];
@@ -18,6 +18,8 @@ public static class RenamedScripts
         {
             if (string.IsNullOrWhiteSpace(old) || string.IsNullOrWhiteSpace(@new) || old == @new)
                 failures.Add($"lists '{old}' to '{@new}', which is no rename");
+            else if (IsFileName(old) != IsFileName(@new))
+                failures.Add($"lists '{old}' to '{@new}': give both as file names or both as whole journal names");
             else if (!scriptNames.Any(name => Names(name, @new)))
                 failures.Add($"lists '{old}' to '{@new}', but this build has no script named {@new}. Give each old name the name its script has now: a script renamed twice is two entries that end at the same name");
             else if (scriptNames.Any(name => Names(name, old)))
@@ -66,5 +68,7 @@ public static class RenamedScripts
     }
 
     private static bool Names(string scriptName, string listed) =>
-        scriptName == listed || scriptName.EndsWith("." + listed, StringComparison.Ordinal);
+        scriptName == listed || (IsFileName(listed) && scriptName.EndsWith("." + listed, StringComparison.Ordinal));
+
+    private static bool IsFileName(string listed) => listed.Count(character => character == '.') == 1;
 }

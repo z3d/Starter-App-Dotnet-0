@@ -34,6 +34,26 @@ public class RenamedScriptsTests
     }
 
     [Fact]
+    public void ANameThatIsOnlyTheEndOfAScriptsName_IsNotThatScript()
+    {
+        string[] build = ["A.Scripts." + ThingsRenamed];
+
+        Assert.Contains("no script named", Assert.Single(RenamedScripts.Failures(build, [("Old.Scripts." + Things, "Scripts." + ThingsRenamed)])), StringComparison.Ordinal);
+        Assert.Contains("still has a script", Assert.Single(RenamedScripts.Failures(["A.Scripts." + Things, "B.Scripts." + ThingsRenamed], [("A.Scripts." + Things, "B.Scripts." + ThingsRenamed)])), StringComparison.Ordinal);
+        Assert.Empty(RenamedScripts.Failures(["A.Scripts." + Things, "B.Scripts." + ThingsRenamed], [("Scripts." + Things, "B.Scripts." + ThingsRenamed)]));
+    }
+
+    [Fact]
+    public void AnEntryThatGivesOneFileNameAndOneWholeName_IsRefused()
+    {
+        string[] build = ["A.Scripts." + ThingsRenamed];
+
+        Assert.Contains("both as file names or both as whole", Assert.Single(RenamedScripts.Failures(build, [("Old.Scripts." + Things, ThingsRenamed)])), StringComparison.Ordinal);
+        Assert.Contains("both as file names or both as whole", Assert.Single(RenamedScripts.Failures(build, [(Things, "A.Scripts." + ThingsRenamed)])), StringComparison.Ordinal);
+        Assert.Contains("both as file names or both as whole", Assert.Single(RenamedScripts.Failures(build, [(Things, "sql")])), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AChain_IsRefused_AtTheNameTheBuildDoesNotHave()
     {
         var failure = Assert.Single(RenamedScripts.Failures(["A.Scripts." + Orders], [(Things, ThingsRenamed), (ThingsRenamed, Orders)]));
