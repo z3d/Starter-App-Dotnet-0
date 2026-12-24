@@ -60,6 +60,23 @@ public partial class MigrationJournalTests
     }
 
     [Fact]
+    public async Task AClashingRow_ForANumberWhoseBuildScriptIsJournalledUnderItsOwnName_IsAccepted()
+    {
+        const string prefix = "StarterApp.DbMigrator.Scripts.";
+        const string first = prefix + "0001_Expand_Things.sql";
+        const string second = prefix + "0002_Expand_Orders.sql";
+        const string sameNumber = prefix + "0001_Expand_FromAnotherBranch.sql";
+        SqlScript things = new(first, "CREATE TABLE things (id int);");
+        var database = ScratchDatabase(_fixture);
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [things]));
+        await RecordAsAppliedAsync(database, sameNumber);
+
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [things, new SqlScript(second, "CREATE TABLE orders (id int);")]));
+        Assert.Equal([sameNumber, first, second], await JournalAsync(database));
+        Assert.True(await ScalarAsync<bool>(database, "SELECT to_regclass('orders') IS NOT NULL"));
+    }
+
+    [Fact]
     public async Task AListedRename_WhoseOldNumberTheBuildGivesAnotherScript_IsRenamedFirst_AndNothingRunsAgain()
     {
         const string prefix = "StarterApp.DbMigrator.Scripts.";

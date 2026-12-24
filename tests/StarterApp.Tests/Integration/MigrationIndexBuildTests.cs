@@ -56,6 +56,29 @@ public class MigrationIndexBuildTests
     }
 
     [Fact]
+    public async Task AnInvalidIndexLeftByHand_StopsTheRunBeforeAnyPendingScript()
+    {
+        var database = ScratchDatabase(_fixture);
+        SqlScript table = new(TableScript, "CREATE TABLE codes (code int); INSERT INTO codes VALUES (1), (1);");
+        Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [table]));
+        await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(database, "CREATE UNIQUE INDEX CONCURRENTLY ix_codes_by_hand ON codes (code)"));
+
+        bool migrated;
+        string log;
+        using (var capture = new MigratorLogCapture())
+        {
+            migrated = DatabaseMigrationEngine.MigrateDatabase(database, [table, new SqlScript(AfterScript, "CREATE TABLE after_index (id int);")]);
+            log = capture.Text;
+        }
+
+        Assert.False(migrated, "the migrator must refuse a database holding an INVALID index");
+        Assert.Equal([TableScript], await JournalAsync(database));
+        Assert.False(await ScalarAsync<bool>(database, "SELECT to_regclass('after_index') IS NOT NULL"), "the pending script ran although the database holds an INVALID index");
+        Assert.Contains("ix_codes_by_hand", log, StringComparison.Ordinal);
+        Assert.Contains("DROP INDEX", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ARunWaitingForTheMigrationLock_DoesNotHoldUpAConcurrentBuildInTheRunThatHoldsIt()
     {
         var database = ScratchDatabase(_fixture);

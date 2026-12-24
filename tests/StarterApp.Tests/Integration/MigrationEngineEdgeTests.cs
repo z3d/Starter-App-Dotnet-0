@@ -126,9 +126,13 @@ public class MigrationEngineEdgeTests
         string log;
         using (var capture = new MigratorLogCapture())
         {
-            Assert.False(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("New.Scripts." + TableScript, "CREATE TABLE t (id int);")]));
+            Assert.False(DatabaseMigrationEngine.MigrateDatabase(database,
+                [new SqlScript("New.Scripts." + TableScript, "CREATE TABLE t (id int);"), new SqlScript("New.Scripts.0002_Expand_Later.sql", "CREATE TABLE later (id int);")]));
             log = capture.Text;
         }
+
+        Assert.Equal(["Old.Scripts." + TableScript], await JournalAsync(database));
+        Assert.False(await ScalarAsync<bool>(database, "SELECT to_regclass('later') IS NOT NULL"), "no script may run when the journal holds the build's script under another name");
 
         Assert.Contains("Old.Scripts." + TableScript, log, StringComparison.Ordinal);
         Assert.Contains("New.Scripts." + TableScript, log, StringComparison.Ordinal);
