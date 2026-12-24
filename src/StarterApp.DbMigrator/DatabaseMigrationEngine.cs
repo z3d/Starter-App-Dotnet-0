@@ -20,7 +20,7 @@ public static class DatabaseMigrationEngine
     public static bool MigrateDatabase(string connectionString, Assembly scriptsAssembly, MigrationSessionOptions? session = null) =>
         MigrateDatabase(connectionString, EmbeddedScripts(scriptsAssembly), session);
 
-    public static bool MigrateDatabase(string connectionString, IReadOnlyList<SqlScript> scripts, MigrationSessionOptions? session = null)
+    public static bool MigrateDatabase(string connectionString, IReadOnlyList<SqlScript> scripts, MigrationSessionOptions? session = null, IReadOnlyList<(string Old, string New)>? renames = null)
     {
         var upgradeLog = new SerilogUpgradeLog(Log.Logger);
 
@@ -44,6 +44,7 @@ public static class DatabaseMigrationEngine
         WaitForScriptsStillRunning(lockConnection);
         var guard = LockGuard(lockConnection);
         Log.Information("Migration lock acquired");
+        RenamedScripts.Apply(lockConnection, renames);
 
         if (ReportInvalidIndexes(lockConnection) || ReportRenumberedScripts(lockConnection, scripts))
             return false;
@@ -177,6 +178,7 @@ public static class DatabaseMigrationEngine
 
     private static readonly Regex ScriptFile = new(@"(?:^|\.)(?<file>(?<number>\d{4})_[^.]*\.sql)$", RegexOptions.IgnoreCase);
 
+    // Runs after RenamedScripts.Apply, so a rename listed there is already in the journal and is not refused.
     private static bool ReportRenumberedScripts(NpgsqlConnection connection, IReadOnlyList<SqlScript> scripts)
     {
         using (var exists = connection.CreateCommand())
@@ -209,9 +211,9 @@ public static class DatabaseMigrationEngine
         foreach (var (recorded, built, sameFile) in clashes)
         {
             if (sameFile)
-                Log.Error("The migration journal records {Recorded:l}, which this build names {Built:l}: the scripts were renamed (their namespace or folder), and DbUp would run every one again. Nothing was run. A renamed script needs its journal row renamed by hand, or the old name kept", recorded, built);
+                Log.Error("The migration journal records {Recorded:l}, which this build names {Built:l}: the scripts were renamed (their namespace or folder), and DbUp would run every one again. Nothing was run. List the rename in RenamedScripts, or keep the old name", recorded, built);
             else
-                Log.Error("The migration journal records {Recorded:l} under the number this build gives {Built:l}: the database holds a migration history this build does not have, and nothing was run. For a local persistent container, remove its volume and migrate again", recorded, built);
+                Log.Error("The migration journal records {Recorded:l} under the number this build gives {Built:l}: the database holds a migration history this build does not have, and nothing was run. A script renumbered on purpose is listed in RenamedScripts; for a local persistent container, remove its volume and migrate again", recorded, built);
         }
 
         return clashes.Count > 0;
