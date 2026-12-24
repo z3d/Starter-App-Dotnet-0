@@ -257,6 +257,7 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE shipments VALIDATE CONSTRAINT fk_orders_customer_id;", false)]
     [InlineData("ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id_old;", false)]
     [InlineData("ALTER TABLE orders ADD COLUMN note text NULL;\nALTER TABLE shipments VALIDATE CONSTRAINT fk_orders_customer_id;", false)]
+    [InlineData("CREATE FUNCTION validate_later() RETURNS void LANGUAGE plpgsql AS $fn$ BEGIN ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id; END $fn$;", false)]
     public void ANotValidKey_IsValidatedOnlyByALaterStatementOnItsOwnTable(string later, bool validates)
     {
         (string, string)[] scripts =
@@ -281,6 +282,8 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) DEFERRABLE INITIALLY DEFERRED;", "NOT VALID")]
     [InlineData("ALTER TABLE orders ADD COLUMN customer_id uuid DEFAULT 'NOT VALID' REFERENCES customers (id);", "NOT VALID")]
     [InlineData("DO $$ BEGIN EXECUTE 'ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id)'; END $$;", "NOT VALID")]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;\nALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID, VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
     public void TheForeignKeyCheck_RefusesAValidatedKeyOnAnExistingTable(string sql, string expected)
     {
         var failures = ForeignKeyFailures(sql, (_, _) => true);
@@ -338,7 +341,9 @@ public class MigrationCompatibilityConventionTests
                 var notValid = NotValidAtTheEnd.IsMatch(action);
                 if (named.Success && notValid)
                 {
-                    if (!validatedByALaterScript(table, named.Groups["name"].Value))
+                    if (ValidatesConstraint(sql, table, named.Groups["name"].Value))
+                        failures.Add($"{named.Groups["name"].Value} on {table} is added NOT VALID and validated in the same script, which reads every row in the transaction that added it; validate it in a later script.");
+                    else if (!validatedByALaterScript(table, named.Groups["name"].Value))
                         failures.Add($"{named.Groups["name"].Value} on {table} is added NOT VALID, but no later script runs ALTER TABLE {table} VALIDATE CONSTRAINT {named.Groups["name"].Value}.");
                 }
                 else if (notValid)
@@ -381,7 +386,7 @@ public class MigrationCompatibilityConventionTests
             .ToList();
 
     private static bool ValidatesConstraint(string sql, string table, string name) =>
-        Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", "").Split(';')
+        FunctionBody.Replace(Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", ""), "AS '' ").Split(';')
             .Select(statement => AlteredTable.Match(statement))
             .Any(altered => altered.Success
                 && SameTable(altered.Groups["table"].Value, table)
