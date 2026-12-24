@@ -96,6 +96,48 @@ public class MigrationEngineEdgeTests
         Assert.True(await ScalarAsync<bool>(database, "SELECT indisvalid FROM pg_index WHERE indexrelid = 'ix_busy_note'::regclass"));
     }
 
+    [Theory]
+    [InlineData("00:00:02", "00:00:20", "a statement over 00:01:02 ")]
+    [InlineData("24.00:00:00", "10.00:00:00", "a statement over 24.20:31:23.6470000 ")]
+    public void AFailedScriptOutsideATransaction_IsLoggedWithTheStatementLimitItRanUnder(string statementTimeout, string noTransactionLockTimeout, string expected)
+    {
+        var database = ScratchDatabase(_fixture);
+        var options = Options(
+            ("Migrator:LockTimeout", "00:00:01"),
+            ("Migrator:StatementTimeout", statementTimeout),
+            ("Migrator:NoTransactionLockTimeout", noTransactionLockTimeout));
+
+        string log;
+        using (var capture = new MigratorLogCapture())
+        {
+            Assert.False(DatabaseMigrationEngine.MigrateDatabase(database,
+            [
+                new SqlScript(TableScript, "CREATE TABLE codes (code int);"),
+                new SqlScript("0002_Expand_Broken.sql", DatabaseMigrationEngine.NoTransactionHeader + "\nCREATE INDEX CONCURRENTLY ix_codes_missing ON codes (missing);"),
+            ], options));
+            log = capture.Text;
+        }
+
+        Assert.Contains(expected, log, StringComparison.Ordinal);
+        Assert.Contains("A lock wait over " + noTransactionLockTimeout, log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailedScriptInATransaction_IsLoggedWithTheStatementTimeoutAsSet()
+    {
+        var database = ScratchDatabase(_fixture);
+        var options = Options(("Migrator:LockTimeout", "00:00:01"), ("Migrator:StatementTimeout", "00:00:02"), ("Migrator:NoTransactionLockTimeout", "00:00:20"));
+
+        string log;
+        using (var capture = new MigratorLogCapture())
+        {
+            Assert.False(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(TableScript, "CREATE TABLE broken (id nonexistent_type);")], options));
+            log = capture.Text;
+        }
+
+        Assert.Contains("A lock wait over 00:00:01 or a statement over 00:00:02 ", log, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TwoRunsAtOnce_OnADatabaseThatDoesNotExistYet_BothSucceed()
     {

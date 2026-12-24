@@ -65,6 +65,8 @@ public static class DatabaseMigrationEngine
             var lockTimeout = segment.InTransaction ? session.LockTimeout : session.NoTransactionLockTimeout;
             // A concurrent build waits for locks up to three times, and each wait counts against statement_timeout.
             var statementTimeout = segment.InTransaction ? session.StatementTimeout : session.StatementTimeout + 3 * session.NoTransactionLockTimeout;
+            if (statementTimeout > LongestTimeout)
+                statementTimeout = LongestTimeout;
             var builder = DeployChanges.To
                 .PostgresqlDatabase(WithSessionTimeouts(connectionString, lockTimeout, statementTimeout))
                 .WithScripts(segment.Scripts.Select(script => new SqlScript(script.Name, guard + script.Contents)))
@@ -77,8 +79,8 @@ public static class DatabaseMigrationEngine
             if (!result.Successful)
             {
                 Log.Error(result.Error,
-                    "Database migration failed while running {Script}; the scripts before it are applied. A lock wait over {LockTimeout} or a statement over {StatementTimeout} fails the script (Migrator:LockTimeout, or Migrator:NoTransactionLockTimeout for a script outside a transaction; Migrator:StatementTimeout)",
-                    result.ErrorScript?.Name ?? "<no script>", lockTimeout, session.StatementTimeout);
+                    "Database migration failed while running {Script}; the scripts before it are applied. A lock wait over {LockTimeout} or a statement over {StatementTimeout} fails the script (Migrator:LockTimeout, or Migrator:NoTransactionLockTimeout for a script outside a transaction; Migrator:StatementTimeout, which for a script outside a transaction has three of its lock waits added)",
+                    result.ErrorScript?.Name ?? "<no script>", lockTimeout, statementTimeout);
                 ReportInvalidIndexes(lockConnection);
                 return false;
             }
@@ -102,6 +104,8 @@ public static class DatabaseMigrationEngine
     }
 
     private static readonly TimeSpan LockPollInterval = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(int.MaxValue);
 
     // The migration lock is the lock session's, and the scripts run on other sessions. If the lock session is lost while a script runs, the
     // lock is free though the script is still going, and the script is not in the journal yet: the run that takes the lock next would apply
@@ -250,7 +254,7 @@ public static class DatabaseMigrationEngine
         // A pooled connection would stay open, idle, after the run: one per segment's settings, in every database a process migrates.
         var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false };
         var timeouts = string.Create(CultureInfo.InvariantCulture,
-            $"-c lock_timeout={(long)lockTimeout.TotalMilliseconds} -c statement_timeout={Math.Min((long)statementTimeout.TotalMilliseconds, int.MaxValue)}");
+            $"-c lock_timeout={(long)lockTimeout.TotalMilliseconds} -c statement_timeout={(long)statementTimeout.TotalMilliseconds}");
         builder.Options = string.IsNullOrWhiteSpace(builder.Options) ? timeouts : $"{builder.Options} {timeouts}";
         return builder.ConnectionString;
     }
