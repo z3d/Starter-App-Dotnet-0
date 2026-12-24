@@ -48,31 +48,6 @@ public class MigrationTransactionTests
     }
 
     [Fact]
-    public void EveryRenamedScript_IsHereUnderItsNewName_AndGoneUnderItsOld()
-    {
-        var scripts = DatabaseMigrationEngine.EmbeddedScripts(typeof(DatabaseMigrationEngine).Assembly).Select(script => script.Name).ToList();
-
-        Assert.Empty(RenamedScriptFailures(scripts, RenamedScripts.All));
-        Assert.Empty(RenamedScriptFailures(["A.Scripts.0007_Expand_Things.sql"], [("0001_Expand_Things.sql", "0007_Expand_Things.sql")]));
-        Assert.Single(RenamedScriptFailures(["A.Scripts.0001_Expand_Things.sql", "A.Scripts.0007_Expand_Things.sql"], [("0001_Expand_Things.sql", "0007_Expand_Things.sql")]));
-        Assert.Single(RenamedScriptFailures(["A.Scripts.0002_Expand_Orders.sql"], [("0001_Expand_Things.sql", "0007_Expand_Things.sql")]));
-    }
-
-    private static List<string> RenamedScriptFailures(IReadOnlyList<string> scripts, IReadOnlyList<(string Old, string New)> renames)
-    {
-        var failures = new List<string>();
-        foreach (var (old, renamed) in renames)
-        {
-            if (!scripts.Any(name => name == renamed || name.EndsWith("." + renamed, StringComparison.Ordinal)))
-                failures.Add($"{renamed} is listed as a new name, but no script has it");
-            if (scripts.Any(name => name == old || name.EndsWith("." + old, StringComparison.Ordinal)))
-                failures.Add($"{old} is listed as an old name, but a script still has it");
-        }
-
-        return failures;
-    }
-
-    [Fact]
     public async Task ANoTransactionScript_CreatesAnIndexConcurrently_BetweenTransactionalOnes()
     {
         var database = ScratchDatabase();

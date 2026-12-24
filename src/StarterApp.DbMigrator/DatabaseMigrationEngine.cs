@@ -22,6 +22,14 @@ public static class DatabaseMigrationEngine
 
     public static bool MigrateDatabase(string connectionString, IReadOnlyList<SqlScript> scripts, MigrationSessionOptions? session = null, IReadOnlyList<(string Old, string New)>? renames = null)
     {
+        renames ??= RenamedScripts.All;
+        var scriptNames = scripts.Select(script => script.Name).ToList();
+        var unusable = RenamedScripts.Failures(scriptNames, renames);
+        foreach (var failure in unusable)
+            Log.Error("RenamedScripts {Failure:l}. Nothing was run; correct the list", failure);
+        if (unusable.Count > 0)
+            return false;
+
         var upgradeLog = new SerilogUpgradeLog(Log.Logger);
 
         try
@@ -44,7 +52,7 @@ public static class DatabaseMigrationEngine
         WaitForScriptsStillRunning(lockConnection);
         var guard = LockGuard(lockConnection);
         Log.Information("Migration lock acquired");
-        RenamedScripts.Apply(lockConnection, renames);
+        RenamedScripts.Apply(lockConnection, scriptNames, renames);
 
         if (ReportInvalidIndexes(lockConnection) || ReportRenumberedScripts(lockConnection, scripts))
             return false;
