@@ -14,3 +14,5 @@ A script outside a transaction (`-- migrator: no-transaction`) runs under a stat
 The limit is now worked out once, cut to the longest allowed there, and the same value is set on the session and written in the log; the message says the lock waits are added for a script outside a transaction.
 
 `MigrationEngineEdgeTests.AFailedScriptOutsideATransaction_IsLoggedWithTheStatementLimitItRanUnder` failed both cases before the change (the log said 00:00:02 for a limit of 00:01:02, and 24 days for a limit cut to 24.20:31:23.647). `AFailedScriptInATransaction_IsLoggedWithTheStatementTimeoutAsSet` passed before and after.
+
+A second review found the log could still differ from the session by a fraction of a millisecond: the session is given whole milliseconds and the log printed the time span as set. Both limits are now cut to whole milliseconds once, before they are set and logged. `AFailedScriptInATransaction_IsLoggedWithTheStatementTimeoutAsSet`, given 00:00:01.0009 and 00:00:02.0009, failed before ("Sub-string not found") and passes after.

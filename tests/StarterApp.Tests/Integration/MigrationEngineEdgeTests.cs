@@ -130,7 +130,7 @@ public sealed class MigrationEngineEdgeTests : IAsyncDisposable
     public void AFailedScriptInATransaction_IsLoggedWithTheStatementTimeoutAsSet()
     {
         var database = _databases.Create();
-        var options = Options(("Migrator:LockTimeout", "00:00:01"), ("Migrator:StatementTimeout", "00:00:02"), ("Migrator:NoTransactionLockTimeout", "00:00:20"));
+        var options = Options(("Migrator:LockTimeout", "00:00:01.0009"), ("Migrator:StatementTimeout", "00:00:02.0009"), ("Migrator:NoTransactionLockTimeout", "00:00:20"));
 
         string log;
         using (var capture = new MigratorLogCapture())

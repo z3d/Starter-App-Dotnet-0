@@ -62,11 +62,10 @@ public static class DatabaseMigrationEngine
 
         foreach (var segment in Segments(scripts))
         {
-            var lockTimeout = segment.InTransaction ? session.LockTimeout : session.NoTransactionLockTimeout;
+            var lockTimeout = WholeMilliseconds(segment.InTransaction ? session.LockTimeout : session.NoTransactionLockTimeout);
             // A concurrent build waits for locks up to three times, and each wait counts against statement_timeout.
             var statementTimeout = segment.InTransaction ? session.StatementTimeout : session.StatementTimeout + 3 * session.NoTransactionLockTimeout;
-            if (statementTimeout > LongestTimeout)
-                statementTimeout = LongestTimeout;
+            statementTimeout = WholeMilliseconds(statementTimeout > LongestTimeout ? LongestTimeout : statementTimeout);
             var builder = DeployChanges.To
                 .PostgresqlDatabase(WithSessionTimeouts(connectionString, lockTimeout, statementTimeout))
                 .WithScripts(segment.Scripts.Select(script => new SqlScript(script.Name, guard + script.Contents)))
@@ -106,6 +105,8 @@ public static class DatabaseMigrationEngine
     private static readonly TimeSpan LockPollInterval = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(int.MaxValue);
+
+    private static TimeSpan WholeMilliseconds(TimeSpan timeout) => TimeSpan.FromMilliseconds((long)timeout.TotalMilliseconds);
 
     // The migration lock is the lock session's, and the scripts run on other sessions. If the lock session is lost while a script runs, the
     // lock is free though the script is still going, and the script is not in the journal yet: the run that takes the lock next would apply
