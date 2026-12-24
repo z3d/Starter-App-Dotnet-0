@@ -18,10 +18,13 @@ public static class RenamedScripts
                 return 0;
         }
 
+        // One transaction: a list that fails part-way leaves the journal as it was.
+        using var transaction = connection.BeginTransaction();
         var renamed = 0;
         foreach (var (old, @new) in renames ?? All)
         {
             using var rename = connection.CreateCommand();
+            rename.Transaction = transaction;
             rename.CommandText = """
                 UPDATE public.schemaversions
                 SET scriptname = left(scriptname, length(scriptname) - length(@old)) || @new
@@ -32,6 +35,7 @@ public static class RenamedScripts
             renamed += rename.ExecuteNonQuery();
         }
 
+        transaction.Commit();
         if (renamed > 0)
             Log.Information("Renamed {Count} script(s) in the migration journal", renamed);
         return renamed;
