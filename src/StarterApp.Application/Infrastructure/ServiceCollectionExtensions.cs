@@ -293,12 +293,12 @@ public static class ServiceCollectionExtensions
     // /health/readiness runs the checks tagged "ready". Only the database and its schema fail it: the API serves through the others being down, so they degrade.
     public static IServiceCollection AddApiHealthChecks(this IServiceCollection services, IConfiguration configuration)
     {
-        var healthChecks = services.AddHealthChecks()
-            .AddCheck<DatabaseReadinessHealthCheck>("database", tags: ["ready"]);
-
+        services.AddSingleton<DatabaseCheckTurn>();
         services.AddSingleton<DatabaseSchemaHealthCheck>();
-        healthChecks.AddCheck<DatabaseSchemaHealthCheck>("database-schema", tags: ["ready"]);
-        healthChecks.AddCheck<BrowserSessionCleanupHealthCheck>("browser-session-cleanup", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
+        var healthChecks = services.AddHealthChecks();
+        AddDatabaseCheck<DatabaseReadinessHealthCheck>(healthChecks, "database", null);
+        AddDatabaseCheck<DatabaseSchemaHealthCheck>(healthChecks, "database-schema", null);
+        AddDatabaseCheck<BrowserSessionCleanupHealthCheck>(healthChecks, "browser-session-cleanup", HealthStatus.Degraded);
 
         // The in-memory cache is per process. Checking it would hide a missing Redis.
         if (!string.IsNullOrEmpty(configuration.GetConnectionString("redis")))
@@ -316,6 +316,14 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+    private static void AddDatabaseCheck<TCheck>(IHealthChecksBuilder healthChecks, string name, HealthStatus? failureStatus)
+        where TCheck : class, IHealthCheck =>
+        healthChecks.Add(new HealthCheckRegistration(
+            name,
+            services => services.GetRequiredService<DatabaseCheckTurn>().InTurn(ActivatorUtilities.GetServiceOrCreateInstance<TCheck>(services)),
+            failureStatus,
+            ["ready"]));
 
     public static IServiceCollection AddServiceBusPublisher(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
