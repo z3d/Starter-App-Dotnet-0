@@ -70,4 +70,13 @@ public class RenamedScriptsTests
         Assert.Contains("no rename", Assert.Single(RenamedScripts.Failures(["A.Scripts." + Things], [(Things, Things)])), StringComparison.Ordinal);
         Assert.Contains("no rename", Assert.Single(RenamedScripts.Failures(["A.Scripts." + Things], [("", Things)])), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AFileNameTwoScriptsOfTheBuildHave_IsRefused_AndTheWholeNameIsAccepted()
+    {
+        string[] build = ["A.Scripts." + ThingsRenamed, "B.Scripts." + ThingsRenamed];
+
+        Assert.Contains("2 scripts", Assert.Single(RenamedScripts.Failures(build, [(Things, ThingsRenamed)])), StringComparison.Ordinal);
+        Assert.Empty(RenamedScripts.Failures(build, [("A.Scripts." + Things, "A.Scripts." + ThingsRenamed)]));
+    }
 }

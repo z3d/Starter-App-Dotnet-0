@@ -284,6 +284,8 @@ public class MigrationCompatibilityConventionTests
     [InlineData("DO $$ BEGIN EXECUTE 'ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id)'; END $$;", "NOT VALID")]
     [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;\nALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
     [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID, VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
+    [InlineData("INSERT INTO notes (body) VALUES ('--'); ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
+    [InlineData("INSERT INTO notes (body) VALUES ('/*'); ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id); SELECT '*/';", "NOT VALID")]
     public void TheForeignKeyCheck_RefusesAValidatedKeyOnAnExistingTable(string sql, string expected)
     {
         var failures = ForeignKeyFailures(sql, (_, _) => true);
@@ -324,7 +326,7 @@ public class MigrationCompatibilityConventionTests
 
     internal static IReadOnlyList<string> ForeignKeyFailures(string sql, Func<string, string, bool> validatedByALaterScript)
     {
-        var body = FunctionBody.Replace(Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", ""), "AS '' ");
+        var body = FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ");
         var created = CreatedTable.Matches(body).Select(match => match.Groups["table"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
         var failures = new List<string>();
 
@@ -356,6 +358,10 @@ public class MigrationCompatibilityConventionTests
         return failures;
     }
 
+    // A comment marker inside a string literal is text, so literals are matched first and kept.
+    private static string WithoutComments(string sql) =>
+        Regex.Replace(sql, @"'(?:[^']|'')*'|--[^\r\n]*|/\*[\s\S]*?\*/", match => match.Value[0] == '\'' ? match.Value : "");
+
     private static bool ReferencesAnotherTable(string action) =>
         Regex.Matches(action, @"\bREFERENCES\b", RegexOptions.IgnoreCase)
             .Any(match => action[..match.Index].Count(character => character == '(') == action[..match.Index].Count(character => character == ')'));
@@ -386,7 +392,7 @@ public class MigrationCompatibilityConventionTests
             .ToList();
 
     private static bool ValidatesConstraint(string sql, string table, string name) =>
-        FunctionBody.Replace(Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", ""), "AS '' ").Split(';')
+        FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ").Split(';')
             .Select(statement => AlteredTable.Match(statement))
             .Any(altered => altered.Success
                 && SameTable(altered.Groups["table"].Value, table)
@@ -400,7 +406,7 @@ public class MigrationCompatibilityConventionTests
 
     internal static IReadOnlyList<string> BlockingIndexFailures(string sql)
     {
-        var body = FunctionBody.Replace(Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", ""), "AS '' ");
+        var body = FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ");
         var created = CreatedTable.Matches(body).Select(match => match.Groups["table"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
         return AnyIndex.Matches(body)
             .Where(match => !match.Groups["concurrently"].Success && !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
@@ -410,7 +416,7 @@ public class MigrationCompatibilityConventionTests
 
     internal static IReadOnlyList<string> TransactionModeFailures(string sql)
     {
-        var body = Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "");
+        var body = WithoutComments(sql);
         var statements = body.Split(';').Count(statement => !string.IsNullOrWhiteSpace(statement));
         var outside = DatabaseMigrationEngine.RunsOutsideATransaction(sql);
 
@@ -436,7 +442,7 @@ public class MigrationCompatibilityConventionTests
             return failures;
         }
 
-        var body = FunctionBody.Replace(Regex.Replace(Regex.Replace(sql, @"--[^\r\n]*", ""), @"/\*[\s\S]*?\*/", "").Replace("\"", ""), "AS '' ");
+        var body = FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ");
         var created = CreatedTable.Matches(body).Select(match => match.Groups["table"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
 
         failures.AddRange(Forbidden

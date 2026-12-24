@@ -135,7 +135,12 @@ public class TestDatabaseFixture : IAsyncLifetime
         }
 
         if (leftBehind.Count > 0)
-            throw new InvalidOperationException($"The run left {leftBehind.Count} scratch database(s) on the server: {string.Join(", ", leftBehind)}. A test that needs its own database takes it from {nameof(ScratchDatabases)}, which drops it.");
+        {
+            var message = $"The run left {leftBehind.Count} scratch database(s) on the server: {string.Join(", ", leftBehind)}. A test that needs its own database takes it from {nameof(ScratchDatabases)}, which drops it.";
+            // The runner shows a cleanup failure by its kind alone at normal verbosity.
+            await Console.Error.WriteLineAsync(message);
+            throw new InvalidOperationException(message);
+        }
     }
 
     private async Task InitializeRespawner()

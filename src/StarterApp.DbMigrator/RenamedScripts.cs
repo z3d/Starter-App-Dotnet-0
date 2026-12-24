@@ -22,6 +22,8 @@ public static class RenamedScripts
                 failures.Add($"lists '{old}' to '{@new}': give both as file names or both as whole journal names");
             else if (!scriptNames.Any(name => Names(name, @new)))
                 failures.Add($"lists '{old}' to '{@new}', but this build has no script named {@new}. Give each old name the name its script has now: a script renamed twice is two entries that end at the same name");
+            else if (scriptNames.Count(name => Names(name, @new)) > 1)
+                failures.Add($"lists '{old}' to '{@new}', but {scriptNames.Count(name => Names(name, @new))} scripts of this build have that file name. Give both as whole journal names");
             else if (scriptNames.Any(name => Names(name, old)))
                 failures.Add($"lists '{old}' as an old name, but this build still has a script of that name. Two scripts cannot swap names, and a name given up cannot be given to another script");
         }
