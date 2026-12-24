@@ -204,7 +204,7 @@ public class MigrationCompatibilityConventionTests
     }
 
     // A validated ADD FOREIGN KEY reads every row while the script's transaction blocks writes to both tables; VALIDATE CONSTRAINT later blocks none.
-    private static readonly Regex AlteredTable = new(@"^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+(?<actions>[\s\S]*)$", RegexOptions.IgnoreCase);
+    private static readonly Regex AlteredTable = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+(?<actions>[\s\S]*)$", RegexOptions.IgnoreCase);
     private static readonly Regex NamedForeignKey = new(@"^\s*ADD\s+CONSTRAINT\s+(?<name>\w+)\s+FOREIGN\s+KEY\b", RegexOptions.IgnoreCase);
 
     // No applied script breaks the check; a script named here would be one that ran before the check and is never edited.
@@ -244,6 +244,8 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE orders ADD customer_id uuid NULL REFERENCES customers (id);", "NOT VALID")]
     [InlineData("ALTER TABLE orders\n    ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID,\n    ADD CONSTRAINT fk_orders_shop_id FOREIGN KEY (shop_id) REFERENCES shops (id);", "fk_orders_shop_id")]
     [InlineData("CREATE TABLE shops (id uuid NOT NULL);\nALTER TABLE orders ADD CONSTRAINT fk_orders_shop_id FOREIGN KEY (shop_id) REFERENCES shops (id);", "NOT VALID")]
+    [InlineData("DO $$ BEGIN ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id); END $$;", "NOT VALID")]
+    [InlineData("DO $$ BEGIN IF true THEN ALTER TABLE orders ADD COLUMN customer_id uuid NULL REFERENCES customers (id); END IF; END $$;", "NOT VALID")]
     public void TheForeignKeyCheck_RefusesAValidatedKeyOnAnExistingTable(string sql, string expected)
     {
         var failures = ForeignKeyFailures(sql, _ => true);
