@@ -16,7 +16,7 @@ public class MigrationScratchDatabasesTests
     [Fact]
     public async Task AScratchDatabase_IsDroppedWhenItsTestEnds_EvenWithAConnectionStillOpenToIt()
     {
-        var databases = new ScratchDatabases(_fixture);
+        await using var databases = new ScratchDatabases(_fixture);
         var database = databases.Create();
         var name = new NpgsqlConnectionStringBuilder(database).Database!;
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("0001_Expand_Table.sql", "CREATE TABLE t (id int);")]));

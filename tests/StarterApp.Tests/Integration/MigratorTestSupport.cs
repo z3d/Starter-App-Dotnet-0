@@ -21,11 +21,22 @@ internal sealed class ScratchDatabases(ApiTestFixture fixture) : IAsyncDisposabl
     public async ValueTask DisposeAsync()
     {
         await using var server = NpgsqlDataSource.Create(fixture.ConnectionString);
+        var failures = new List<Exception>();
         foreach (var name in _names)
         {
-            await using var drop = server.CreateCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
-            await drop.ExecuteNonQueryAsync();
+            try
+            {
+                await using var drop = server.CreateCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
+                await drop.ExecuteNonQueryAsync();
+            }
+            catch (NpgsqlException notDropped)
+            {
+                failures.Add(notDropped);
+            }
         }
+
+        if (failures.Count > 0)
+            throw new AggregateException("A scratch database could not be dropped.", failures);
     }
 
     public static async Task<IReadOnlyList<string>> LeftBehindAsync(string serverConnectionString)

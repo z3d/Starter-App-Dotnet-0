@@ -113,7 +113,17 @@ public class TestDatabaseFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        var leftBehind = await ScratchDatabases.LeftBehindAsync(ConnectionString);
+        IReadOnlyList<string> leftBehind = [];
+        try
+        {
+            if (ConnectionString is not null)
+                leftBehind = await ScratchDatabases.LeftBehindAsync(ConnectionString);
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+        {
+            Console.WriteLine($"Could not look for scratch databases: {ex.Message}");
+        }
+
         try
         {
             await _postgresContainer.DisposeAsync();
