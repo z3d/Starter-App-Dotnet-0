@@ -53,6 +53,18 @@ public class MigrationTimeoutSettingTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new MigrationSessionOptions(TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(15), TimeSpan.FromMilliseconds((double)int.MaxValue + 1)));
     }
 
+    [Fact]
+    public void OptionsCopiedWithANewValue_AreRangeCheckedToo()
+    {
+        var tooLong = TimeSpan.FromMilliseconds((double)int.MaxValue + 1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => MigrationSessionOptions.Default with { LockTimeout = TimeSpan.Zero });
+        Assert.Throws<ArgumentOutOfRangeException>(() => MigrationSessionOptions.Default with { StatementTimeout = TimeSpan.FromTicks(-1) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => MigrationSessionOptions.Default with { NoTransactionLockTimeout = tooLong });
+        Assert.Equal(TimeSpan.FromSeconds(1), (MigrationSessionOptions.Default with { LockTimeout = TimeSpan.FromSeconds(1) }).LockTimeout);
+        Assert.Equal(MigrationSessionOptions.Default, MigrationSessionOptions.Default with { LockTimeout = TimeSpan.FromSeconds(5) });
+    }
+
     private static MigrationSessionOptions Read(params (string Key, string Value)[] settings) =>
         MigrationSessionOptions.From(new ConfigurationBuilder()
             .AddInMemoryCollection(settings.ToDictionary(setting => setting.Key, setting => (string?)setting.Value))

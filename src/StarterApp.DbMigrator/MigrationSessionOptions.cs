@@ -6,11 +6,29 @@ public sealed record MigrationSessionOptions(TimeSpan LockTimeout, TimeSpan Stat
 {
     private static readonly TimeSpan DefaultNoTransactionLockTimeout = TimeSpan.FromMinutes(10);
 
-    public TimeSpan LockTimeout { get; init; } = InRange(LockTimeout, nameof(LockTimeout));
+    private readonly TimeSpan _lockTimeout = InRange(LockTimeout, nameof(LockTimeout));
 
-    public TimeSpan StatementTimeout { get; init; } = InRange(StatementTimeout, nameof(StatementTimeout));
+    public TimeSpan LockTimeout
+    {
+        get => _lockTimeout;
+        init => _lockTimeout = InRange(value, nameof(LockTimeout));
+    }
 
-    public TimeSpan NoTransactionLockTimeout { get; init; } = InRange(NoTransactionLockTimeout, nameof(NoTransactionLockTimeout));
+    private readonly TimeSpan _statementTimeout = InRange(StatementTimeout, nameof(StatementTimeout));
+
+    public TimeSpan StatementTimeout
+    {
+        get => _statementTimeout;
+        init => _statementTimeout = InRange(value, nameof(StatementTimeout));
+    }
+
+    private readonly TimeSpan _noTransactionLockTimeout = InRange(NoTransactionLockTimeout, nameof(NoTransactionLockTimeout));
+
+    public TimeSpan NoTransactionLockTimeout
+    {
+        get => _noTransactionLockTimeout;
+        init => _noTransactionLockTimeout = InRange(value, nameof(NoTransactionLockTimeout));
+    }
 
     public MigrationSessionOptions(TimeSpan lockTimeout, TimeSpan statementTimeout)
         : this(lockTimeout, statementTimeout, DefaultNoTransactionLockTimeout)
