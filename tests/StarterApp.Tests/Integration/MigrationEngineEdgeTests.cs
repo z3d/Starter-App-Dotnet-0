@@ -6,21 +6,25 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public class MigrationEngineEdgeTests
+public sealed class MigrationEngineEdgeTests : IAsyncDisposable
 {
     private const string TableScript = "0001_Expand_Table.sql";
 
     private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
     public MigrationEngineEdgeTests(ApiTestFixture fixture)
     {
         _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
     }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     [Fact]
     public async Task AConcurrentBuildStillRunningInAnotherSession_IsNotCalledFailed_AndTheRunWaitsForNoScript()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         SqlScript table = new(TableScript, "CREATE TABLE busy (id int, note text); INSERT INTO busy VALUES (1, 'a');");
         SqlScript later = new("0002_Expand_Later.sql", "CREATE TABLE later (id int);");
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [table]));
@@ -53,7 +57,7 @@ public class MigrationEngineEdgeTests
     [Fact]
     public async Task TheInvalidIndexMessage_NamesTheIndexAsSqlCanUseIt()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         SqlScript[] scripts =
         [
             new(TableScript, "CREATE TABLE codes (code int); INSERT INTO codes VALUES (1), (1);"),
@@ -75,7 +79,7 @@ public class MigrationEngineEdgeTests
     [Fact]
     public async Task AConcurrentBuild_KeepsItsWholeStatementTimeoutForTheBuild_AfterWaitingForLocks()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var options = Options(
             ("Migrator:LockTimeout", "00:00:01"),
             ("Migrator:StatementTimeout", "00:00:02"),
@@ -101,7 +105,7 @@ public class MigrationEngineEdgeTests
     [InlineData("24.00:00:00", "10.00:00:00", "a statement over 24.20:31:23.6470000 ")]
     public void AFailedScriptOutsideATransaction_IsLoggedWithTheStatementLimitItRanUnder(string statementTimeout, string noTransactionLockTimeout, string expected)
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var options = Options(
             ("Migrator:LockTimeout", "00:00:01"),
             ("Migrator:StatementTimeout", statementTimeout),
@@ -125,7 +129,7 @@ public class MigrationEngineEdgeTests
     [Fact]
     public void AFailedScriptInATransaction_IsLoggedWithTheStatementTimeoutAsSet()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var options = Options(("Migrator:LockTimeout", "00:00:01"), ("Migrator:StatementTimeout", "00:00:02"), ("Migrator:NoTransactionLockTimeout", "00:00:20"));
 
         string log;
@@ -143,7 +147,7 @@ public class MigrationEngineEdgeTests
     {
         for (var attempt = 0; attempt < 4; attempt++)
         {
-            var database = ScratchDatabase(_fixture);
+            var database = _databases.Create();
             SqlScript[] scripts = [new(TableScript, "CREATE TABLE t (id int);")];
             using var start = new ManualResetEventSlim();
             var runs = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
@@ -162,7 +166,7 @@ public class MigrationEngineEdgeTests
     [Fact]
     public async Task AJournalHoldingTheSameScriptUnderAnotherName_IsRefused_AndSaysTheNameChanged()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("Old.Scripts." + TableScript, "CREATE TABLE t (id int);")]));
 
         string log;
@@ -184,7 +188,7 @@ public class MigrationEngineEdgeTests
     [Fact]
     public async Task ARunLeavesNoConnectionOpenToTheDatabase()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database,
         [
             new SqlScript(TableScript, "CREATE TABLE t (id int, note text);"),
@@ -203,7 +207,7 @@ public class MigrationEngineEdgeTests
     [Fact]
     public async Task ARunThatCreatesItsDatabase_LeavesNoConnectionOpenToTheServersOwnDatabase()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var name = new NpgsqlConnectionStringBuilder(database).Database;
 
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(TableScript, "CREATE TABLE t (id int);")]));

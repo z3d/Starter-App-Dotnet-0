@@ -8,7 +8,7 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public sealed class MigrationLockLossTests
+public sealed class MigrationLockLossTests : IAsyncDisposable
 {
     private const string TableScript = "0001_Expand_Table.sql";
     private const string SlowScript = "0002_Expand_Slow.sql";
@@ -18,8 +18,15 @@ public sealed class MigrationLockLossTests
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
     private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
-    public MigrationLockLossTests(ApiTestFixture fixture) => _fixture = fixture;
+    public MigrationLockLossTests(ApiTestFixture fixture)
+    {
+        _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
+    }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     private string ServerConnectionString => new NpgsqlConnectionStringBuilder(_fixture.ConnectionString) { Database = "postgres" }.ConnectionString;
 
@@ -28,7 +35,7 @@ public sealed class MigrationLockLossTests
     [InlineData(true)]
     public async Task ARunThatLosesItsLockConnectionMidScript_AppliesNothingMoreAndFails_AndASecondRunWaitsThenAppliesOnlyWhatIsLeft(bool slowScriptOutsideATransaction)
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var scripts = Scripts(slowScriptOutsideATransaction, sleepSeconds: 3);
 
         var first = RunAsync(database, FirstRun, scripts);
@@ -72,7 +79,7 @@ public sealed class MigrationLockLossTests
     [InlineData(true)]
     public async Task TwoRunsStartedAtTheSameMoment_WithNoLockLost_ApplyEveryScriptOnce_AndBothSucceed(bool slowScriptOutsideATransaction)
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var scripts = Scripts(slowScriptOutsideATransaction, sleepSeconds: 1);
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 

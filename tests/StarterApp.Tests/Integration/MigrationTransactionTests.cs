@@ -4,21 +4,23 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public class MigrationTransactionTests
+public sealed class MigrationTransactionTests : IAsyncDisposable
 {
     private static readonly MigrationSessionOptions ShortTimeouts = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
 
-    private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
     public MigrationTransactionTests(ApiTestFixture fixture)
     {
-        _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
     }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     [Fact]
     public async Task AFailingScript_LeavesTheScriptsBeforeItApplied()
     {
-        var database = ScratchDatabase();
+        var database = _databases.Create();
 
         var migrated = DatabaseMigrationEngine.MigrateDatabase(database,
         [
@@ -36,7 +38,7 @@ public class MigrationTransactionTests
     [InlineData("StarterApp.DbMigrator.Scripts.")]
     public async Task ARenamedScript_IsNotRunAgain_AndTheJournalTakesItsNewName(string prefix)
     {
-        var database = ScratchDatabase();
+        var database = _databases.Create();
         const string old = "0001_Expand_Things.sql";
         const string renamed = "0007_Expand_Things.sql";
         const string sql = "CREATE TABLE made_once (id int);";
@@ -50,7 +52,7 @@ public class MigrationTransactionTests
     [Fact]
     public async Task ANoTransactionScript_CreatesAnIndexConcurrently_BetweenTransactionalOnes()
     {
-        var database = ScratchDatabase();
+        var database = _databases.Create();
 
         var migrated = DatabaseMigrationEngine.MigrateDatabase(database,
         [
@@ -67,7 +69,7 @@ public class MigrationTransactionTests
     [Fact]
     public async Task AScriptWaitingOnALockHeldByTraffic_GivesUpAfterTheLockTimeout()
     {
-        var database = ScratchDatabase();
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("0001_Expand_Table.sql", "CREATE TABLE busy (id int);")], ShortTimeouts));
 
         await using var dataSource = NpgsqlDataSource.Create(database);
@@ -88,7 +90,7 @@ public class MigrationTransactionTests
     [Fact]
     public async Task AScriptRunningPastTheStatementTimeout_Fails()
     {
-        var database = ScratchDatabase();
+        var database = _databases.Create();
 
         var migration = Task.Run(() => DatabaseMigrationEngine.MigrateDatabase(database,
             [new SqlScript("0001_Expand_Slow.sql", "SELECT pg_sleep(20);")], ShortTimeouts));
@@ -106,9 +108,6 @@ public class MigrationTransactionTests
         Assert.Equal(new MigrationSessionOptions(TimeSpan.FromSeconds(30), TimeSpan.FromHours(1)), MigrationSessionOptions.From(configuration));
         Assert.Equal(MigrationSessionOptions.Default, MigrationSessionOptions.From(new ConfigurationBuilder().Build()));
     }
-
-    private string ScratchDatabase() =>
-        new NpgsqlConnectionStringBuilder(_fixture.MigratorConnectionString) { Database = "migration_" + Guid.NewGuid().ToString("N")[..12] }.ConnectionString;
 
     private static async Task<string[]> JournalAsync(string database)
     {

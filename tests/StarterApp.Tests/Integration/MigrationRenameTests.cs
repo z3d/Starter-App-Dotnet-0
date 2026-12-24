@@ -5,7 +5,7 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public class MigrationRenameTests
+public sealed class MigrationRenameTests : IAsyncDisposable
 {
     private const string Things = "0001_Expand_Things.sql";
     private const string Orders = "0002_Expand_Orders.sql";
@@ -14,17 +14,19 @@ public class MigrationRenameTests
     private const string ThingsSql = "CREATE TABLE things (id int);";
     private const string OrdersSql = "CREATE TABLE orders (id int);";
 
-    private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
     public MigrationRenameTests(ApiTestFixture fixture)
     {
-        _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
     }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     [Fact]
     public async Task AListOfRenamesThatFailsPartWay_LeavesTheJournalAsItWas()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(Things, ThingsSql), new SqlScript(Orders, OrdersSql)]));
         await ExecuteAsync(database, $"CREATE FUNCTION refuse_one_name() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.scriptname = '{OrdersRenamed}' THEN RAISE EXCEPTION 'refused for the test'; END IF; RETURN NEW; END $$");
         await ExecuteAsync(database, "CREATE TRIGGER refuse_one_name BEFORE UPDATE ON public.schemaversions FOR EACH ROW EXECUTE FUNCTION refuse_one_name()");
@@ -50,7 +52,7 @@ public class MigrationRenameTests
     [MemberData(nameof(ListsThatCannotBeApplied))]
     public async Task AListThatCannotBeApplied_IsRefusedBeforeAnythingRuns_AndTheLogNamesTheScript(string what, (string Old, string New)[] renames)
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         SqlScript[] build = [new(Things, ThingsSql), new(Orders, OrdersSql)];
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, build));
 
@@ -74,7 +76,7 @@ public class MigrationRenameTests
     public async Task ABareOldName_IsRenamedOnlyUnderTheNamespaceOfTheBuildsOwnScript()
     {
         const string elsewhere = "Another.Assembly.Scripts." + Things;
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("Build.Scripts." + Things, ThingsSql)]));
         await ExecuteAsync(database, $"INSERT INTO public.schemaversions (scriptname, applied) VALUES ('{elsewhere}', now())");
 
@@ -86,7 +88,7 @@ public class MigrationRenameTests
     [Fact]
     public async Task AScriptMovedToAnotherNamespace_IsRenamedByItsWholeName_AndNotRunAgain()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("Old.Scripts." + Things, ThingsSql)]));
 
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript("New.Scripts." + Things, ThingsSql)], renames: [("Old.Scripts." + Things, "New.Scripts." + Things)]));

@@ -4,11 +4,45 @@ using Serilog.Core;
 
 namespace StarterApp.Tests.Integration;
 
+internal sealed class ScratchDatabases(ApiTestFixture fixture) : IAsyncDisposable
+{
+    public const string Prefix = "migration_";
+
+    private readonly ConcurrentBag<string> _names = [];
+
+    public string Create()
+    {
+        var name = Prefix + Guid.NewGuid().ToString("N")[..12];
+        _names.Add(name);
+        return new NpgsqlConnectionStringBuilder(fixture.MigratorConnectionString) { Database = name }.ConnectionString;
+    }
+
+    // FORCE ends the sessions still connected to the database, which a plain DROP DATABASE would refuse to drop under.
+    public async ValueTask DisposeAsync()
+    {
+        await using var server = NpgsqlDataSource.Create(fixture.ConnectionString);
+        foreach (var name in _names)
+        {
+            await using var drop = server.CreateCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    public static async Task<IReadOnlyList<string>> LeftBehindAsync(string serverConnectionString)
+    {
+        await using var server = NpgsqlDataSource.Create(serverConnectionString);
+        await using var command = server.CreateCommand("SELECT datname FROM pg_database WHERE left(datname, length($1)) = $1 ORDER BY datname");
+        command.Parameters.AddWithValue(Prefix);
+        await using var reader = await command.ExecuteReaderAsync();
+        var names = new List<string>();
+        while (await reader.ReadAsync())
+            names.Add(reader.GetString(0));
+        return names;
+    }
+}
+
 internal static class MigratorTestSupport
 {
-    public static string ScratchDatabase(ApiTestFixture fixture) =>
-        new NpgsqlConnectionStringBuilder(fixture.MigratorConnectionString) { Database = "migration_" + Guid.NewGuid().ToString("N")[..12] }.ConnectionString;
-
     public static async Task<string[]> JournalAsync(string database)
     {
         await using var dataSource = NpgsqlDataSource.Create(database);

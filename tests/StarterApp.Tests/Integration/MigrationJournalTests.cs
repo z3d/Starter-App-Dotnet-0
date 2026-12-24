@@ -6,14 +6,16 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public partial class MigrationJournalTests
+public sealed partial class MigrationJournalTests : IAsyncDisposable
 {
-    private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
     public MigrationJournalTests(ApiTestFixture fixture)
     {
-        _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
     }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     [GeneratedRegex(@"^(?<prefix>.*\.)(?<number>\d{4})_(?<rest>[^.]+\.sql)$")]
     private static partial Regex EmbeddedScriptName();
@@ -23,7 +25,7 @@ public partial class MigrationJournalTests
     {
         var (scripts, last, match) = BuildScripts();
         var localName = $"{match.Groups["prefix"].Value}{match.Groups["number"].Value}_Expand_FromARenumberedLocalBranch.sql";
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, scripts.Where(script => script != last).ToList()));
         await RecordAsAppliedAsync(database, localName);
         var journalBefore = await JournalAsync(database);
@@ -51,7 +53,7 @@ public partial class MigrationJournalTests
         var (scripts, last, match) = BuildScripts();
         var aheadNumber = (int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture) + 1).ToString("D4", CultureInfo.InvariantCulture);
         var aheadName = $"{match.Groups["prefix"].Value}{aheadNumber}_Expand_FromALocalBranchAhead.sql";
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, scripts.Where(script => script != last).ToList()));
         await RecordAsAppliedAsync(database, aheadName);
 
@@ -67,7 +69,7 @@ public partial class MigrationJournalTests
         const string second = prefix + "0002_Expand_Orders.sql";
         const string sameNumber = prefix + "0001_Expand_FromAnotherBranch.sql";
         SqlScript things = new(first, "CREATE TABLE things (id int);");
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [things]));
         await RecordAsAppliedAsync(database, sameNumber);
 
@@ -86,7 +88,7 @@ public partial class MigrationJournalTests
         const string thingsSql = "CREATE TABLE IF NOT EXISTS things (id int); INSERT INTO things VALUES (1);";
         (string Old, string New)[] renames = [("0005_Expand_AddThings.sql", "0009_Expand_AddThings.sql")];
         SqlScript[] build = [new(buildsOwn0005, "CREATE TABLE orders (id int);"), new(newName, thingsSql)];
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(oldName, thingsSql)]));
 
         Assert.False(DatabaseMigrationEngine.MigrateDatabase(database, build), "without the rename listed, the journal clashes with the build on 0005 and the run is refused");

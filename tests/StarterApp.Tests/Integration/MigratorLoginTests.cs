@@ -5,17 +5,21 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public class MigratorLoginTests
+public sealed class MigratorLoginTests : IAsyncDisposable
 {
     private const string PlainScript = "0001_Expand_Plain.sql";
     private const string StoringScript = "0002_Expand_StoredSetting.sql";
 
     private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
     public MigratorLoginTests(ApiTestFixture fixture)
     {
         _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
     }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     [Fact]
     public async Task TheMigratorLogin_IsWhatAManagedServersAdministratorIs_NotASuperuser()
@@ -68,8 +72,8 @@ public class MigratorLoginTests
     public async Task AScriptThatStoresACustomSetting_IsRefusedForThePermissionOnTheParameter_AndLeavesNothingBehind(string storedOn)
     {
         var suffix = Guid.NewGuid().ToString("N")[..12];
-        var databaseName = "migrator_login_" + suffix;
-        var database = new NpgsqlConnectionStringBuilder(_fixture.MigratorConnectionString) { Database = databaseName }.ConnectionString;
+        var database = _databases.Create();
+        var databaseName = new NpgsqlConnectionStringBuilder(database).Database;
         var setting = "app.scratch_" + suffix;
         var role = "scratch_role_" + suffix;
         var storing = storedOn switch

@@ -113,6 +113,7 @@ public class TestDatabaseFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        var leftBehind = await ScratchDatabases.LeftBehindAsync(ConnectionString);
         try
         {
             await _postgresContainer.DisposeAsync();
@@ -122,6 +123,9 @@ public class TestDatabaseFixture : IAsyncLifetime
         {
             Console.WriteLine($"Error disposing PostgreSQL container: {ex}");
         }
+
+        if (leftBehind.Count > 0)
+            throw new InvalidOperationException($"The run left {leftBehind.Count} scratch database(s) on the server: {string.Join(", ", leftBehind)}. A test that needs its own database takes it from {nameof(ScratchDatabases)}, which drops it.");
     }
 
     private async Task InitializeRespawner()

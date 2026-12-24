@@ -6,23 +6,25 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public class MigrationIndexBuildTests
+public sealed class MigrationIndexBuildTests : IAsyncDisposable
 {
     private const string TableScript = "0001_Expand_Table.sql";
     private const string IndexScript = "0002_Expand_CodeIndex.sql";
     private const string AfterScript = "0003_Expand_After.sql";
 
-    private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
     public MigrationIndexBuildTests(ApiTestFixture fixture)
     {
-        _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
     }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     [Fact]
     public async Task AConcurrentBuildThatFailedPartWay_IsNeverJournalled_AndBuildsOnceTheOperatorDropsTheIndex()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         SqlScript[] scripts =
         [
             new(TableScript, "CREATE TABLE codes (code int); INSERT INTO codes VALUES (1), (1), (2);"),
@@ -58,7 +60,7 @@ public class MigrationIndexBuildTests
     [Fact]
     public async Task AnInvalidIndexLeftByHand_StopsTheRunBeforeAnyPendingScript()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         SqlScript table = new(TableScript, "CREATE TABLE codes (code int); INSERT INTO codes VALUES (1), (1);");
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [table]));
         await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(database, "CREATE UNIQUE INDEX CONCURRENTLY ix_codes_by_hand ON codes (code)"));
@@ -81,7 +83,7 @@ public class MigrationIndexBuildTests
     [Fact]
     public async Task ARunWaitingForTheMigrationLock_DoesNotHoldUpAConcurrentBuildInTheRunThatHoldsIt()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var options = Options(
             ("Migrator:LockTimeout", "00:00:02"),
             ("Migrator:StatementTimeout", "00:01:00"),
@@ -110,7 +112,7 @@ public class MigrationIndexBuildTests
     [Fact]
     public async Task AConcurrentBuild_WaitsUpToTheNoTransactionLockTimeout_PastTheLockTimeout()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var options = LongerNoTransactionWait();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(TableScript, "CREATE TABLE busy (id int, note text); INSERT INTO busy VALUES (1, 'a');")], options));
 
@@ -128,7 +130,7 @@ public class MigrationIndexBuildTests
     [Fact]
     public async Task AScriptInATransaction_StillGivesUpAfterTheLockTimeout_WhenTheNoTransactionLimitIsLonger()
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var options = LongerNoTransactionWait();
         Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(TableScript, "CREATE TABLE busy (id int);")], options));
 

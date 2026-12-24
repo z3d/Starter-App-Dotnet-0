@@ -5,14 +5,16 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public class MigrationTimeoutLimitTests
+public sealed class MigrationTimeoutLimitTests : IAsyncDisposable
 {
-    private readonly ApiTestFixture _fixture;
+    private readonly ScratchDatabases _databases;
 
     public MigrationTimeoutLimitTests(ApiTestFixture fixture)
     {
-        _fixture = fixture;
+        _databases = new ScratchDatabases(fixture);
     }
+
+    public ValueTask DisposeAsync() => _databases.DisposeAsync();
 
     [Theory]
     [InlineData("24.20:31:23.647", "00:10:00")]
@@ -20,7 +22,7 @@ public class MigrationTimeoutLimitTests
     [InlineData("00:15:00", "24.20:31:23.647")]
     public async Task TheLongestAcceptedTimeouts_RunBothKindsOfScript(string statementTimeout, string noTransactionLockTimeout)
     {
-        var database = ScratchDatabase(_fixture);
+        var database = _databases.Create();
         var options = Options(
             ("Migrator:LockTimeout", "24.20:31:23.647"),
             ("Migrator:StatementTimeout", statementTimeout),
