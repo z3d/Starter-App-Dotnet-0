@@ -6,6 +6,12 @@ public sealed record MigrationSessionOptions(TimeSpan LockTimeout, TimeSpan Stat
 {
     private static readonly TimeSpan DefaultNoTransactionLockTimeout = TimeSpan.FromMinutes(10);
 
+    public TimeSpan LockTimeout { get; init; } = InRange(LockTimeout, nameof(LockTimeout));
+
+    public TimeSpan StatementTimeout { get; init; } = InRange(StatementTimeout, nameof(StatementTimeout));
+
+    public TimeSpan NoTransactionLockTimeout { get; init; } = InRange(NoTransactionLockTimeout, nameof(NoTransactionLockTimeout));
+
     public MigrationSessionOptions(TimeSpan lockTimeout, TimeSpan statementTimeout)
         : this(lockTimeout, statementTimeout, DefaultNoTransactionLockTimeout)
     {
@@ -24,9 +30,15 @@ public sealed record MigrationSessionOptions(TimeSpan LockTimeout, TimeSpan Stat
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
 
-        // PostgreSQL reads a timeout under a millisecond as 0, no limit, and refuses one over int.MaxValue milliseconds.
-        return TimeSpan.TryParse(value, CultureInfo.InvariantCulture, out var parsed) && parsed >= TimeSpan.FromMilliseconds(1) && parsed.TotalMilliseconds <= int.MaxValue
+        // A bare number parses as days, so "5" would be a five-day wait.
+        return value.Contains(':', StringComparison.Ordinal) && TimeSpan.TryParse(value, CultureInfo.InvariantCulture, out var parsed) && IsInRange(parsed)
             ? parsed
-            : throw new InvalidOperationException($"{key} must be a time span from 1 millisecond to about 24 days, such as 00:00:05, not '{value}'.");
+            : throw new InvalidOperationException($"{key} must be a time span from 1 millisecond to about 24 days, written with colons such as 00:00:05, not '{value}'.");
     }
+
+    // PostgreSQL reads a timeout under a millisecond as 0, no limit, and refuses one over int.MaxValue milliseconds.
+    private static bool IsInRange(TimeSpan value) => value >= TimeSpan.FromMilliseconds(1) && value.TotalMilliseconds <= int.MaxValue;
+
+    private static TimeSpan InRange(TimeSpan value, string name) =>
+        IsInRange(value) ? value : throw new ArgumentOutOfRangeException(name, value, "A migration timeout must be from 1 millisecond to int.MaxValue milliseconds.");
 }
