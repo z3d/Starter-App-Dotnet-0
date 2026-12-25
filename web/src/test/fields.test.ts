@@ -75,7 +75,26 @@ function part(node: ts.Node): ts.Node {
   return outer
 }
 
-function problems(file: string, text: string): string[] {
+// The components that keep something of their own (what was typed, a refusal, an answer), or that show one that does.
+function keepers(...texts: string[]): string[] {
+  const parts = new Map<string, string>()
+  for (const text of texts)
+    for (const node of ts.createSourceFile('any.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements)
+      if (ts.isFunctionDeclaration(node) && node.name && node.body) parts.set(node.name.text, node.body.getText())
+  const keep = new Set(
+    [...parts]
+      .filter(([, body]) => /\b(useState|useRef|useReducer|useMutation|useSentOnce)\b[^(\n]*\(/.test(body))
+      .map(([name]) => name),
+  )
+  for (let before = -1; before !== keep.size;) {
+    before = keep.size
+    for (const [name, body] of parts)
+      if (!keep.has(name) && [...body.matchAll(/<([A-Z]\w*)/g)].some(([, tag]) => keep.has(tag!))) keep.add(name)
+  }
+  return [...keep]
+}
+
+function problems(file: string, text: string, keeping: readonly string[] = keepers(text)): string[] {
   const page = !file.startsWith('src/components/') && !file.startsWith('src/lib/')
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const found = new Set<string>()
@@ -183,6 +202,31 @@ function problems(file: string, text: string): string[] {
         found.add(`${file} · ${node.parent.name.getText()} · an empty box is sent as zero: amountSent`)
     }
 
+    // One record's panel, given another record: what was typed about the first is still in it.
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText()
+      const about = node.attributes.properties.find(
+        (p): p is ts.JsxAttribute =>
+          ts.isJsxAttribute(p) &&
+          /^(id|\w+Id)$/.test(p.name.getText()) &&
+          !/^(testId|formId|listId|noteId|labelId)$/.test(p.name.getText()) &&
+          !!p.initializer &&
+          ts.isJsxExpression(p.initializer),
+      )
+      const id = about && (about.initializer as ts.JsxExpression).expression!.getText()
+      const aLabel = !!id && new RegExp(`\\b${id} = (useId\\(|\`)`).test(text)
+      // Handed on from this part's own caller, who is the one to give the key.
+      let owner: ts.Node = node
+      while (owner.parent && !ts.isFunctionDeclaration(owner)) owner = owner.parent
+      const handedOn =
+        !!id &&
+        ts.isFunctionDeclaration(owner) &&
+        owner.parameters.some((p) => new RegExp(`\\b${id}\\b`).test(p.name.getText()))
+      if (id && !aLabel && !handedOn && /^[\w.!]+$/.test(id) && keeping.includes(tag) && !attribute(node, 'key')) {
+        found.add(`${file} · <${tag}> · keeps what was typed for the last one: give it key={${id}}`)
+      }
+    }
+
     // A name typed to find somebody, kept in the browser's history by the page's address.
     if (ts.isJsxAttribute(node) && /^(search|value)$/.test(node.name.getText()) && node.initializer) {
       const box = node.parent.parent as Jsx
@@ -230,7 +274,10 @@ function problems(file: string, text: string): string[] {
 
 describe('forms', () => {
   it('fill in what is known, bring up the right keyboard, and act only on what is on the screen', () => {
-    const found = files('src').flatMap((file) => problems(file.replaceAll('\\', '/'), readFileSync(file, 'utf8')))
+    const pages = files('src').map((file) => [file.replaceAll('\\', '/'), readFileSync(file, 'utf8')] as const)
+    // The shared controls keep a little too (an open list, a question asked), which is about nobody.
+    const keeping = keepers(...pages.filter(([file]) => !file.startsWith('src/components/')).map(([, text]) => text))
+    const found = pages.flatMap(([file, text]) => problems(file, text, keeping))
     const listed = Object.entries(notYet)
 
     expect(found.filter((problem) => !(problem in notYet))).toEqual([])
@@ -330,6 +377,18 @@ describe('forms', () => {
       [
         'page.tsx · amount · an empty box is sent as zero: amountSent',
         'page.tsx · fee · an empty box is sent as zero: amountSent',
+      ],
+    ],
+    [
+      'a panel that keeps what was typed about the record before it',
+      `function Loan({ id }) { const [amount, setAmount] = useState(''); return <Pay amount={amount} loanId={id} /> }
+       function Pay({ loanId }) { const pay = useMutation({ mutationFn: () => send(loanId) }); return null }
+       function Name({ id }) { return <p>{id}</p> }
+       function Outer({ id }) { return <section><Pay key={id} loanId={id} /></section> }
+       const P = () => <><Loan id={selected} /><Loan key={selected} id={selected} /><Name id={selected} /><Outer id={selected} /><Input id="x" /></>`,
+      [
+        'page.tsx · <Loan> · keeps what was typed for the last one: give it key={selected}',
+        'page.tsx · <Outer> · keeps what was typed for the last one: give it key={selected}',
       ],
     ],
     [
