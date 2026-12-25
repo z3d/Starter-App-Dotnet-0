@@ -190,7 +190,7 @@ public class HousekeepingConventionTests : ConventionTestBase
 
         Assert.True(failures.Count == 0,
             "Enum.TryParse and Enum.Parse read a number, a number in a string and a comma list, OR'd into one value, as well as a name. " +
-            "Read an enum from text with EnumNamesMiddleware.TryReadName:\n" + string.Join("\n", failures));
+            "Read an enum from text with EnumName.Read (a name in any case), EnumName.ReadExact or EnumName.TryReadExact (the name as written), or EnumNamesMiddleware.TryReadName:\n" + string.Join("\n", failures));
     }
 
     [Fact]

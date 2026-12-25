@@ -31,7 +31,8 @@ public sealed class MutationScriptTests : IDisposable
             mkdir -p "$out"
             name=$(basename "$out")
             count() { local v="$1_$( [ "$name" = Modules ] && echo MODULES || echo PROJECT )"; echo "${!v:-0}"; }
-            mutants=$(for _ in $(seq 1 "$(count KILLED)"); do echo '{"status":"Killed"}'; done; for _ in $(seq 1 "$(count SURVIVED)"); do echo '{"status":"Survived"}'; done)
+            each() { local i; for ((i = 0; i < $1; i++)); do echo "{\"status\":\"$2\"}"; done; }
+            mutants=$(each "$(count KILLED)" Killed; each "$(count SURVIVED)" Survived)
             echo "{\"files\":{\"a.cs\":{\"mutants\":[$(paste -sd, - <<< "$mutants")]}}}" > "$out/mutation-report.json"
             echo "ran $name"
             """.Replace("\r\n", "\n", StringComparison.Ordinal));
