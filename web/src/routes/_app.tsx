@@ -2,6 +2,7 @@ import { createFileRoute, Outlet } from '@tanstack/react-router'
 import { AppShell } from '@/components/app-shell'
 import { FullPageStatus } from '@/components/full-page-status'
 import { SignInChoice } from '@/components/sign-in-choice'
+import { UnsavedQuestion } from '@/components/unsaved-question'
 import { useSession } from '@/lib/session'
 
 // Every authenticated screen lives under this pathless layout route. A visitor with no session is
@@ -28,6 +29,7 @@ function AuthenticatedLayout() {
   return (
     <AppShell>
       <Outlet />
+      <UnsavedQuestion />
     </AppShell>
   )
 }

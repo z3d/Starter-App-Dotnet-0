@@ -1,14 +1,23 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { ConfirmButton } from '@/components/ui/confirm'
 import { Checkbox, Field, Input } from '@/components/ui/field'
 import { HeroFigure, SplitBar, Statement } from '@/components/ui/figures'
+import { Form } from '@/components/ui/form'
 import { Card, EmptyState, PageHeader } from '@/components/ui/primitives'
 import { Queue, QueueRow, Waited } from '@/components/ui/queue'
+import { type PickedRecord, RecordPicker } from '@/components/ui/record-picker'
+import { DigitsInput, MoneyInput } from '@/components/ui/typed-input'
 import { ApiError, call, client } from '@/lib/api'
 import { money } from '@/lib/format'
+import { everyPage } from '@/lib/paged'
 import { resourceScopes, signInWithScopes } from '@/lib/auth'
 import { useSession } from '@/lib/session'
 import type { Full, Schemas } from '@/lib/types'
+import { Customers } from './Customers'
+import { asPicked, findCustomers, NewCustomer } from './customer'
 
 // A derived project removes this folder with the sample domain (docs/DERIVATION-PRUNING.md).
 // It drives the Customer/Product/Order sample and shows what the API answers, so the identity
@@ -36,30 +45,40 @@ function Result({ step, outcome }: { step: string; outcome: Outcome | null }) {
   )
 }
 
-// Runs one typed call and keeps what the API answered, success or problem, for the page to show.
-async function send<T>(method: string, path: string, run: () => Promise<T>): Promise<[Outcome, T | null]> {
+// Runs one typed call and keeps what the API answered, success or problem, for the page to show; a refusal goes on to the form.
+async function send<T>(
+  method: string,
+  path: string,
+  keep: (outcome: Outcome) => void,
+  run: () => Promise<T>,
+): Promise<T> {
   try {
     const data = await run()
-    return [{ method, path, status: method === 'POST' ? 201 : 200, body: data }, data]
+    keep({ method, path, status: method === 'POST' ? 201 : 200, body: data })
+    return data
   } catch (error) {
-    if (error instanceof ApiError) return [{ method, path, status: error.status, body: error.problem ?? null }, null]
+    if (error instanceof ApiError) keep({ method, path, status: error.status, body: error.problem ?? null })
     throw error
   }
 }
 
 export function SamplePage() {
   const { session, scopes: granted } = useSession()
+  const queryClient = useQueryClient()
   const [scopes, setScopes] = useState<string[]>(resourceScopes.filter((s) => granted.includes(s)))
 
   const [productName, setProductName] = useState(`Demo Widget ${suffix.toUpperCase()}`)
   const [price, setPrice] = useState('199.99')
   const [stock, setStock] = useState('10')
-  const [product, setProduct] = useState<Full<Schemas['ProductDto']> | null>(null)
+  const [product, setProduct] = useState<PickedRecord | null>(null)
   const [productOutcome, setProductOutcome] = useState<Outcome | null>(null)
+  const products = useQuery({
+    queryKey: ['products', 'every'],
+    queryFn: () =>
+      everyPage((page) => call(client.GET('/api/v1/products', { params: { query: { page, pageSize: 100 } } }))),
+  })
 
-  const [customerName, setCustomerName] = useState('Demo Customer')
-  const [email, setEmail] = useState(`demo.${suffix}@example.test`)
-  const [customer, setCustomer] = useState<Full<Schemas['CustomerDto']> | null>(null)
+  const [customer, setCustomer] = useState<PickedRecord | null>(null)
   const [customerOutcome, setCustomerOutcome] = useState<Outcome | null>(null)
 
   const [quantity, setQuantity] = useState('1')
@@ -74,52 +93,46 @@ export function SamplePage() {
       currency: 'AUD',
       stock: Number(stock),
     }
-    const [outcome, data] = await send('POST', '/api/v1/products', () =>
+    const made = await send('POST', '/api/v1/products', setProductOutcome, () =>
       call(client.POST('/api/v1/products', { body })),
     )
-    setProductOutcome(outcome)
-    setProduct(data)
-  }
-
-  const createCustomer = async () => {
-    const body: Schemas['CreateCustomerCommand'] = { name: customerName, email }
-    const [outcome, data] = await send('POST', '/api/v1/customers', () =>
-      call(client.POST('/api/v1/customers', { body })),
-    )
-    setCustomerOutcome(outcome)
-    setCustomer(data)
+    setProduct({ id: String(made.id), label: made.name })
+    void queryClient.invalidateQueries({ queryKey: ['products'] })
   }
 
   const placeOrder = async () => {
-    if (!product || !customer) return
     const body: Schemas['CreateOrderCommand'] = {
-      customerId: customer.id,
-      items: [{ productId: product.id, quantity: Number(quantity) }],
+      customerId: Number(customer!.id),
+      items: [{ productId: Number(product!.id), quantity: Number(quantity) }],
     }
-    const [outcome, data] = await send('POST', '/api/v1/orders', () => call(client.POST('/api/v1/orders', { body })))
-    setOrderOutcome(outcome)
-    setOrder(data)
+    setOrder(await send('POST', '/api/v1/orders', setOrderOutcome, () => call(client.POST('/api/v1/orders', { body }))))
   }
 
-  const confirmOrder = async () => {
-    if (!order) return
-    const [put] = await send('PUT', `/api/v1/orders/${order.id}/status`, () =>
+  const readOrder = async (id: string) =>
+    setOrder(
+      await send('GET', `/api/v1/orders/${id}`, setOrderOutcome, () =>
+        call(client.GET('/api/v1/orders/{id}', { params: { path: { id } } })),
+      ),
+    )
+
+  const confirmOrder = async (id: string) => {
+    await send('PUT', `/api/v1/orders/${id}/status`, setOrderOutcome, () =>
       call(
         client.PUT('/api/v1/orders/{id}/status', {
-          params: { path: { id: order.id } },
-          body: { orderId: order.id, status: 'Confirmed' },
+          params: { path: { id } },
+          body: { orderId: id, status: 'Confirmed' },
         }),
       ),
     )
-    if (put.status >= 400) {
-      setOrderOutcome(put)
-      return
-    }
-    const [read, data] = await send('GET', `/api/v1/orders/${order.id}`, () =>
-      call(client.GET('/api/v1/orders/{id}', { params: { path: { id: order.id } } })),
+    await readOrder(id)
+  }
+
+  const cancelOrder = async (id: string) => {
+    await send('POST', `/api/v1/orders/${id}/cancel`, setOrderOutcome, () =>
+      call(client.POST('/api/v1/orders/{id}/cancel', { params: { path: { id } } })),
     )
-    setOrderOutcome(read)
-    setOrder(data ?? order)
+    toast.success('Order cancelled')
+    await readOrder(id)
   }
 
   return (
@@ -172,41 +185,52 @@ export function SamplePage() {
         <p className="mt-1 text-sm text-ink-secondary">
           A synchronous write: validate, one EF Core insert, 201 with the new id. Needs products:write and mfa.
         </p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Field label="Name">
-            <Input data-testid="product-name" value={productName} onChange={(e) => setProductName(e.target.value)} />
-          </Field>
-          <Field label="Price (AUD)">
-            <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" />
-          </Field>
-          <Field label="Stock">
-            <Input value={stock} onChange={(e) => setStock(e.target.value)} inputMode="numeric" />
-          </Field>
-        </div>
-        <Button className="mt-3" variant="accent" onClick={() => void createProduct()}>
-          Create the product
-        </Button>
+        <Form
+          className="mt-3"
+          focusFirst={false}
+          tone="accent"
+          values={{ name: productName, price, stock }}
+          problems={{
+            name: !productName.trim() && 'Give the product a name.',
+            price: !price && 'Give the price, such as 199.99.',
+            stock: !stock && 'Say how many there are, or 0.',
+          }}
+          onSubmit={createProduct}
+          action="Create the product"
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Name" name="name">
+              <Input data-testid="product-name" value={productName} onChange={(e) => setProductName(e.target.value)} />
+            </Field>
+            <Field label="Price (AUD)" name="price">
+              <MoneyInput value={price} onValueChange={setPrice} />
+            </Field>
+            <Field label="Stock" name="stock">
+              <DigitsInput value={stock} onValueChange={setStock} />
+            </Field>
+          </div>
+        </Form>
         <Result step="product" outcome={productOutcome} />
       </Card>
 
       <Card className="p-5">
         <h2 className="font-display text-xl">A customer</h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          The other synchronous write; the email is the natural key, so the page randomises it per load.
+          The other synchronous write; the email is the natural key, so the page randomises it per load. The same form
+          opens from the order below when the customer is not there yet.
         </p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Field label="Name">
-            <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-          </Field>
-          <Field label="Email">
-            <Input autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" />
-          </Field>
-        </div>
-        <Button className="mt-3" variant="accent" onClick={() => void createCustomer()}>
-          Create the customer
-        </Button>
+        <NewCustomer
+          className="mt-3"
+          focusFirst={false}
+          name="Demo Customer"
+          email={`demo.${suffix}@example.test`}
+          send={(run) => send('POST', '/api/v1/customers', setCustomerOutcome, run)}
+          made={(created) => setCustomer(asPicked(created))}
+        />
         <Result step="customer" outcome={customerOutcome} />
       </Card>
+
+      <Customers />
 
       <Card className="p-5">
         <h2 className="font-display text-xl">An order</h2>
@@ -215,23 +239,58 @@ export function SamplePage() {
           the Functions consume it. Confirming it raises OrderStatusChanged the same way. Needs orders:write: sign in
           again without it to see the API refuse the order from the token alone.
         </p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Field label="Quantity">
-            <Input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" />
-          </Field>
-        </div>
-        <div className="mt-3 flex gap-2">
-          <Button variant="accent" onClick={() => void placeOrder()} disabled={!product || !customer}>
-            Place the order
-          </Button>
-          <Button onClick={() => void confirmOrder()} disabled={!order}>
-            Confirm the order
-          </Button>
-        </div>
+        <Form
+          className="mt-3"
+          focusFirst={false}
+          tone="accent"
+          values={{ customerId: customer?.id, productId: product?.id, quantity }}
+          problems={{
+            customerId: !customer && 'Choose the customer, or add them.',
+            productId: !product && 'Choose the product.',
+            quantity: !Number(quantity) && 'Say how many.',
+          }}
+          onSubmit={placeOrder}
+          action="Place the order"
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <RecordPicker
+              label="Customer"
+              name="customerId"
+              value={customer}
+              onChange={setCustomer}
+              search={findCustomers}
+              queryKey={['customers']}
+              hint="Any part of the name or email"
+              add={{
+                label: 'Add a customer',
+                form: (typed, made, cancel) => (
+                  <NewCustomer name={typed} made={(created) => made(asPicked(created))} onCancel={cancel} />
+                ),
+              }}
+            />
+            <RecordPicker
+              label="Product"
+              name="productId"
+              value={product}
+              onChange={setProduct}
+              records={{
+                data: products.data?.map((p) => ({
+                  id: String(p.id),
+                  label: p.name,
+                  detail: `${money(p.priceAmount, { cents: true })} · ${p.stock} in stock`,
+                })),
+                error: products.error,
+              }}
+            />
+            <Field label="Quantity" name="quantity">
+              <DigitsInput value={quantity} onValueChange={setQuantity} />
+            </Field>
+          </div>
+        </Form>
         {order?.status === 'Pending' ? (
           <Queue className="mt-3" data-testid="order-queue">
             <QueueRow
-              title={`Order for ${customer?.name ?? 'the customer'}`}
+              title={`Order for ${customer?.label ?? 'the customer'}`}
               detail={`${String(order.items.length)} line${order.items.length === 1 ? '' : 's'}`}
               aside={money(order.totalIncludingGst, { cents: true })}
               next="Confirm the order"
@@ -239,6 +298,23 @@ export function SamplePage() {
               waited={<Waited days={0} />}
             />
           </Queue>
+        ) : null}
+        {order && order.status !== 'Cancelled' ? (
+          <div className="mt-3 flex justify-end gap-2">
+            {order.status === 'Pending' ? (
+              <Button onClick={() => void confirmOrder(order.id)}>Confirm the order</Button>
+            ) : null}
+            <ConfirmButton
+              who={customer?.label ?? 'The customer'}
+              amount={money(order.totalIncludingGst, { cents: true })}
+              consequence="The order stops here. A cancelled order cannot be opened again; place a new one."
+              action="Cancel the order"
+              keep="Keep the order"
+              onConfirm={() => cancelOrder(order.id)}
+            >
+              Cancel the order
+            </ConfirmButton>
+          </div>
         ) : null}
         <div className="mt-3">
           {order ? (

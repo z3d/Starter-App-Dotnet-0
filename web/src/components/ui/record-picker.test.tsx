@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { type PickedRecord, RecordPicker } from './record-picker'
 
@@ -18,11 +18,13 @@ function Form({
   chooseOnly,
   onSubmit = () => {},
   onPicked = () => {},
+  add,
 }: {
   search?: (text: string) => Promise<{ data: PickedRecord[]; hasMore?: boolean }>
   chooseOnly?: boolean
   onSubmit?: () => void
   onPicked?: (record: PickedRecord | null) => void
+  add?: ComponentProps<typeof RecordPicker>['add']
 }) {
   const [who, setWho] = useState<PickedRecord | null>(null)
   return (
@@ -43,6 +45,7 @@ function Form({
           search={search}
           queryKey={['people']}
           chooseOnly={chooseOnly}
+          add={add}
         />
         <output>{who?.id ?? 'nobody'}</output>
         <button type="submit">Go</button>
@@ -126,5 +129,43 @@ describe('RecordPicker', () => {
     await userEvent.click(box())
     expect(await screen.findAllByRole('option')).toHaveLength(3)
     expect(onPicked).not.toHaveBeenCalled()
+  })
+
+  it('offers to add one only once the list has answered, and adds nobody on an early Enter', async () => {
+    let answer = (_: { data: PickedRecord[] }) => {}
+    render(
+      <Form
+        search={() => new Promise((resolve) => (answer = resolve))}
+        add={{ label: 'Add a customer', form: (typed) => <p>New: {typed}</p> }}
+      />,
+    )
+    await userEvent.type(box(), 'Sam{Enter}')
+    expect(screen.queryByRole('option')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await waitFor(() => {
+      answer({ data: [] })
+      expect(screen.getByRole('option', { name: 'Add a customer: “Sam”' })).toBeInTheDocument()
+    })
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByText('New: Sam')).toBeInTheDocument()
+  })
+
+  it('chooses from a list the page holds by any word of it, and says when that list could not be read', async () => {
+    const [who, onChange] = [null, vi.fn()]
+    const picker = (records: ComponentProps<typeof RecordPicker>['records']) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <RecordPicker label="Customer" value={who} onChange={onChange} records={records} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(picker({ data: people, error: null }))
+    await userEvent.type(box(), 'cairns berl')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    await userEvent.keyboard('{Enter}')
+    expect(onChange).toHaveBeenCalledWith(people[1])
+
+    rerender(picker({ data: undefined, error: new Error('500') }))
+    await userEvent.click(box())
+    expect(screen.getAllByText('The list could not be read.').length).toBeGreaterThan(0)
   })
 })

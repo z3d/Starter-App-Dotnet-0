@@ -4,6 +4,7 @@ public class GetCustomersQuery : IQuery<IEnumerable<CustomerReadModel>>, IOwnerS
 {
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 50;
+    public string? Search { get; set; }
 }
 
 public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, IEnumerable<CustomerReadModel>>
@@ -36,13 +37,14 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, IEnum
             FROM customers
             WHERE owner_subject = @OwnerSubject
               AND tenant_id = @TenantId
+              AND (@Search::text IS NULL OR strpos(lower(name || ' ' || email), lower(@Search)) > 0)
             ORDER BY id
             LIMIT @FetchSize OFFSET @Offset";
 
         return await PostgresRetryPolicy.ExecuteAsync(
             ct => _connection.QueryAsync<CustomerReadModel>(
                 new CommandDefinition(sqlQuery,
-                    new { ownerScope.OwnerSubject, ownerScope.TenantId, Offset = offset, FetchSize = query.PageSize + 1 },
+                    new { ownerScope.OwnerSubject, ownerScope.TenantId, Search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim(), Offset = offset, FetchSize = query.PageSize + 1 },
                     cancellationToken: ct)),
             cancellationToken);
     }

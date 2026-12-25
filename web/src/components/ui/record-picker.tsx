@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Dialog } from './dialog'
 import { Input } from './field'
+import { useFormError } from './form-errors'
 
 export interface PickedRecord {
   id: string
@@ -15,16 +17,27 @@ export interface RecordMatches {
   hasMore?: boolean
 }
 
+function matching(records: PickedRecord[], text: string): PickedRecord[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  return records.filter((record) => {
+    const said = `${record.label} ${record.detail ?? ''}`.toLowerCase()
+    return words.every((word) => said.includes(word))
+  })
+}
+
 // Finding a record by typing part of its name or number, and choosing it. Nothing is chosen until the person chooses it, and changing the
 // text undoes the choice: a form can never act on the first match nobody saw, or on the one that was there before.
+// The records are searched for (`search` and `queryKey`), or are a list the page holds whole (`records`).
 export function RecordPicker({
   label,
   value,
   onChange,
   search,
-  queryKey,
+  queryKey = [],
+  records,
+  add,
   hint,
-  error,
+  error: given,
   chooseOnly = false,
   emptyText = 'Nobody and nothing by that name',
   ...input
@@ -32,8 +45,12 @@ export function RecordPicker({
   label: ReactNode
   value: PickedRecord | null
   onChange: (record: PickedRecord | null) => void
-  search: (text: string) => Promise<RecordMatches>
-  queryKey: readonly unknown[]
+  search?: (text: string) => Promise<RecordMatches>
+  queryKey?: readonly unknown[]
+  records?: { data: PickedRecord[] | undefined; error: unknown }
+  // Making the one that is not there yet, without leaving the form: the last choice in the list, opening `form` over it. What is made is
+  // handed to `made`, and is chosen.
+  add?: { label: string; form: (typed: string, made: (record: PickedRecord) => void, cancel: () => void) => ReactNode }
   hint?: string
   error?: string
   // When there is only one to choose from, it is chosen.
@@ -51,6 +68,9 @@ export function RecordPicker({
   const [asked, setAsked] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [adding, setAdding] = useState<string | null>(null)
+  const told = useFormError(input.name)
+  const error = given ?? told
 
   useEffect(() => {
     const wait = setTimeout(() => setAsked(text.trim()), 200)
@@ -59,13 +79,22 @@ export function RecordPicker({
 
   const found = useQuery({
     queryKey: [...queryKey, 'picker', asked],
-    enabled: open || chooseOnly,
-    queryFn: () => search(asked),
+    enabled: !!search && (open || chooseOnly),
+    queryFn: () => search!(asked),
   })
+  const failed = records ? !records.data && !!records.error : !!found.error
   // Only the answer to the text now in the box can be chosen from.
-  const matches = asked === text.trim() ? found.data : undefined
+  const matches: RecordMatches | undefined = records
+    ? records.data && { data: matching(records.data, text) }
+    : asked === text.trim()
+      ? found.data
+      : undefined
   const options = matches?.data ?? []
-  const only = chooseOnly && asked === '' && !matches?.hasMore && options.length === 1 ? options[0] : undefined
+  // Offered once the list has answered, so nobody adds the one that was about to appear.
+  const addAt = add && matches ? options.length : -1
+  const choices = options.length + (addAt >= 0 ? 1 : 0)
+  const only =
+    chooseOnly && (records || asked === '') && !matches?.hasMore && options.length === 1 ? options[0] : undefined
 
   useEffect(() => {
     if (only && !value && text === '') onChange(only)
@@ -77,29 +106,34 @@ export function RecordPicker({
     setOpen(false)
   }
 
+  const startAdding = () => {
+    setOpen(false)
+    setAdding(text.trim())
+  }
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (!open) setOpen(true)
-      else if (options.length > 0)
-        setActive((active + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length)
+      else if (choices > 0) setActive((active + (event.key === 'ArrowDown' ? 1 : choices - 1)) % choices)
     } else if (event.key === 'Enter' && open) {
       // Enter with the list open is an answer to the list, never to the form behind it.
       event.preventDefault()
       const record = options[active]
       if (record) choose(record)
+      else if (active === addAt) startAdding()
     } else if (event.key === 'Escape' && open) {
       event.stopPropagation()
       setOpen(false)
     }
   }
 
-  const unfinished = !open && !value && text.trim() !== ''
+  const unfinished = !open && adding === null && !value && text.trim() !== ''
   const problem = error ?? (unfinished ? 'Choose one from the list.' : undefined)
   const listId = `${id}-list`
   const status = !open
     ? ''
-    : found.error
+    : failed
       ? 'The list could not be read.'
       : !matches
         ? 'Looking…'
@@ -110,8 +144,8 @@ export function RecordPicker({
             : `${options.length} to choose from`
 
   return (
-    <div className="relative space-y-1.5 text-sm">
-      <label htmlFor={id} className="block font-medium text-ink">
+    <div className="relative space-y-1.5 text-sm" data-field={input.name}>
+      <label htmlFor={id} className="font-medium text-ink">
         {label}
       </label>
       <Input
@@ -125,7 +159,7 @@ export function RecordPicker({
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
+        aria-activedescendant={open && active < choices ? `${listId}-${active}` : undefined}
         aria-invalid={problem ? true : undefined}
         aria-describedby={`${id}-note`}
         value={value ? value.label : text}
@@ -159,6 +193,22 @@ export function RecordPicker({
                 {record.detail ? <span className="block text-xs text-ink-tertiary tnum">{record.detail}</span> : null}
               </li>
             ))}
+            {add && addAt >= 0 ? (
+              <li
+                id={`${listId}-${addAt}`}
+                role="option"
+                aria-selected={active === addAt}
+                className={cn(
+                  'cursor-pointer rounded-md px-2 py-2 font-medium text-accent-strong',
+                  active === addAt && 'bg-surface-sunken',
+                )}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActive(addAt)}
+                onClick={startAdding}
+              >
+                {text.trim() ? `${add.label}: “${text.trim()}”` : add.label}
+              </li>
+            ) : null}
           </ul>
           <p className="border-t border-line px-3 py-2 text-xs text-ink-tertiary">{status}</p>
         </div>
@@ -169,6 +219,20 @@ export function RecordPicker({
       <span role="status" className="sr-only">
         {status}
       </span>
+      {add ? (
+        <Dialog open={adding !== null} onOpenChange={() => setAdding(null)} title={add.label}>
+          {adding === null
+            ? null
+            : add.form(
+                adding,
+                (record) => {
+                  choose(record)
+                  setAdding(null)
+                },
+                () => setAdding(null),
+              )}
+        </Dialog>
+      ) : null}
     </div>
   )
 }

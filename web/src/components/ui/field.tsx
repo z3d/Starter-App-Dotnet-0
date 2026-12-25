@@ -1,21 +1,28 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { Children, cloneElement, type ComponentProps, isValidElement, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { useFormError } from './form-errors'
 
 export function Field({
   label,
-  error,
+  error: given,
   children,
   hint,
+  name,
 }: {
   label: string
   error?: string
   hint?: string
+  // The box's name in the Form around it, which then says here what is wrong with it.
+  name?: string
   children: ReactNode
 }) {
+  const told = useFormError(name)
+  const error = given ?? told
+  const box = Children.count(children) === 1 && isValidElement<{ 'aria-invalid'?: boolean }>(children) ? children : null
   return (
-    <label className="block space-y-1.5 text-sm">
+    <label className="block space-y-1.5 text-sm" data-field={name}>
       <span className="font-medium text-ink">{label}</span>
-      {children}
+      {box && error ? cloneElement(box, { 'aria-invalid': true }) : children}
       {hint && !error ? <span className="block text-xs text-ink-tertiary">{hint}</span> : null}
       {error ? (
         <span role="alert" className="block text-xs text-negative">

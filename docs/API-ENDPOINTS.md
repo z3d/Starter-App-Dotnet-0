@@ -68,7 +68,7 @@ Base path: `/api/v1/customers`
 
 | Method | Endpoint | Scope | MFA | Response |
 |--------|----------|-------|-----|----------|
-| `GET` | `/api/v1/customers?page=1&pageSize=50` | `customers:read` | No | `200 OK` with `PagedResponse<CustomerReadModel>` |
+| `GET` | `/api/v1/customers?page=1&pageSize=50&search=demo` | `customers:read` | No | `200 OK` with `PagedResponse<CustomerReadModel>` |
 | `GET` | `/api/v1/customers/{id}` | `customers:read` | No | `200 OK` or `404 Not Found` |
 | `POST` | `/api/v1/customers` | `customers:write` | Yes | `201 Created` |
 | `PUT` | `/api/v1/customers/{id}` | `customers:write` | Yes | `204 No Content` |

@@ -46,6 +46,23 @@ public class CustomerApiTests : IAsyncLifetime
         Assert.Equal(command.Email, updated.Email);
     }
 
+    [Theory]
+    [InlineData("berley", new[] { "Kim Berley", "Pat Berley" })]
+    [InlineData(" KIM ", new[] { "Kim Berley" })]
+    [InlineData("pat@", new[] { "Pat Berley" })]
+    [InlineData("%", new string[0])]
+    [InlineData("", new[] { "Kim Berley", "Pat Berley", "Sam Banksia" })]
+    public async Task GetCustomers_WithSearch_ShouldFindAnyPartOfTheNameOrEmail(string search, string[] expected)
+    {
+        await CreateCustomerAsync("Kim Berley", "kim@example.com");
+        await CreateCustomerAsync("Pat Berley", "pat@example.com");
+        await CreateCustomerAsync("Sam Banksia", "sam@example.com");
+
+        var found = await _fixture.Client.GetFromJsonAsync<PagedResponse<CustomerReadModel>>($"/api/v1/customers?search={Uri.EscapeDataString(search)}");
+
+        Assert.Equal(expected, found!.Data.Select(customer => customer.Name));
+    }
+
     [Fact]
     public async Task UpdateCustomer_WithMismatchedIds_ShouldReturnBadRequest()
     {

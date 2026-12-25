@@ -5,7 +5,8 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { notYet } from './fields-not-yet'
 
-// What a form owes the person filling it in, read from the source of every page.
+// What a page owes the person working on it, read from the source of every page. The shared controls under src/components hold the form
+// and list rules themselves, with tests of their own, so those rules read everything else.
 
 // About a person or an account: the browser is told which it is ("email", "postal-code"), or told "off" where the next person at the
 // counter would be offered it. Staff typing somebody else's address want "off"; a person's own form wants the token.
@@ -14,6 +15,9 @@ const personal =
 const numeric = /\b(amount|bsb|account number|postcode|abn|acn|tax file number|phone|mobile)\b/i
 // Words, though the label holds one of the above.
 const notABox = /\b(reason|why|note|kind|type|evidence|history)\b/i
+const anId = /\b(ids?|uuid|guid|identifier)\b/i
+// What cannot be taken back, or takes something back that somebody has been told: the last word of its route.
+const undoes = /\/(void|cancel|cancellation|reversal|reverse|withdraw|withdrawal|revoke|revocation)$/
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -34,6 +38,20 @@ const words = (tag: Jsx, name: string) => {
   return inner && ts.isStringLiteralLike(inner) ? inner.text : undefined
 }
 
+const said = (tag: Jsx) =>
+  (ts.isJsxElement(tag.parent) ? tag.parent.children.map((child) => child.getText()).join('') : tag.getText())
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60)
+
+function calledClient(node: ts.Node): string | undefined {
+  for (let at = node.parent; at; at = at.parent)
+    if (ts.isCallExpression(at) && at.expression.getText().startsWith('client.'))
+      return at.arguments[0] && ts.isStringLiteralLike(at.arguments[0]) ? at.arguments[0].text : at.expression.getText()
+  return undefined
+}
+
 function labelOf(tag: Jsx): string | undefined {
   const own = words(tag, 'aria-label') ?? words(tag, 'label')
   if (own) return own
@@ -50,7 +68,15 @@ function labelOf(tag: Jsx): string | undefined {
 const calls = (node: ts.Node, name: string): node is ts.CallExpression =>
   ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name
 
+// The function a page or a part of one is written as: the outermost one around the node.
+function part(node: ts.Node): ts.Node {
+  let outer: ts.Node = node
+  for (let at: ts.Node = node; at; at = at.parent) if (ts.isFunctionLike(at)) outer = at
+  return outer
+}
+
 function problems(file: string, text: string): string[] {
+  const page = !file.startsWith('src/components/') && !file.startsWith('src/lib/')
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const found = new Set<string>()
   const mutations = new Set<string>()
@@ -77,11 +103,61 @@ function problems(file: string, text: string): string[] {
       const label = labelOf(node)
       const type = words(node, 'type')
       const spread = node.attributes.properties.some(ts.isJsxSpreadAttribute)
+      if (label && anId.test(label) && !notABox.test(label))
+        found.add(`${file} · ${label} · an id typed by hand: let the person find it by name, with RecordPicker`)
       if (!label || spread || type === 'checkbox' || type === 'radio' || type === 'file' || notABox.test(label)) return
       if (personal.test(label) && !attribute(node, 'autoComplete'))
         found.add(`${file} · ${label} · no autoComplete: name what it is, or "off" at a counter`)
       if (numeric.test(label) && !attribute(node, 'inputMode') && type !== 'number' && type !== 'tel')
         found.add(`${file} · ${label} · no number pad: MoneyInput, DigitsInput or inputMode`)
+    }
+
+    if (page && (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))) {
+      const tag = node.tagName.getText()
+      if (tag === 'form')
+        found.add(`${file} · <form> · a form of its own: use Form, which answers, asks and sends once`)
+      if (tag === 'Button' && words(node, 'type') === 'submit' && attribute(node, 'disabled'))
+        found.add(`${file} · ${said(node)} · goes grey without a word: use Form`)
+      if (tag === 'Button' && attribute(node, 'onClick') && /^(primary|accent)$/.test(words(node, 'variant') ?? '')) {
+        const around = part(node).getText()
+        if (/<(Input|Textarea|MoneyInput|DigitsInput)\b/.test(around) && !/<Form\b/.test(around))
+          found.add(`${file} · ${said(node)} · boxes with no form: use Form`)
+      }
+
+      if (tag === 'EmptyState') {
+        const asked = part(node)
+        const failure = asked.getText()
+        const holds = new Map<string, string>()
+        visit(asked, (inner) => {
+          if (ts.isVariableDeclaration(inner) && ts.isIdentifier(inner.name) && inner.initializer) {
+            const from = /^\(?(\w+)\.data\b/.exec(inner.initializer.getText())?.[1]
+            if (from) holds.set(inner.name.text, from)
+          }
+        })
+        for (let at: ts.Node = node; at !== asked; at = at.parent)
+          if (ts.isConditionalExpression(at) && at.condition !== node) {
+            const condition = at.condition.getText()
+            const query =
+              /\b(\w+)\.data\b/.exec(condition)?.[1] ??
+              [...holds].find(([name]) => new RegExp(`\\b${name}\\b`).test(condition))?.[1]
+            if (query && !new RegExp(`\\b${query}\\.(error|isError)\\b`).test(failure))
+              found.add(
+                `${file} · ${query} · says none when it was not read: use RecordList, or look at ${query}.error`,
+              )
+          }
+      }
+    }
+
+    if (ts.isPropertyAssignment(node) && node.name.getText() === 'pageSize' && calledClient(node)) {
+      const whole = /\b(usePaged|everyPage|hasMore)\b|\bsearch(=|:)/.test(part(node).getText())
+      if (!whole)
+        found.add(`${file} · ${calledClient(node)} · cut short in silence: usePaged with RecordList, or everyPage`)
+    }
+
+    if (page && ts.isCallExpression(node) && /^client\.(POST|PUT|DELETE)$/.test(node.expression.getText())) {
+      const route = node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) ? node.arguments[0].text : ''
+      if ((undoes.test(route) || node.expression.getText() === 'client.DELETE') && !text.includes('<ConfirmButton'))
+        found.add(`${file} · ${route} · cannot be taken back and is not asked about: use ConfirmButton`)
     }
 
     // The first match of a search, taken without the person seeing which it was.
@@ -156,5 +232,60 @@ describe('forms', () => {
       'page.tsx · Email · no autoComplete: name what it is, or "off" at a counter',
       'page.tsx · Postcode · no number pad: MoneyInput, DigitsInput or inputMode',
     ])
+  })
+
+  const caught: [string, string, string[]][] = [
+    [
+      'a form of its own whose button goes grey in silence',
+      `const P = () => <form onSubmit={go}><Button type="submit" disabled={!ready}>Save</Button></form>`,
+      [
+        'page.tsx · <form> · a form of its own: use Form, which answers, asks and sends once',
+        'page.tsx · Save · goes grey without a word: use Form',
+      ],
+    ],
+    [
+      'boxes and a main button with no form',
+      `const P = () => <><Field label="Notes"><Textarea /></Field><Button variant="primary" onClick={go}>Save</Button></>
+       const Q = () => <Form values={v} onSubmit={s} action="Go"><Input /><Button variant="primary" onClick={b}>B</Button></Form>
+       const R = () => <Button variant="primary" onClick={go}>Open</Button>`,
+      ['page.tsx · Save · boxes with no form: use Form'],
+    ],
+    [
+      'an id typed by hand',
+      `const P = () => <><Field label="Customer ID"><Input /></Field><Field label="Paid by"><Input /></Field></>`,
+      ['page.tsx · Customer ID · an id typed by hand: let the person find it by name, with RecordPicker'],
+    ],
+    [
+      'none said of a list that may not have been read',
+      `const P = () => (bills.data ?? []).length === 0 ? <EmptyState title="No bills" /> : null
+       const Q = () => { const rows = notes.data ?? []; return rows.length === 0 ? <EmptyState title="None" /> : null }
+       const R = () => <>{acts.error ? <Oops /> : null}{acts.data.length === 0 ? <EmptyState title="None" /> : null}</>`,
+      [
+        'page.tsx · bills · says none when it was not read: use RecordList, or look at bills.error',
+        'page.tsx · notes · says none when it was not read: use RecordList, or look at notes.error',
+      ],
+    ],
+    [
+      'a list cut short in silence',
+      `const load = async () => (await call(client.GET('/claims', { params: { query: { pageSize: 50 } } }))).data
+       const useAll = () => everyPage((page) => call(client.GET('/bills', { params: { query: { page, pageSize: 200 } } })))
+       const useSome = () => usePaged({ queryFn: (page) => call(client.GET('/acts', { params: { query: { page, pageSize: 9 } } })) })`,
+      ['page.tsx · /claims · cut short in silence: usePaged with RecordList, or everyPage'],
+    ],
+    [
+      'something undone at one press',
+      `const undo = () => call(client.POST('/payments/{id}/reversal', { params }))
+       const pay = () => call(client.POST('/payments', { body }))`,
+      ['page.tsx · /payments/{id}/reversal · cannot be taken back and is not asked about: use ConfirmButton'],
+    ],
+    [
+      'nothing undone by the shared question',
+      `const undo = () => call(client.DELETE('/payments/{id}', { params }))
+       const P = () => <ConfirmButton who={w} amount={a} onConfirm={undo}>Undo</ConfirmButton>`,
+      [],
+    ],
+  ]
+  it.each(caught)('catch %s', (_, page, expected) => {
+    expect(problems('page.tsx', page)).toEqual(expected)
   })
 })

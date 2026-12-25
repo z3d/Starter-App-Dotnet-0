@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { call, client } from '@/lib/api'
 import type { AssistantArea, AssistantRoute, Proposal } from '@/lib/assistant'
 import { type Context, type Step, filled } from '@/lib/journeys'
+import { everyPage } from '@/lib/paged'
 
 export function useAssistantRoutes(area: AssistantArea) {
   return useQuery({
@@ -39,8 +40,12 @@ export async function list(path: string, pathParams: Record<string, string> = {}
     path: string,
     init: object,
   ) => Promise<{ data?: unknown; error?: unknown; response: Response }>
-  // Most lists come a page at a time; a short one comes whole.
-  const found = await call(read(path, { params: { path: pathParams, query: { page: 1, pageSize: 50 } } }))
-  if (Array.isArray(found)) return found as Record<string, unknown>[]
-  return (found as { data?: Record<string, unknown>[] } | null)?.data ?? []
+  // Most lists come a page at a time, and a choice is made from all of them; a short one comes whole.
+  return everyPage(async (page) => {
+    const found = (await call(read(path, { params: { path: pathParams, query: { page, pageSize: 100 } } }))) as
+      Record<string, unknown>[] | { data?: Record<string, unknown>[]; hasMore?: boolean } | null
+    return Array.isArray(found)
+      ? { data: found, hasMore: false }
+      : { data: found?.data ?? [], hasMore: found?.hasMore ?? false }
+  })
 }

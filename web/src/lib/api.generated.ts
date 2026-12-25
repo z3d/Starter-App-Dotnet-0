@@ -879,6 +879,7 @@ export interface operations {
             query?: {
                 page?: number | string;
                 pageSize?: number | string;
+                search?: string;
             };
             header?: never;
             path?: never;

@@ -63,6 +63,11 @@ Legacy shadcn-style aliases (`background`, `foreground`, `muted`, `border`, `pri
 | `EmptyState` | dashed well with an accent glow, an `icon` in a raised circle, serif headline, one call to action; `compact` is one line for a section with nothing in it yet (`done` turns its icon green) |
 | `Skeleton`, `TableSkeleton`, `ShowMore` | loading shaped like the content; a list that comes a page at a time |
 | `Field`, `Fieldset`, `Input`, `Select`, `Textarea`, `Checkbox` | forms; hint below, error replaces hint, `aria-invalid` border |
+| `Form` (`form.tsx`) | every form: Enter, sent once, each wrong box says so beside itself (`Field name=`), the reason it cannot be sent (`blocked`), nothing lost in silence |
+| `RecordPicker`, `MoneyInput`, `DigitsInput` | finding a record by typing, with `add` to make one in place; amounts and account numbers as people write them |
+| `Panel` (`panel.tsx`) | what opens on the page when a button is pressed: comes into view, takes the focus, Escape closes it |
+| `RecordList` (`record-list.tsx`) | a list with its search, its "there are more", and three different faces for none, not read and not yours |
+| `ConfirmButton` (`confirm.tsx`) | what cannot be undone: whom, how much, what follows, and the focus on keeping it |
 | `Kbd` | keyboard hints |
 
 ## Composite components

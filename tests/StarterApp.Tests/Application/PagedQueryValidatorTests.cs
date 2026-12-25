@@ -48,6 +48,16 @@ public class PagedQueryValidatorTests
         Assert.Contains(errors, error => error.PropertyName == nameof(GetCustomersQuery.Page));
     }
 
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public void GetCustomersQueryValidator_TakesASearchOfUpToAHundredCharacters(int length, bool taken)
+    {
+        var errors = new GetCustomersQueryValidator().Validate(new GetCustomersQuery { Search = new string('a', length) });
+
+        Assert.Equal(taken, !errors.Any(error => error.PropertyName == nameof(GetCustomersQuery.Search)));
+    }
+
     [Fact]
     public void GetOrdersByStatusQueryValidator_WithinPageBound_ShouldNotReturnPageError()
     {

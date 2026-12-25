@@ -14,6 +14,7 @@ export interface PagedList<T> {
   hasMore: boolean
   loadingMore: boolean
   loadMore: () => void
+  retry: () => void
 }
 
 export function usePaged<T>(options: {
@@ -38,6 +39,17 @@ export function usePaged<T>(options: {
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
     loadMore: () => void query.fetchNextPage(),
+    retry: () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()),
+  }
+}
+
+// For what is chosen from or added up, where the first page would be a silent cut: every page of the list.
+export async function everyPage<T>(read: (page: number) => Promise<PagedResponse<T>>): Promise<T[]> {
+  const all: T[] = []
+  for (let page = 1; ; page++) {
+    const { data, hasMore } = await read(page)
+    all.push(...data)
+    if (!hasMore) return all
   }
 }
 

@@ -55,9 +55,9 @@ public class CustomerEndpoints : IEndpointDefinition
             .ProducesProblem(500);
     }
 
-    private static async Task<IResult> GetCustomers(IMediator mediator, CancellationToken cancellationToken, int page = 1, int pageSize = 50)
+    private static async Task<IResult> GetCustomers(IMediator mediator, CancellationToken cancellationToken, int page = 1, int pageSize = 50, string? search = null)
     {
-        var query = new GetCustomersQuery { Page = page, PageSize = pageSize };
+        var query = new GetCustomersQuery { Page = page, PageSize = pageSize, Search = search };
         return await mediator.PagedAsync(query, pageSize, cancellationToken);
     }
 
