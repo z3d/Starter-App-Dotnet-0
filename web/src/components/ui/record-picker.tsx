@@ -108,6 +108,7 @@ export function RecordPicker({
   const alike = (record: PickedRecord) =>
     options.some((other) => other.id !== record.id && reads(other) === reads(record))
   const unclear = value ? [] : options.filter(alike)
+  const links = toRecords && unclear.length > 0 ? toRecords(unclear) : null
   // Offered once the list has answered, so nobody adds the one that was about to appear.
   const addAt = add && matches ? options.length : -1
   const choices = options.length + (addAt >= 0 ? 1 : 0)
@@ -199,7 +200,13 @@ export function RecordPicker({
         onKeyDown={onKeyDown}
       />
       {open ? (
-        <div className="absolute inset-x-0 z-30 rounded-md border border-line bg-surface-raised shadow-lg">
+        // Over the page, but for links under it, which it would hide.
+        <div
+          className={cn(
+            'z-30 rounded-md border border-line bg-surface-raised shadow-lg',
+            !links && 'absolute inset-x-0',
+          )}
+        >
           <ul id={listId} role="listbox" aria-label="Matches" className="max-h-72 overflow-y-auto p-1">
             {options.map((record, i) => (
               <li
@@ -246,7 +253,8 @@ export function RecordPicker({
       <span id={`${id}-note`} className={cn('block text-xs', problem ? 'text-negative' : 'text-ink-tertiary tnum')}>
         {problem ?? (value && !open ? value.detail : hint)}
       </span>
-      {toRecords && unclear.length > 0 ? toRecords(unclear) : null}
+      {/* Keeps the box focused as a link is pressed, or the list closes and the link moves away before the press is done. */}
+      {links ? <div onMouseDown={(event) => event.preventDefault()}>{links}</div> : null}
       <span role="status" className="sr-only">
         {status}
       </span>
