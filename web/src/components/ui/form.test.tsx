@@ -328,3 +328,8 @@ it('puts a refusal of one line of several beside that line, until that line chan
   await userEvent.type(box('Line 2'), '5')
   expect(screen.queryByText('More than is owed.')).not.toBeInTheDocument()
 })
+
+it('asks the browser to keep nothing typed in a staff form', () => {
+  render(<Customer save={vi.fn()} />)
+  expect(screen.getByLabelText('Name').closest('form')).toHaveAttribute('autocomplete', 'off')
+})
