@@ -8,7 +8,7 @@ import { useFormError } from './form-errors'
 export interface PickedRecord {
   id: string
   label: string
-  // What tells two people of one name apart: a date of birth, a suburb, an account number.
+  // What tells two of one name apart, and no more than that: a suburb, a birth year, an internal number.
   detail?: string
 }
 
@@ -19,6 +19,8 @@ export interface RecordMatches {
   data: PickedRecord[]
   hasMore?: boolean
 }
+
+const reads = (record: PickedRecord) => `${record.label}\n${record.detail ?? ''}`.trim().toLowerCase()
 
 function matching(records: PickedRecord[], text: string): PickedRecord[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
@@ -98,6 +100,10 @@ export function RecordPicker({
       ? found.data
       : undefined
   const options = matches?.data ?? []
+  // Two that read the same cannot be told apart here, and choosing either is a guess: the wrong parent, payee or patient. The page has to
+  // say more about them (`detail`), or send the person to the records.
+  const alike = (record: PickedRecord) =>
+    options.some((other) => other.id !== record.id && reads(other) === reads(record))
   // Offered once the list has answered, so nobody adds the one that was about to appear.
   const addAt = add && matches ? options.length : -1
   const choices = options.length + (addAt >= 0 ? 1 : 0)
@@ -109,6 +115,7 @@ export function RecordPicker({
   }, [only, value, text, onChange])
 
   const choose = (record: PickedRecord) => {
+    if (alike(record)) return
     onChange(record)
     setText('')
     setOpen(false)
@@ -193,6 +200,7 @@ export function RecordPicker({
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={i === active}
+                aria-disabled={alike(record) || undefined}
                 className={cn('cursor-pointer rounded-md px-2 py-2', i === active && 'bg-surface-sunken')}
                 // Keeps the focus in the box, so choosing by mouse is not a blur first.
                 onMouseDown={(event) => event.preventDefault()}
@@ -201,6 +209,11 @@ export function RecordPicker({
               >
                 <span className="block text-ink">{record.label}</span>
                 {record.detail ? <span className="block text-xs text-ink-tertiary tnum">{record.detail}</span> : null}
+                {alike(record) ? (
+                  <span className="block text-xs text-negative">
+                    Another reads the same. Open their records to see which is meant.
+                  </span>
+                ) : null}
               </li>
             ))}
             {add && addAt >= 0 ? (
