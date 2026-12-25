@@ -161,4 +161,14 @@ public class OrderItemFuzzTests
                 catch (ArgumentOutOfRangeException) { return true; }
             });
     }
+
+    [Property(MaxTest = 500)]
+    public Property AnItemGivenNoRate_ChargesTheDefaultGst_OnAnyPriceAndQuantity() =>
+        Prop.ForAll(PositiveQuantity(), ValidPrice(), (quantity, price) =>
+        {
+            var item = new OrderItem(TestOrderId, 1, "Widget", quantity, Money.Create(price, "AUD"));
+            var (unitIncl, _, totalIncl, totalGst) = ExpectedMoney(price, OrderItem.DefaultGstRate, quantity);
+
+            return (item.GetUnitPriceIncludingGst().Amount, item.GetTotalPriceIncludingGst().Amount, item.GetTotalGstAmount().Amount) == (unitIncl, totalIncl, totalGst);
+        });
 }

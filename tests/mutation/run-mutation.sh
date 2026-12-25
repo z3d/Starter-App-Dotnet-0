@@ -8,7 +8,7 @@
 #        PROJECTS="StarterApp.SharedKernel.csproj" tests/mutation/run-mutation.sh
 #        PROJECTS="" MODULES="Payments Claims" tests/mutation/run-mutation.sh
 # Reports: tests/mutation/reports/<name>/ (HTML and JSON); the score of each is printed at the end.
-# Fails when one scores under BREAK_AT (80; 10 Dec 2026: SharedKernel 100%, Domain 90%), after every one has run.
+# Fails when one has nothing to score (a wrong name or filter would otherwise pass), or scores under BREAK_AT (80; 10 Dec 2026: SharedKernel 100%, Domain 90%), after every one has run.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -19,13 +19,15 @@ PROJECTS="${PROJECTS-StarterApp.SharedKernel.csproj StarterApp.Domain.csproj}"
 # which is the filter's fault and not the tests'.
 FILTER="${FILTER:-FullyQualifiedName~StarterApp.Tests.Domain}"
 # For a product whose domain code sits in modules inside StarterApp.Application (Modules/<name>/Domain): the modules whose
-# Domain folders are mutated, each with its own tests (Tests.Modules.<name>) and the fuzz tests. None here.
+# Domain folders are mutated, each with its own tests (Tests.Modules.<name>) and the fuzz tests. None here. One left out is
+# listed with the reason in ModulesNotMutated, or MutationScopeConventionTests fails.
 MODULES="${MODULES-}"
 BREAK_AT="${BREAK_AT:-80}"
 
 dotnet tool restore >/dev/null
 summary=""
 below=""
+nothing=""
 
 record() {
   local name=$1 report score percent
@@ -36,6 +38,7 @@ record() {
     | if ($killed + $alive) == 0 then "n/a" else (100 * $killed / ($killed + $alive) | floor | tostring) + "%" end
     + " (\($killed) killed, \($alive) survived or not covered)"' "$report")
   summary+="$name: $score"$'\n'
+  if [[ "$score" == n/a* ]]; then nothing+="$name "; fi
   percent=${score%%%*}
   if [[ "$percent" =~ ^[0-9]+$ ]] && (( percent < BREAK_AT )); then below+="$name "; fi
 }
@@ -82,6 +85,10 @@ if [ -n "$MODULES" ]; then
 fi
 
 printf '\nMutation scores\n%s' "$summary"
+if [ -z "$summary" ] || [ -n "$nothing" ]; then
+  echo "Nothing was measured in: ${nothing:-PROJECTS and MODULES are both empty}"
+  exit 1
+fi
 if [ -n "$below" ]; then
   echo "Below the ${BREAK_AT}% floor: $below"
   exit 1
