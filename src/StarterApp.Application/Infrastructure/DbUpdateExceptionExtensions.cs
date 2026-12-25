@@ -22,6 +22,11 @@ public static class DbUpdateExceptionExtensions
             FindPostgresException(exception)?.SqlState == PostgresErrorCodes.StringDataRightTruncation;
     }
 
+    // Text PostgreSQL cannot hold, a NUL in all but a contrived case: what was sent is wrong, not the server. A read is refused so as well,
+    // and with a PostgresException of its own.
+    internal static bool HoldsTextPostgresRefuses(Exception exception) =>
+        FindPostgresException(exception)?.SqlState is PostgresErrorCodes.CharacterNotInRepertoire or PostgresErrorCodes.UntranslatableCharacter;
+
     private static PostgresException? FindPostgresException(Exception exception)
     {
         for (Exception? current = exception; current != null; current = current.InnerException)

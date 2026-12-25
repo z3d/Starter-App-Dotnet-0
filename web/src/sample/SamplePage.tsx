@@ -10,6 +10,7 @@ import { Card, EmptyState, PageHeader } from '@/components/ui/primitives'
 import { Queue, QueueRow, Waited } from '@/components/ui/queue'
 import { type PickedRecord, RecordPicker } from '@/components/ui/record-picker'
 import { DigitsInput, MoneyInput } from '@/components/ui/typed-input'
+import { useSentOnce } from '@/lib/sent-once'
 import { ApiError, call, client } from '@/lib/api'
 import { money } from '@/lib/format'
 import { everyPage } from '@/lib/paged'
@@ -100,12 +101,19 @@ export function SamplePage() {
     void queryClient.invalidateQueries({ queryKey: ['products'] })
   }
 
+  const once = useSentOnce()
   const placeOrder = async () => {
     const body: Schemas['CreateOrderCommand'] = {
       customerId: Number(customer!.id),
       items: [{ productId: Number(product!.id), quantity: Number(quantity) }],
     }
-    setOrder(await send('POST', '/api/v1/orders', setOrderOutcome, () => call(client.POST('/api/v1/orders', { body }))))
+    setOrder(
+      await once(body, (key, body) =>
+        send('POST', '/api/v1/orders', setOrderOutcome, () =>
+          call(client.POST('/api/v1/orders', { params: { header: { 'Idempotency-Key': key } }, body })),
+        ),
+      ),
+    )
   }
 
   const readOrder = async (id: string) =>

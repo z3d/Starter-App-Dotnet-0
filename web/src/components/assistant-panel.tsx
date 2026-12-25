@@ -5,6 +5,8 @@ import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Callout } from '@/components/ui/primitives'
+import { refusalText, unclear } from '@/lib/refusal'
+import { useSentOnce } from '@/lib/sent-once'
 import { ApiError, call, client } from '@/lib/api'
 import { type AssistantArea, pageFor, type Proposal, send } from '@/lib/assistant'
 import { day, money } from '@/lib/format'
@@ -67,6 +69,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+// A lost answer says nothing about whether it was done.
+const notDone = (error: Error) => (unclear(error) ? refusalText(error) : `${error.message} Nothing was changed.`)
+
 const CANCEL_SCOPE = 'orders:write'
 
 function CancelOrderCard({
@@ -126,7 +131,7 @@ function CancelOrderCard({
         <Row label="Total">{money(order.data.totalIncludingGst, { cents: true })}</Row>
       </dl>
       <p className="text-ink-secondary">The order is cancelled and its stock is put back.</p>
-      {cancel.isError ? <Callout tone="negative">{`${cancel.error.message} Nothing was changed.`}</Callout> : null}
+      {cancel.isError ? <Callout tone="negative">{notDone(cancel.error)}</Callout> : null}
       {allowed ? null : (
         <Callout tone="caution">This needs the {CANCEL_SCOPE} scope, which your sign-in does not have.</Callout>
       )}
@@ -169,8 +174,9 @@ function RequestCard({
     return proposal.fields.length === 0 && proposal.body === null ? null : sendable(proposal.fields, values)
   }
   const fields = proposal.fields
+  const once = useSentOnce()
   const request = useMutation({
-    mutationFn: () => send({ ...proposal, body: body() }),
+    mutationFn: () => once({ ...proposal, body: body() }, (key, asked) => send(asked, { 'Idempotency-Key': key })),
     onSuccess: (made) => {
       void queryClient.invalidateQueries()
       if (!onConfirmed) toast.success(`${proposal.title}: done`)
@@ -213,7 +219,7 @@ function RequestCard({
       <p className="font-mono text-2xs text-ink-tertiary">
         {proposal.method} {proposal.path}
       </p>
-      {request.isError ? <Callout tone="negative">{`${request.error.message} Nothing was changed.`}</Callout> : null}
+      {request.isError ? <Callout tone="negative">{notDone(request.error)}</Callout> : null}
       {allowed ? null : (
         <Callout tone="caution">This needs the {proposal.scope} scope, which your sign-in does not have.</Callout>
       )}

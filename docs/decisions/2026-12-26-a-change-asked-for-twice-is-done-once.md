@@ -1,0 +1,22 @@
+# A change asked for twice, because its first answer was lost, is done once
+
+- **Date:** 2026-12-26
+- **Decided by:** the owner (what is found in one project is checked in all); delegated to Claude Code (its shape)
+- **Status:** Accepted
+
+A page tells the person that no clear answer came back and that the change may have been saved. They press again. In a derived project seventeen calls made a new `Idempotency-Key` at each press, so the API saw two different requests, and some of those moved money. The template had the other half of the same fault: `POST /api/v1/orders` has recognised a repeat since 27 September 2026 (`docs/DECISIONS.md`, "Order creation takes an `Idempotency-Key`"), and the web app never sent it a key.
+
+- **The web app.** `useSentOnce` gives the key. The same thing asked carries the same key until it is answered; something else on the form is something else asked, and so is the next one after an answer. The request is made of what the hook hands back, so nothing sent can differ under one key. `web/src/test/sent-once.test.ts` reads from the generated client which routes take a key and fails on a call that sends none, or one from anywhere else: the key is optional there, so the compiler says nothing.
+- **The assistant's card** sends a key with every write it proposes, and no longer says "Nothing was changed" after an answer that was lost.
+- **The API.** `EveryPost_TakesAnIdempotencyKey_OrSaysWhatDoingItTwiceComesTo` fails on a POST that does neither. The reasons are in `PostsWithoutAKey.cs`, which a derived project owns: keep its side in a merge. A PUT and a DELETE are left out, because doing one twice comes to the same.
+
+Nothing was added to the server. The sample's customer and product take no key: a second customer is refused by its email address, and a second product is seen and deleted. A middleware that kept every answer under its key would have covered every route at once, and would have kept copies of answers about people, for longer and in one more place, to guard two routes that need no guard.
+
+Two faults came with it, both found in the same project:
+
+- **Enter pressed the wrong button.** A button that does not say what it is sends the form it stands in, and Enter presses the first of those. On one page it cleared what the form was about as the form was sent. `Button` is a plain button now unless it says `type="submit"`.
+- **A NUL in text was a 500.** PostgreSQL keeps none, so one pasted into a search or a name failed as if the server had. It is a 400 now, wherever the refusal comes up (`ResolveExceptionStatusCode`). `NulCharacterTests` puts one in every query, header and body text the API takes, one at a time, with the rest of the request as it should be. The same request without the NUL has to be taken, or the test would pass on a body refused for something else, so a derived project plants the records its routes are asked about and gives `Sample` the values they take.
+
+What the tests do not see: a second press after the page was closed or loaded again, which carries a new key; and a call made by some way round the typed client, as the assistant's is, which its own test covers.
+
+**Re-add trigger:** None.

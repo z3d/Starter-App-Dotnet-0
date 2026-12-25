@@ -78,6 +78,7 @@ public static class WebApplicationExtensions
         return ex switch
         {
             OperationCanceledException => 499,
+            _ when DbUpdateExceptionExtensions.HoldsTextPostgresRefuses(ex) => StatusCodes.Status400BadRequest,
             DbUpdateConcurrencyException => StatusCodes.Status409Conflict,
             DbUpdateException dbUpdateException when dbUpdateException.IsUniqueConstraintViolation() => StatusCodes.Status409Conflict,
             DbUpdateException dbUpdateException when dbUpdateException.IsForeignKeyViolation() => StatusCodes.Status409Conflict,

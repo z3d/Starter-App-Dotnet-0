@@ -453,6 +453,39 @@ public class ApiConventionTests : ConventionTestBase
         "ClaimsPrincipal", "ClaimsIdentity", "PrincipalExtensions", "IPrincipal", "IIdentity", "IHttpContextAccessor",
     ];
 
+    [Fact]
+    public void EveryPost_TakesAnIdempotencyKey_OrSaysWhatDoingItTwiceComesTo()
+    {
+        using var app = BuildEndpointMetadataApp(includeProbes: true);
+        var keyless = PostsTakingNoKey(GetAllRouteEndpoints(app));
+        var unexplained = keyless.Where(route => !PostsWithoutAKey.Reasons.ContainsKey(route)).ToList();
+
+        Assert.True(unexplained.Count == 0,
+            "The same POST is sent again when its answer is lost. Take the key ([FromHeader(Name = \"Idempotency-Key\")], kept as CreateOrderCommand keeps it), or name the route in PostsWithoutAKey with what doing it twice comes to:\n" + string.Join("\n", unexplained));
+        Assert.Empty(PostsWithoutAKey.Reasons.Keys.Except(keyless));
+    }
+
+    [Fact]
+    public void APostThatTakesNoKey_IsSeen_AndOneThatTakesIt_IsNot()
+    {
+        using var app = WebApplication.CreateBuilder().Build();
+        app.MapPost("/pay", (int amount) => amount);
+        app.MapPost("/pay-once", (int amount, [FromHeader(Name = "Idempotency-Key")] string? key) => $"{key} {amount}");
+        app.MapPost("/pay-other", (int amount, [FromHeader(Name = "X-Key")] string? key) => $"{key} {amount}");
+        app.MapPut("/set", (int amount) => amount);
+
+        Assert.Equal(["/pay", "/pay-other"], PostsTakingNoKey(GetAllRouteEndpoints(app)));
+    }
+
+    private static List<string> PostsTakingNoKey(IEnumerable<RouteEndpoint> endpoints) =>
+        endpoints
+            .Where(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("POST") == true)
+            .Where(endpoint => endpoint.Metadata.GetMetadata<MethodInfo>()?.GetParameters()
+                .Any(parameter => parameter.GetCustomAttribute<FromHeaderAttribute>()?.Name == "Idempotency-Key") != true)
+            .Select(endpoint => "/" + endpoint.RoutePattern.RawText!.Trim('/'))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
     private static WebApplication BuildEndpointMetadataApp(bool includeProbes = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
