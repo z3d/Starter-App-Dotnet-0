@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Primitives;
+
 namespace StarterApp.Application.Infrastructure;
 
 public static class WebApplicationExtensions
@@ -30,6 +32,10 @@ public static class WebApplicationExtensions
         // OWASP says to send "0". Browsers have removed the XSS auditor, and turning it on created cross-site leaks.
         headers["X-XSS-Protection"] = "0";
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+
+        // What the API says about a person is not left on a shared computer's disk for the next one.
+        if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) && StringValues.IsNullOrEmpty(headers.CacheControl))
+            headers.CacheControl = "no-store";
 
         // The web app's own policy, in every environment: in development the API serves the site only when a built one is given.
         if (context.Items.ContainsKey(WebApp.WebAppHosting.ServedItemKey))

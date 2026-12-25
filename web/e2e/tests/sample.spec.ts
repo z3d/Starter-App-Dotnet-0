@@ -89,7 +89,7 @@ test('an order for a customer who is not there yet, without a mouse, and cancell
   }
 })
 
-test('a search and an open customer keep their place through Back and a reload, and typing is asked about', async ({
+test('an open customer keeps its place through Back and a reload, a name searched for stays out of the address, and typing is asked about', async ({
   browser,
 }) => {
   const api = await apiAs(users.dev)
@@ -101,8 +101,9 @@ test('a search and an open customer keep their place through Back and a reload, 
   await signInAs(page, users.dev)
   try {
     await page.goto('/')
+    const answered = page.waitForResponse((response) => response.url().includes(`search=ed`))
     await page.getByRole('searchbox', { name: /Find a customer/ }).fill(`ed ${stamp}`)
-    await page.waitForURL(/find=/)
+    await answered
     await expect(page.getByText(`Listed ${stamp} 1`, { exact: true })).toBeVisible()
     await expect(page.getByText('The first 10 are shown. There are more.')).toBeVisible()
     await page.getByRole('button', { name: 'Show more' }).click()
@@ -116,7 +117,7 @@ test('a search and an open customer keep their place through Back and a reload, 
 
     await page.reload()
     await expect(open).toContainText(`listed.${stamp}.1@example.test`)
-    await expect(page.getByRole('searchbox', { name: /Find a customer/ })).toHaveValue(`ed ${stamp}`)
+    expect(page.url()).not.toContain(stamp)
 
     await page.getByTestId('product-name').fill('Half typed')
     await page.goBack()
@@ -127,7 +128,6 @@ test('a search and an open customer keep their place through Back and a reload, 
     await page.goBack()
     await question.getByRole('button', { name: 'Leave and lose it' }).click()
     await expect(open).toBeHidden()
-    await expect(page.getByRole('searchbox', { name: /Find a customer/ })).toHaveValue(`ed ${stamp}`)
   } finally {
     await context.close()
   }

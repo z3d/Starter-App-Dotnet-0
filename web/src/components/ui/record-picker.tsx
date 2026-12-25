@@ -12,6 +12,9 @@ export interface PickedRecord {
   detail?: string
 }
 
+// Fewer letters than this find half the customers.
+const fewest = 2
+
 export interface RecordMatches {
   data: PickedRecord[]
   hasMore?: boolean
@@ -39,6 +42,7 @@ export function RecordPicker({
   hint,
   error: given,
   chooseOnly = false,
+  listAtOnce = chooseOnly,
   emptyText = 'Nobody and nothing by that name',
   ...input
 }: {
@@ -53,8 +57,11 @@ export function RecordPicker({
   add?: { label: string; form: (typed: string, made: (record: PickedRecord) => void, cancel: () => void) => ReactNode }
   hint?: string
   error?: string
-  // When there is only one to choose from, it is chosen.
+  // When there is only one to choose from, it is chosen. For a list that is the person's own.
   chooseOnly?: boolean
+  // Lists before anything is typed: for things, or what is the person's own. Never for other people, whose names would show on a
+  // screen a customer can see.
+  listAtOnce?: boolean
   emptyText?: string
   name?: string
   placeholder?: string
@@ -77,16 +84,17 @@ export function RecordPicker({
     return () => clearTimeout(wait)
   }, [text])
 
+  const tooShort = !!search && !listAtOnce && asked.length < fewest
   const found = useQuery({
     queryKey: [...queryKey, 'picker', asked],
-    enabled: !!search && (open || chooseOnly),
+    enabled: !!search && (open || chooseOnly) && !tooShort,
     queryFn: () => search!(asked),
   })
   const failed = records ? !records.data && !!records.error : !!found.error
   // Only the answer to the text now in the box can be chosen from.
   const matches: RecordMatches | undefined = records
     ? records.data && { data: matching(records.data, text) }
-    : asked === text.trim()
+    : asked === text.trim() && !tooShort
       ? found.data
       : undefined
   const options = matches?.data ?? []
@@ -135,13 +143,15 @@ export function RecordPicker({
     ? ''
     : failed
       ? 'The list could not be read.'
-      : !matches
-        ? 'Looking…'
-        : options.length === 0
-          ? emptyText
-          : matches.hasMore
-            ? `The first ${options.length}. Type more to narrow it.`
-            : `${options.length} to choose from`
+      : tooShort && text.trim().length < fewest
+        ? `Type ${fewest} letters or more.`
+        : !matches
+          ? 'Looking…'
+          : options.length === 0
+            ? emptyText
+            : matches.hasMore
+              ? `The first ${options.length}. Type more to narrow it.`
+              : `${options.length} to choose from`
 
   return (
     <div className="relative space-y-1.5 text-sm" data-field={input.name}>

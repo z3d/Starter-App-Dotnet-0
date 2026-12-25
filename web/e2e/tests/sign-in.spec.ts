@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { authority, sessionCookie, signInAs, signInAtKeycloak, users } from '../lib/fixtures'
+import { apiAs, authority, sessionCookie, signInAs, signInAtKeycloak, users } from '../lib/fixtures'
 
 // Signing in the way a person does: the API sends them to the identity provider with a PKCE
 // authorisation request, they sign in there, and they come back to the page they asked for.
@@ -44,6 +44,35 @@ test.describe('signing in', () => {
     }))
     expect(seen.cookie).not.toContain(sessionCookie)
     expect(seen.stored).not.toMatch(/eyJ[\w-]+\.eyJ/)
+  })
+
+  test('signing out in one tab takes the records off the others, and Back does not bring them back', async ({
+    browser,
+  }) => {
+    const stamp = Date.now().toString(36)
+    const api = await apiAs(users.dev)
+    await api.post('/api/v1/customers', { name: `Private ${stamp}`, email: `private.${stamp}@example.test` })
+    const context = await browser.newContext()
+    const left = await context.newPage()
+    await signInAs(left, users.dev)
+    try {
+      await left.goto('/')
+      await left.getByRole('searchbox', { name: /Find a customer/ }).fill(stamp)
+      await expect(left.getByText(`Private ${stamp}`)).toBeVisible()
+      await left.getByTestId('product-name').fill('Half typed')
+
+      const other = await context.newPage()
+      await other.goto('/')
+      await other.getByRole('button', { name: 'Sign out' }).click()
+      await other.waitForURL(/\/signed-out/)
+
+      await left.waitForURL(/\/signed-out/)
+      await expect(left.getByText(`Private ${stamp}`)).toHaveCount(0)
+      await left.goBack().catch(() => null)
+      await expect(left.getByText(`Private ${stamp}`)).toHaveCount(0)
+    } finally {
+      await context.close()
+    }
   })
 
   test('signing out ends the session here and at the identity provider', async ({ page }) => {

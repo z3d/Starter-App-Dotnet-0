@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Users } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/ui/confirm'
@@ -14,7 +15,7 @@ import { refusalText } from '@/lib/refusal'
 import { type Customer, readCustomers } from './customer'
 
 export function Customers() {
-  const [find, setFind] = useAddress('find')
+  const [find, setFind] = useState('')
   const [chosen, choose] = useAddress('customer', { back: true })
   const list = usePaged<Customer>({
     queryKey: ['customers', 'list', find],
@@ -25,7 +26,8 @@ export function Customers() {
       <Card className="p-5">
         <h2 className="font-display text-xl">The customers</h2>
         <p className="mt-1 mb-3 text-sm text-ink-secondary">
-          What is searched for and which one is open are in the page's address, so Back, a reload and a link keep them.
+          Which one is open is in the page's address, so Back, a reload and a link keep it. The name searched for is
+          not: an address is kept in the browser's history.
         </p>
         <RecordList
           list={list}

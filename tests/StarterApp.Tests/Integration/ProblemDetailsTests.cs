@@ -440,6 +440,17 @@ public class ProblemDetailsTests : IAsyncLifetime
         AssertHardenedErrorResponse(badRequest);
     }
 
+    [Fact]
+    public async Task WhatTheApiSaysAboutAPerson_IsNotKeptByTheBrowser()
+    {
+        var read = await _fixture.Client.GetAsync("/api/v1/customers");
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.True(read.Headers.CacheControl?.NoStore);
+
+        var refused = await _fixture.Client.GetAsync("/api/v1/customers/99999");
+        Assert.True(refused.Headers.CacheControl?.NoStore);
+    }
+
     private static void AssertHardenedErrorResponse(HttpResponseMessage response)
     {
         Assert.True(response.Headers.TryGetValues("X-Correlation-ID", out var correlation) && correlation.Single().Length > 0,

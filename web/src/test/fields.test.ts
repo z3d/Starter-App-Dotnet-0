@@ -80,6 +80,7 @@ function problems(file: string, text: string): string[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const found = new Set<string>()
   const mutations = new Set<string>()
+  const inAddress = new Set<string>()
   const visit = (node: ts.Node, each: (node: ts.Node) => void) => {
     each(node)
     ts.forEachChild(node, (child) => visit(child, each))
@@ -93,6 +94,13 @@ function problems(file: string, text: string): string[] {
       ts.isIdentifier(node.name)
     )
       mutations.add(node.name.text)
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      calls(node.initializer, 'useAddress') &&
+      ts.isArrayBindingPattern(node.name)
+    )
+      inAddress.add(node.name.elements[0]!.getText())
   })
 
   visit(source, (node) => {
@@ -163,6 +171,19 @@ function problems(file: string, text: string): string[] {
       const route = node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) ? node.arguments[0].text : ''
       if ((undoes.test(route) || node.expression.getText() === 'client.DELETE') && !/<Confirm[A-Z]/.test(text))
         found.add(`${file} · ${route} · cannot be taken back and is not asked about: use ConfirmButton`)
+    }
+
+    // A name typed to find somebody, kept in the browser's history by the page's address.
+    if (ts.isJsxAttribute(node) && /^(search|value)$/.test(node.name.getText()) && node.initializer) {
+      const box = node.parent.parent as Jsx
+      const typed =
+        node.name.getText() === 'search'
+          ? /\bvalue:\s*(\w+)/.exec(node.initializer.getText())?.[1]
+          : box.tagName.getText() === 'SearchBox'
+            ? /^\{(\w+)\}$/.exec(node.initializer.getText())?.[1]
+            : undefined
+      if (typed && inAddress.has(typed))
+        found.add(`${file} · ${typed} · what was typed to find somebody is in the address: hold it with useState`)
     }
 
     // The first match of a search, taken without the person seeing which it was.
@@ -283,6 +304,14 @@ describe('forms', () => {
       `const undo = () => call(client.POST('/payments/{id}/reversal', { params }))
        const pay = () => call(client.POST('/payments', { body }))`,
       ['page.tsx · /payments/{id}/reversal · cannot be taken back and is not asked about: use ConfirmButton'],
+    ],
+    [
+      'a name typed to find somebody, left in the address',
+      `const P = () => { const [find, setFind] = useAddress('find'); const [name, setName] = useState('')
+         const [state, setState] = useAddress('state')
+         return <><RecordList list={l} search={{ label: 'Find', value: find, onChange: setFind }} /><SearchBox value={find} />
+           <RecordList list={l} search={{ label: 'Find', value: name, onChange: setName }} /><Select value={state} /></> }`,
+      ['page.tsx · find · what was typed to find somebody is in the address: hold it with useState'],
     ],
     [
       'nothing undone by the shared question',

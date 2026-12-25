@@ -1,7 +1,17 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react'
 import { client } from './api'
-import { isSignOutReason, sessionEndedHeader, setCsrfToken, signIn, signOut } from './auth'
 import type { components } from './api.generated'
+import {
+  browser,
+  isSignOutReason,
+  onOtherTab,
+  sessionEndedHeader,
+  setCsrfToken,
+  signIn,
+  signOut,
+  tellOtherTabs,
+} from './auth'
+import { forgetUnsaved } from './unsaved'
 
 export type BrowserSession = components['schemas']['BrowserSessionResponse']
 
@@ -28,6 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setCsrfToken(data.csrfToken)
         setSession(data)
         setStatus('signed-in')
+        tellOtherTabs(data.subject ?? null)
       } else {
         setCsrfToken(null)
         setSession(null)
@@ -43,6 +54,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void reload()
   }, [reload])
+
+  // Another tab signed this person out, or somebody else in: everything here is taken off the screen and out of memory.
+  const subject = status === 'signed-in' ? (session?.subject ?? null) : undefined
+  useEffect(() => {
+    if (subject === undefined) return
+    return onOtherTab((now) => {
+      if (now === subject) return
+      forgetUnsaved()
+      setCsrfToken(null)
+      setSession(null)
+      setStatus('loading')
+      browser.go(now === null ? '/signed-out?reason=signed-out' : '/')
+    })
+  }, [subject])
 
   const value: SessionState = {
     status,

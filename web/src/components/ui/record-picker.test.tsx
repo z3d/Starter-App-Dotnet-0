@@ -108,13 +108,30 @@ describe('RecordPicker', () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0)
   })
 
+  it('names nobody, and asks for nobody, until two letters are typed: a customer can see the screen', async () => {
+    const search = vi.fn(() => Promise.resolve({ data: people }))
+    render(<Form search={search} />)
+    await userEvent.click(box())
+    await userEvent.type(box(), 'k')
+    expect((await screen.findAllByText('Type 2 letters or more.')).length).toBeGreaterThan(0)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(search).not.toHaveBeenCalled()
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+
+    await userEvent.type(box(), 'i')
+    expect(await screen.findAllByRole('option')).toHaveLength(people.length)
+    await userEvent.type(box(), '{Backspace}')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+  })
+
   it('closes on Escape, and says when the list is cut short or empty', async () => {
     render(<Form search={(text) => Promise.resolve(text === 'zz' ? { data: [] } : { data: people, hasMore: true })} />)
-    await userEvent.click(box())
+    await userEvent.type(box(), 'ki')
     expect((await screen.findAllByText(/The first 3. Type more/)).length).toBeGreaterThan(0)
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 
+    await userEvent.clear(box())
     await userEvent.type(box(), 'zz')
     expect((await screen.findAllByText('Nobody and nothing by that name')).length).toBeGreaterThan(0)
   })

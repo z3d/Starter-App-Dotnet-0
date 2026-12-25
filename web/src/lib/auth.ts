@@ -87,6 +87,20 @@ export async function currentSession(): Promise<'signed-in' | 'signed-out' | 'un
   return 'signed-in'
 }
 
+// Who is signed in, told to this browser's other tabs: null when nobody is. A tab left open would otherwise go on showing one
+// person's records to the next.
+const people = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('starterapp.person')
+
+export function tellOtherTabs(subject: string | null): void {
+  people?.postMessage({ subject })
+}
+
+export function onOtherTab(heard: (subject: string | null) => void): () => void {
+  const listen = (event: MessageEvent<{ subject: string | null }>) => heard(event.data.subject)
+  people?.addEventListener('message', listen)
+  return () => people?.removeEventListener('message', listen)
+}
+
 export const signOutFailedReason = 'sign-out-failed'
 
 function postLogout(reason: SignOutReason): Promise<Response> {
@@ -120,7 +134,10 @@ export async function signOut(reason: SignOutReason = 'signed-out'): Promise<voi
   signingOut = true
   try {
     const location = await endSession(reason).catch(() => undefined)
-    if (location) setCsrfToken(null)
+    if (location) {
+      setCsrfToken(null)
+      tellOtherTabs(null)
+    }
     browser.go(location ?? `/signed-out?reason=${signOutFailedReason}`)
   } finally {
     signingOut = false

@@ -12,6 +12,9 @@ const ask = (then: (() => void) | null) => {
 
 export const hasUnsaved = (within?: Element | null) => [...typedIn].some((form) => !within || within.contains(form))
 
+// What the last person typed is not asked about: the next one is at the screen.
+export const forgetUnsaved = () => typedIn.clear()
+
 export function beforeLosing(then: () => void, within?: Element | null) {
   if (hasUnsaved(within)) ask(then)
   else then()
