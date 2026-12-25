@@ -213,6 +213,8 @@ export function Form({
             variant={tone}
             aria-disabled={sending || !!blocked || undefined}
             aria-describedby={said ? noteId : undefined}
+            // Leaving a box can put words under it, which moves this button from under the mouse before the press is finished.
+            onMouseDown={(event) => event.preventDefault()}
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             {action}

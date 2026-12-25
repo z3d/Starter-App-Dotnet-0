@@ -358,3 +358,12 @@ it('sends nothing while an amount cannot be read, for a box that may be left emp
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(save).toHaveBeenCalledOnce())
 })
+
+it('does not take the focus from a box as the button goes down, so words appearing under the box cannot lose the press', async () => {
+  render(<Customer save={vi.fn()} />)
+  const owed = screen.getByLabelText('Owed')
+  await userEvent.type(owed, 'lots')
+  await userEvent.pointer({ keys: '[MouseLeft>]', target: screen.getByRole('button', { name: 'Save the customer' }) })
+  expect(owed).toHaveFocus()
+  expect(screen.queryByText(/Type an amount in dollars and cents/)).not.toBeInTheDocument()
+})
