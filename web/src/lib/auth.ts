@@ -31,6 +31,7 @@ export function setCsrfToken(token: string | null | undefined): void {
 // A seam so tests can watch the navigation; jsdom cannot replace window.location.assign.
 export const browser = {
   go: (url: string) => window.location.assign(url),
+  reload: () => window.location.reload(),
 }
 
 function here(): string {
@@ -87,16 +88,16 @@ export async function currentSession(): Promise<'signed-in' | 'signed-out' | 'un
   return 'signed-in'
 }
 
-// Who is signed in, told to this browser's other tabs: null when nobody is. A tab left open would otherwise go on showing one
+// Who is signed in, and for which organisation, told to this browser's other tabs: null when nobody is. A tab left open would otherwise go on showing one
 // person's records to the next.
 const people = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('starterapp.person')
 
-export function tellOtherTabs(subject: string | null): void {
-  people?.postMessage({ subject })
+export function tellOtherTabs(who: string | null): void {
+  people?.postMessage({ who })
 }
 
-export function onOtherTab(heard: (subject: string | null) => void): () => void {
-  const listen = (event: MessageEvent<{ subject: string | null }>) => heard(event.data.subject)
+export function onOtherTab(heard: (who: string | null) => void): () => void {
+  const listen = (event: MessageEvent<{ who: string | null }>) => heard(event.data.who)
   people?.addEventListener('message', listen)
   return () => people?.removeEventListener('message', listen)
 }

@@ -27,6 +27,9 @@ export interface SessionState {
 
 const SessionContext = createContext<SessionState | null>(null)
 
+// One person in two organisations is two readers: what was read for one is not shown to the other.
+const whose = (session: BrowserSession) => `${session.tenantId ?? ''}/${session.subject ?? ''}`
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionState['status']>('loading')
   const [session, setSession] = useState<BrowserSession | null>(null)
@@ -38,7 +41,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setCsrfToken(data.csrfToken)
         setSession(data)
         setStatus('signed-in')
-        tellOtherTabs(data.subject ?? null)
+        tellOtherTabs(whose(data))
       } else {
         setCsrfToken(null)
         setSession(null)
@@ -55,19 +58,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void reload()
   }, [reload])
 
-  // Another tab signed this person out, or somebody else in: everything here is taken off the screen and out of memory.
-  const subject = status === 'signed-in' ? (session?.subject ?? null) : undefined
+  // Somebody else signed in, or this person out: in another tab, while this one slept, or before Back brought it from the browser's memory.
+  // Everything here is taken off the screen and out of memory, and what was typed is not asked about: the next person is at the screen.
+  const who = status === 'signed-in' && session ? whose(session) : undefined
   useEffect(() => {
-    if (subject === undefined) return
-    return onOtherTab((now) => {
-      if (now === subject) return
+    if (who === undefined) return
+    const empty = () => {
       forgetUnsaved()
       setCsrfToken(null)
       setSession(null)
       setStatus('loading')
-      browser.go(now === null ? '/signed-out?reason=signed-out' : '/')
-    })
-  }, [subject])
+    }
+    const heard = (now: string | null, reason: string = 'signed-out') => {
+      if (now === who) return
+      empty()
+      browser.go(now === null ? `/signed-out?reason=${reason}` : '/')
+    }
+    const looked = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const { data, response } = await client.GET('/api/auth/session')
+        if (data) heard(whose(data))
+        else if (response.status === 401) heard(null, response.headers.get(sessionEndedHeader) ?? undefined)
+      } catch {
+        // No answer says nothing about who is signed in.
+      }
+    }
+    const look = () => void looked()
+    const restored = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      empty()
+      browser.reload()
+    }
+    const deaf = onOtherTab(heard)
+    document.addEventListener('visibilitychange', look)
+    window.addEventListener('pageshow', restored)
+    return () => {
+      deaf()
+      document.removeEventListener('visibilitychange', look)
+      window.removeEventListener('pageshow', restored)
+    }
+  }, [who])
 
   const value: SessionState = {
     status,
