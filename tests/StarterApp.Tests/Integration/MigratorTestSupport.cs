@@ -88,14 +88,12 @@ internal static class MigratorTestSupport
 internal sealed class MigratorLogCapture : IDisposable
 {
     private readonly ConcurrentQueue<LogEvent> _events = new();
-    private readonly ILogger _previous;
     private readonly Logger _logger;
 
     public MigratorLogCapture()
     {
-        _previous = Log.Logger;
         _logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(new Sink(_events)).CreateLogger();
-        Log.Logger = _logger;
+        MigratorLog.WriteTo(_logger);
     }
 
     public string Text => string.Join("\n", _events.Select(logEvent =>
@@ -103,7 +101,7 @@ internal sealed class MigratorLogCapture : IDisposable
 
     public void Dispose()
     {
-        Log.Logger = _previous;
+        MigratorLog.WriteTo(null);
         _logger.Dispose();
     }
 

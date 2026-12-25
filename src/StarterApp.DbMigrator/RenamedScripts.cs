@@ -65,7 +65,7 @@ public static class RenamedScripts
 
         transaction.Commit();
         if (renamed > 0)
-            Log.Information("Renamed {Count} script(s) in the migration journal", renamed);
+            MigratorLog.Current.Information("Renamed {Count} script(s) in the migration journal", renamed);
         return renamed;
     }
 

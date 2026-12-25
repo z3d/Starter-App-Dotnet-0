@@ -126,6 +126,27 @@ public sealed class MigrationEngineEdgeTests : IAsyncDisposable
         Assert.Contains("A lock wait over " + noTransactionLockTimeout, log, StringComparison.Ordinal);
     }
 
+    // Every web host in the test process closes the static logger when it stops, whatever else is running.
+    [Fact]
+    public void ARunsLog_IsItsOwn_WhenTheProcessesLoggerIsClosedUnderIt()
+    {
+        var database = _databases.Create();
+        var processes = Log.Logger;
+        try
+        {
+            using var capture = new MigratorLogCapture();
+            Log.Logger = Serilog.Core.Logger.None;
+
+            Assert.True(DatabaseMigrationEngine.MigrateDatabase(database, [new SqlScript(TableScript, "CREATE TABLE codes (code int);")], Options()));
+
+            Assert.Contains("Database migration applied 1 script(s)", capture.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Log.Logger = processes;
+        }
+    }
+
     [Fact]
     public void AFailedScriptInATransaction_IsLoggedWithTheStatementTimeoutAsSet()
     {

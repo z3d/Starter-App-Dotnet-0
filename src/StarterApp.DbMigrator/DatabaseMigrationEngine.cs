@@ -26,11 +26,11 @@ public static class DatabaseMigrationEngine
         var scriptNames = scripts.Select(script => script.Name).ToList();
         var unusable = RenamedScripts.Failures(scriptNames, renames);
         foreach (var failure in unusable)
-            Log.Error("RenamedScripts {Failure:l}. Nothing was run; correct the list", failure);
+            MigratorLog.Current.Error("RenamedScripts {Failure:l}. Nothing was run; correct the list", failure);
         if (unusable.Count > 0)
             return false;
 
-        var upgradeLog = new SerilogUpgradeLog(Log.Logger);
+        var upgradeLog = new SerilogUpgradeLog(MigratorLog.Current);
 
         try
         {
@@ -47,11 +47,11 @@ public static class DatabaseMigrationEngine
         // The lock belongs to the session, so closing the connection releases it even if the upgrade throws.
         using var dataSource = NpgsqlDataSource.Create(connectionString);
         using var lockConnection = dataSource.OpenConnection();
-        Log.Information("Waiting for the migration lock");
+        MigratorLog.Current.Information("Waiting for the migration lock");
         AcquireMigrationLock(lockConnection);
         WaitForScriptsStillRunning(lockConnection);
         var guard = LockGuard(lockConnection);
-        Log.Information("Migration lock acquired");
+        MigratorLog.Current.Information("Migration lock acquired");
         RenamedScripts.Apply(lockConnection, scriptNames, renames);
 
         if (ReportInvalidIndexes(lockConnection) || ReportRenumberedScripts(lockConnection, scripts))
@@ -77,7 +77,7 @@ public static class DatabaseMigrationEngine
 
             if (!result.Successful)
             {
-                Log.Error(result.Error,
+                MigratorLog.Current.Error(result.Error,
                     "Database migration failed while running {Script}; the scripts before it are applied. A lock wait over {LockTimeout} or a statement over {StatementTimeout} fails the script (Migrator:LockTimeout, or Migrator:NoTransactionLockTimeout for a script outside a transaction; Migrator:StatementTimeout, which for a script outside a transaction has three of its lock waits added)",
                     result.ErrorScript?.Name ?? "<no script>", lockTimeout, statementTimeout);
                 ReportInvalidIndexes(lockConnection);
@@ -88,7 +88,7 @@ public static class DatabaseMigrationEngine
         if (ReportInvalidIndexes(lockConnection))
             return false;
 
-        Log.Information("Database migration applied {ScriptCount} script(s)", applied);
+        MigratorLog.Current.Information("Database migration applied {ScriptCount} script(s)", applied);
         return true;
     }
 
@@ -121,7 +121,7 @@ public static class DatabaseMigrationEngine
         while (!(bool)alone.ExecuteScalar()!)
         {
             if (!said)
-                Log.Warning("A script of another migration run is still running though that run no longer holds the migration lock (its lock connection was lost); waiting for the script to finish");
+                MigratorLog.Current.Warning("A script of another migration run is still running though that run no longer holds the migration lock (its lock connection was lost); waiting for the script to finish");
             said = true;
             Thread.Sleep(LockPollInterval);
         }
@@ -181,9 +181,9 @@ public static class DatabaseMigrationEngine
         foreach (var (index, builtBy) in invalid)
         {
             if (builtBy is { } pid)
-                Log.Error("Index {Index:l} is being built by another session (pid {Pid}); nothing was run. Wait for that build to finish and migrate again", index, pid);
+                MigratorLog.Current.Error("Index {Index:l} is being built by another session (pid {Pid}); nothing was run. Wait for that build to finish and migrate again", index, pid);
             else
-                Log.Error("Index {Index:l} is INVALID (a concurrent build failed part-way) and nothing was run; no script can run to drop it while it is there. Run DROP INDEX CONCURRENTLY {Index:l} as the migrator's login and migrate again, and the script that builds it runs again; if that script is already journalled, build the index in a new script", index, index);
+                MigratorLog.Current.Error("Index {Index:l} is INVALID (a concurrent build failed part-way) and nothing was run; no script can run to drop it while it is there. Run DROP INDEX CONCURRENTLY {Index:l} as the migrator's login and migrate again, and the script that builds it runs again; if that script is already journalled, build the index in a new script", index, index);
         }
 
         return invalid.Count > 0;
@@ -224,9 +224,9 @@ public static class DatabaseMigrationEngine
         foreach (var (recorded, built, sameFile) in clashes)
         {
             if (sameFile)
-                Log.Error("The migration journal records {Recorded:l}, which this build names {Built:l}: the scripts were renamed (their namespace or folder), and DbUp would run every one again. Nothing was run. List the rename in RenamedScripts, or keep the old name", recorded, built);
+                MigratorLog.Current.Error("The migration journal records {Recorded:l}, which this build names {Built:l}: the scripts were renamed (their namespace or folder), and DbUp would run every one again. Nothing was run. List the rename in RenamedScripts, or keep the old name", recorded, built);
             else
-                Log.Error("The migration journal records {Recorded:l} under the number this build gives {Built:l}: the database holds a migration history this build does not have, and nothing was run. A script renumbered on purpose is listed in RenamedScripts; for a local persistent container, remove its volume and migrate again", recorded, built);
+                MigratorLog.Current.Error("The migration journal records {Recorded:l} under the number this build gives {Built:l}: the database holds a migration history this build does not have, and nothing was run. A script renumbered on purpose is listed in RenamedScripts; for a local persistent container, remove its volume and migrate again", recorded, built);
         }
 
         return clashes.Count > 0;
