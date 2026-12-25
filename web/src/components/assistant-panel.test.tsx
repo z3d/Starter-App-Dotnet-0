@@ -9,6 +9,8 @@ const ORDER = '0193a000-0000-7000-8000-0000000000a1'
 const state = vi.hoisted(() => ({
   scope: 'customers:read customers:write orders:read orders:write assistant:use',
   sent: [] as unknown[],
+  keys: [] as string[],
+  lost: 0,
 }))
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
@@ -22,9 +24,11 @@ vi.mock('@/lib/session', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/assistant', () => ({
   pageFor: () => undefined,
-  send: (proposal: unknown) => {
+  send: async (proposal: unknown, header: { 'Idempotency-Key': string }) => {
     state.sent.push(proposal)
-    return Promise.resolve({ id: 'made-1' })
+    state.keys.push(header['Idempotency-Key'])
+    if (state.lost-- > 0) throw new (await import('@/lib/api')).ApiError(502, undefined, null)
+    return { id: 'made-1' }
   },
 }))
 
@@ -60,6 +64,8 @@ describe('the request card', () => {
   beforeEach(() => {
     state.scope = 'customers:read customers:write orders:read orders:write assistant:use'
     state.sent = []
+    state.keys = []
+    state.lost = 0
   })
 
   it('asks for what the model left out, and sends the request only on confirm', async () => {
@@ -78,6 +84,18 @@ describe('the request card', () => {
       expect(state.sent).toEqual([{ ...request, body: { name: 'Grace Hopper', email: 'grace@example.com' } }]),
     )
     expect(onConfirmed).toHaveBeenCalledWith(expect.objectContaining({ said: 'Add Grace Hopper as a customer: done.' }))
+  })
+
+  it('does not say nothing was changed when the answer was lost, and asks for the same thing when confirmed again', async () => {
+    state.lost = 1
+    renderCard({ ...request, body: { name: 'Grace Hopper', email: 'grace@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/may or may not have been saved/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing was changed/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(state.keys).toHaveLength(2))
+    expect(state.keys[1]).toBe(state.keys[0])
   })
 
   it('cannot be confirmed by a token without the scope the route needs, and says which', () => {

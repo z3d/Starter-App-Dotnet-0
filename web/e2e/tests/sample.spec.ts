@@ -40,6 +40,38 @@ test("a product, a customer and an order, then a refusal decided by the token's 
   }
 })
 
+test('an order whose answer is lost is placed once, however often the button is pressed', async ({ page }) => {
+  await page.goto('/')
+  const name = await page.getByTestId('product-name').inputValue()
+  try {
+    await page.getByRole('button', { name: 'Create the product' }).click()
+    await expect(result(page, 'product')).toContainText('201')
+    await page.getByRole('button', { name: 'Create the customer' }).click()
+    await expect(result(page, 'customer')).toContainText('201')
+
+    // The API places the order, and the connection drops before it says so.
+    await page.route(
+      '**/api/v1/orders',
+      async (route) => {
+        await route.fetch()
+        await route.abort('connectionreset')
+      },
+      { times: 1 },
+    )
+    await page.getByRole('button', { name: 'Place the order' }).click()
+    await expect(page.getByText(/may or may not have been saved/)).toBeVisible()
+    await page.getByRole('button', { name: 'Place the order' }).click()
+    await expect(result(page, 'order')).toContainText('POST /api/v1/orders\n201')
+
+    const products = await (
+      await apiAs(users.dev)
+    ).get<{ data: { name: string; stock: number }[] }>('/api/v1/products?page=1&pageSize=100')
+    expect(products.data.find((product) => product.name === name)?.stock).toBe(9)
+  } finally {
+    await deleteProductsNamed(name)
+  }
+})
+
 test('an order for a customer who is not there yet, without a mouse, and cancelled only when asked twice', async ({
   page,
 }) => {

@@ -6,7 +6,7 @@ Architectural convention tests using [Best.Conventional](https://github.com/andr
 
 | File | Purpose |
 |------|---------|
-| `ApiConventionTests.cs` | Endpoint/validator/handler dependency boundaries; DTO/read-model/response serializability; materialized response collections |
+| `ApiConventionTests.cs` | Endpoint/validator/handler dependency boundaries; DTO/read-model/response serializability; materialized response collections; every POST takes an `Idempotency-Key` or is in `PostsWithoutAKey` with what doing it twice comes to |
 | `AuditTimestampConventionTests.cs` | Every aggregate carries a non-nullable `DateCreated`/`LastUpdated` pair, mapped by EF and declared as `timestamptz NOT NULL` in a migration |
 | `CachingConventionTests.cs` | `ICacheable` key/duration rules, deterministic same-id keys, different-id collision prevention, by-id-only caching, and mutation invalidation coverage |
 | `ConventionTestBase.cs` | Shared production assembly refs and compiler-generated type filtering |

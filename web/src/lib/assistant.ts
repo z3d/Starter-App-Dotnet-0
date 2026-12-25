@@ -390,13 +390,14 @@ export function confirmed(outcome: AssistantOutcome, happened: string, refused =
   ]
 }
 
-export function send(proposal: Extract<Proposal, { kind: 'request' }>) {
+// Every write it proposes carries a key, whether or not the route takes one: the card does not know which do.
+export function send(proposal: Extract<Proposal, { kind: 'request' }>, header: { 'Idempotency-Key': string }) {
   const request = client[proposal.method] as unknown as (
     path: string,
     init: object,
   ) => Promise<{ data?: unknown; error?: unknown; response: Response }>
   return call(
-    request(proposal.path, { params: { path: proposal.pathParams }, body: proposal.body ?? undefined }),
+    request(proposal.path, { params: { path: proposal.pathParams, header }, body: proposal.body ?? undefined }),
   ) as Promise<{
     id?: string
   } | null>
