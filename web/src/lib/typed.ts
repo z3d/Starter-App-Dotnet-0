@@ -7,6 +7,9 @@ export function amountText(typed: string): string | undefined {
   return bare.replace(/[, ]/g, '')
 }
 
+// An amount to send. Number('') is 0, so an empty box would be saved as nothing owed or earned; this is sent as null, and the API asks for it.
+export const amountSent = (text: string): number => (text === '' ? Number.NaN : Number(text))
+
 export function amountShown(amount: string): string {
   if (amount === '' || Number.isNaN(Number(amount))) return amount
   const [whole = '0', cents = ''] = amount.split('.')

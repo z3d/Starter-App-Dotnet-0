@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { paths } from './api.generated'
 import {
+  browser,
   csrfHeader,
   csrfToken,
   currentSession,
@@ -120,6 +121,7 @@ export async function fetchWithCurrentCsrf(request: Request): Promise<Response> 
   if (!again || response.status !== 403 || isStepUp(response.headers.get('WWW-Authenticate'))) return response
   const session = await currentSession().catch(() => 'unknown' as const)
   if (session === 'signed-out') signInAgain()
+  if (session === 'somebody-else') browser.go('/')
   const current = csrfToken()
   if (session !== 'signed-in' || !current || current === sent) return response
   again.headers.set(csrfHeader, current)

@@ -3,6 +3,8 @@ import { NetworkError } from './connection'
 
 // A refusal in words that say what to do. A status name such as "Conflict" says nothing, and a call with no answer may have been saved.
 export function refusalText(error: unknown): string {
+  // The API answers 503 with a reason only before it has done anything: a part of it is turned off, or nobody can be signed in.
+  if (error instanceof ApiError && error.status === 503 && error.problem?.detail) return error.message
   if (error instanceof NetworkError || (error instanceof ApiError && error.status >= 500))
     return 'No clear answer came back, so it may or may not have been saved. Look for it before you send it again.'
   if (!(error instanceof ApiError)) return 'Something went wrong on this page. Nothing you typed is lost.'

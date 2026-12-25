@@ -136,6 +136,13 @@ if [[ "$SKIP_BOOT" != "1" ]]; then
   for tool in "$CONTAINER_CLI" dotnet curl npm; do
     command -v "$tool" >/dev/null 2>&1 || { err "Required tool '$tool' not found on PATH."; exit 2; }
   done
+  # Another checkout's stack on these ports would be tested, and written to, in place of this one: Playwright takes the server it finds.
+  for port in "$API_PORT" "$WEB_PORT"; do
+    if (exec 3<>"/dev/tcp/localhost/${port}") 2>/dev/null; then
+      err "Port ${port} is in use. Stop what is there, or choose others with API_PORT, WEB_PORT, PG_PORT and IDP_PORT."
+      exit 2
+    fi
+  done
   build_projects
   mkdir -p "$LOG_DIR"
   export API_URL="http://localhost:${API_PORT}"

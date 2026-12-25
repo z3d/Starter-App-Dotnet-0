@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { answerFor } from './answer'
-import { amountShown, amountText, digitsText } from './typed'
+import { amountShown, amountSent, amountText, digitsText } from './typed'
 
 describe('an amount as it is typed', () => {
   it.each([
@@ -37,4 +37,8 @@ describe('an answer', () => {
       answerFor<{ id: string }, { name: string }>({ data: undefined, variables: undefined }, { name: '' }),
     ).toBeUndefined()
   })
+})
+
+it('sends an amount that is empty as no answer, never as zero', () => {
+  expect(JSON.stringify([amountSent('1250.00'), amountSent('0'), amountSent('')])).toBe('[1250,0,null]')
 })

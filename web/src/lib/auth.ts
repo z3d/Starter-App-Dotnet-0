@@ -19,6 +19,7 @@ export const sessionEndedHeader = 'X-Session-Ended'
 export type SignOutReason = 'signed-out' | 'idle' | 'expired'
 
 let csrf: string | undefined
+let shownTo: string | undefined
 
 export function csrfToken(): string | undefined {
   return csrf
@@ -36,6 +37,15 @@ export const browser = {
 
 function here(): string {
   return window.location.pathname + window.location.search
+}
+
+// One person in two organisations is two readers: what was read for one is not shown to the other, or changed by them.
+export const whose = (session: { tenantId?: string | null; subject?: string | null }) =>
+  `${session.tenantId ?? ''}/${session.subject ?? ''}`
+
+// Whose records this page is showing.
+export function setShownTo(who: string | null): void {
+  shownTo = who ?? undefined
 }
 
 // With several issuers the person picks one; it is remembered for this tab, so signing in again or stepping up goes back to it.
@@ -79,12 +89,19 @@ export function stepUp(challenge: string | null): boolean {
   return true
 }
 
-// Another tab's sign-in or step-up gives the session a new CSRF token; this asks the API for the current one.
-export async function currentSession(): Promise<'signed-in' | 'signed-out' | 'unknown'> {
+// Another tab's sign-in or step-up gives the session a new CSRF token; this asks the API for the current one. When the session is now
+// somebody else's, their token is not taken: what this page's person asked for would be done in the other's name.
+export async function currentSession(): Promise<'signed-in' | 'signed-out' | 'somebody-else' | 'unknown'> {
   const response = await fetch('/api/auth/session', { headers: { Accept: 'application/json' } })
   if (response.status === 401) return 'signed-out'
   if (!response.ok) return 'unknown'
-  setCsrfToken(((await response.json()) as { csrfToken?: string | null }).csrfToken)
+  const session = (await response.json()) as {
+    csrfToken?: string | null
+    subject?: string | null
+    tenantId?: string | null
+  }
+  if (shownTo !== undefined && whose(session) !== shownTo) return 'somebody-else'
+  setCsrfToken(session.csrfToken)
   return 'signed-in'
 }
 
@@ -121,7 +138,7 @@ async function endSession(reason: SignOutReason): Promise<string | undefined> {
   const first = await postLogout(reason).catch(() => undefined)
   if (first?.ok) return ((await first.json()) as { location?: string }).location ?? signedOut
   const session = await currentSession()
-  if (session === 'signed-out') return signedOut
+  if (session === 'signed-out' || session === 'somebody-else') return signedOut
   if (session !== 'signed-in') return undefined
   const second = await postLogout(reason)
   return second.ok ? (((await second.json()) as { location?: string }).location ?? signedOut) : undefined

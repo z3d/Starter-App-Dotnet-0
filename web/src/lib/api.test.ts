@@ -12,7 +12,7 @@ vi.mock('./auth', async (importOriginal) => ({
 }))
 const { ApiError, call, client } = await import('./api')
 type ApiError = InstanceType<typeof ApiError>
-const { setCsrfToken } = await import('./auth')
+const { browser, csrfToken, setCsrfToken, setShownTo } = await import('./auth')
 
 // A signed-in tab: the session cookie is the browser's; the tab holds only the CSRF token.
 function signIn(csrf = 'csrf-123') {
@@ -36,6 +36,7 @@ describe('API client', () => {
     stepUp.mockClear()
     signOut.mockClear()
     setCsrfToken(null)
+    setShownTo(null)
     window.sessionStorage.clear()
   })
 
@@ -117,6 +118,23 @@ describe('API client', () => {
       expect(posts(fetchMock).map((request) => request.headers.get('X-CSRF-Token'))).toEqual(['csrf-old', 'csrf-new'])
       expect(await posts(fetchMock)[1]!.json()).toEqual(customer)
       expect(stepUp).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['somebody else', { subject: 'erik', tenantId: 'shop' }],
+      ['the same person for another organisation', { subject: 'kim', tenantId: 'farm' }],
+    ])('is not sent in the name of %s who has signed in since, and the page starts again', async (_, now) => {
+      signIn('csrf-old')
+      setShownTo('shop/kim')
+      const fetchMock = answering(
+        () => jsonResponse(403, { title: 'Forbidden' }),
+        () => jsonResponse(200, { csrfToken: 'csrf-theirs', ...now }),
+      )
+      const go = vi.spyOn(browser, 'go').mockImplementation(() => {})
+      await expect(call(client.POST('/api/v1/customers', { body: customer }))).rejects.toMatchObject({ status: 403 })
+      expect(posts(fetchMock)).toHaveLength(1)
+      expect(csrfToken()).toBe('csrf-old')
+      expect(go).toHaveBeenCalledWith('/')
     })
 
     it('is not sent a third time', async () => {

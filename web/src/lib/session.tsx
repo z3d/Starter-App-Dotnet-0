@@ -7,9 +7,11 @@ import {
   onOtherTab,
   sessionEndedHeader,
   setCsrfToken,
+  setShownTo,
   signIn,
   signOut,
   tellOtherTabs,
+  whose,
 } from './auth'
 import { forgetUnsaved } from './unsaved'
 
@@ -27,9 +29,6 @@ export interface SessionState {
 
 const SessionContext = createContext<SessionState | null>(null)
 
-// One person in two organisations is two readers: what was read for one is not shown to the other.
-const whose = (session: BrowserSession) => `${session.tenantId ?? ''}/${session.subject ?? ''}`
-
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionState['status']>('loading')
   const [session, setSession] = useState<BrowserSession | null>(null)
@@ -39,6 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { data, response } = await client.GET('/api/auth/session')
       if (response.ok && data) {
         setCsrfToken(data.csrfToken)
+        setShownTo(whose(data))
         setSession(data)
         setStatus('signed-in')
         tellOtherTabs(whose(data))

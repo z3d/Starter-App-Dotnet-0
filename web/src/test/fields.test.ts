@@ -173,6 +173,16 @@ function problems(file: string, text: string): string[] {
         found.add(`${file} · ${route} · cannot be taken back and is not asked about: use ConfirmButton`)
     }
 
+    // Number('') is 0, and a zero is an answer.
+    if (page && calls(node, 'Number') && ts.isPropertyAssignment(node.parent) && calledClient(node)) {
+      let inBody = false
+      for (let at: ts.Node = node; at.parent; at = at.parent)
+        if (ts.isPropertyAssignment(at) && at.name.getText() === 'body') inBody = true
+      const typed = node.arguments[0]?.getText() ?? ''
+      if (inBody && !/^\w+\.\w/.test(typed))
+        found.add(`${file} · ${node.parent.name.getText()} · an empty box is sent as zero: amountSent`)
+    }
+
     // A name typed to find somebody, kept in the browser's history by the page's address.
     if (ts.isJsxAttribute(node) && /^(search|value)$/.test(node.name.getText()) && node.initializer) {
       const box = node.parent.parent as Jsx
@@ -312,6 +322,15 @@ describe('forms', () => {
          return <><RecordList list={l} search={{ label: 'Find', value: find, onChange: setFind }} /><SearchBox value={find} />
            <RecordList list={l} search={{ label: 'Find', value: name, onChange: setName }} /><Select value={state} /></> }`,
       ['page.tsx · find · what was typed to find somebody is in the address: hold it with useState'],
+    ],
+    [
+      'an empty box sent as zero',
+      `const save = () => call(client.POST('/loans/{id}/repayments', { params: { path: { id: Number(id) } }, body: {
+         amount: Number(typed), fee: Number(fee || 0), interest: amountSent(interest), version: Number(loan.version) } }))`,
+      [
+        'page.tsx · amount · an empty box is sent as zero: amountSent',
+        'page.tsx · fee · an empty box is sent as zero: amountSent',
+      ],
     ],
     [
       'nothing undone by the shared question',
