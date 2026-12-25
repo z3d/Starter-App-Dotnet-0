@@ -1,3 +1,4 @@
+import { Button } from './button'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -366,4 +367,18 @@ it('does not take the focus from a box as the button goes down, so words appeari
   await userEvent.pointer({ keys: '[MouseLeft>]', target: screen.getByRole('button', { name: 'Save the customer' }) })
   expect(owed).toHaveFocus()
   expect(screen.queryByText(/Type an amount in dollars and cents/)).not.toBeInTheDocument()
+})
+
+it('is sent by Enter, which presses no other button in it', async () => {
+  const save = vi.fn(() => Promise.resolve())
+  const other = vi.fn()
+  render(
+    <Form values={{}} onSubmit={save} action="Save">
+      <Button onClick={other}>Something else</Button>
+      <input aria-label="Name" />
+    </Form>,
+  )
+  await userEvent.type(screen.getByLabelText('Name'), 'Sam{Enter}')
+  await waitFor(() => expect(save).toHaveBeenCalledOnce())
+  expect(other).not.toHaveBeenCalled()
 })
