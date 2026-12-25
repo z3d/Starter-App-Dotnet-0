@@ -3,6 +3,7 @@ namespace StarterApp.Tests.Conventions;
 public class HousekeepingConventionTests : ConventionTestBase
 {
     private static readonly Regex GlobalUsingDirectiveRegex = new(@"^global\s+using\s+(?<namespace>[A-Za-z_][A-Za-z0-9_.]*);$", RegexOptions.Compiled);
+    private static readonly Regex EnumParseRegex = new(@"\bEnum\s*\.\s*(Try)?Parse\b", RegexOptions.Compiled);
     private static readonly Regex SimpleUsingDirectiveRegex = new(@"^using\s+(?<namespace>[A-Za-z_][A-Za-z0-9_.]*);$", RegexOptions.Compiled);
 
     [Fact]
@@ -168,6 +169,28 @@ public class HousekeepingConventionTests : ConventionTestBase
 
         Assert.True(failures.Count == 0,
             "Production logs must not write raw body placeholders:\n" + string.Join("\n", failures));
+    }
+
+    [Fact]
+    public void ProductionCode_ReadsAnEnumByName_NeverWithEnumParse()
+    {
+        const string reader = "EnumNamesMiddleware.cs";
+        var parses = EnumerateProductionSourceFiles()
+            .SelectMany(file => File.ReadLines(file).Select((line, index) => (file, line, number: index + 1)))
+            .Where(found => EnumParseRegex.IsMatch(found.line) && !found.line.TrimStart().StartsWith("//", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(parses.Any(found => Path.GetFileName(found.file) == reader),
+            $"{reader} no longer parses an enum, so this scan may see nothing; point it at the strict reader.");
+
+        var failures = parses
+            .Where(found => Path.GetFileName(found.file) != reader)
+            .Select(found => $"{FormatPath(found.file)}:{found.number}")
+            .ToList();
+
+        Assert.True(failures.Count == 0,
+            "Enum.TryParse and Enum.Parse read a number, a number in a string and a comma list, OR'd into one value, as well as a name. " +
+            "Read an enum from text with EnumNamesMiddleware.TryReadName:\n" + string.Join("\n", failures));
     }
 
     [Fact]
