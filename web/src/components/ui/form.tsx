@@ -162,6 +162,9 @@ export function Form({
     <form
       ref={form}
       noValidate
+      // What staff type is about somebody else: the browser neither keeps it nor offers the last person's. A box on a person's own form says
+      // its own token.
+      autoComplete="off"
       data-testid={testId}
       className={cn('space-y-4', className)}
       onSubmit={(event) => void submit(event)}
