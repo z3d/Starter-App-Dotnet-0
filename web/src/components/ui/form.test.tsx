@@ -333,3 +333,28 @@ it('asks the browser to keep nothing typed in a staff form', () => {
   render(<Customer save={vi.fn()} />)
   expect(screen.getByLabelText('Name').closest('form')).toHaveAttribute('autocomplete', 'off')
 })
+
+it('sends nothing while an amount cannot be read, for a box that may be left empty too', async () => {
+  const save = vi.fn(() => Promise.resolve())
+  function Optional() {
+    const [set, setSet] = useState('')
+    return (
+      <Form values={{ set }} onSubmit={save} action="Accept">
+        <Field label="A premium of your own" name="set">
+          <MoneyInput value={set} onValueChange={setSet} />
+        </Field>
+      </Form>
+    )
+  }
+  render(<Optional />)
+  const premium = screen.getByRole('textbox')
+  await userEvent.type(premium, 'about four thousand{Enter}')
+  expect(save).not.toHaveBeenCalled()
+  expect(screen.getByTestId('form-note')).toHaveTextContent('An amount above cannot be read')
+  expect(screen.getByText(/Type an amount in dollars and cents/)).toBeInTheDocument()
+  expect(premium).toHaveFocus()
+
+  await userEvent.clear(premium)
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(save).toHaveBeenCalledOnce())
+})

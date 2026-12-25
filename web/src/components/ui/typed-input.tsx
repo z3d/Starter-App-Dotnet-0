@@ -28,6 +28,7 @@ export function MoneyInput({ value, onValueChange, onBlur, ...props }: BoxProps)
         inputMode="decimal"
         autoComplete="off"
         aria-invalid={unreadable || props['aria-invalid']}
+        data-unreadable={read === undefined || undefined}
         aria-describedby={unreadable ? complaint : props['aria-describedby']}
         onChange={(event) => {
           setTyped(event.target.value)

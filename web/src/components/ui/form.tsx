@@ -82,6 +82,7 @@ export function Form({
   const [sent, setSent] = useState<Record<string, unknown> | null>(null)
   const [pressedAgain, setPressedAgain] = useState(false)
   const [look, setLook] = useState(0)
+  const [unreadable, setUnreadable] = useState(false)
   useUnsaved(form, typed && !sending)
 
   const errorOf = (name: string) =>
@@ -104,6 +105,15 @@ export function Form({
     // A form opened from inside this one, in a dialog, is not this one being sent.
     event.stopPropagation()
     if (busy.current || blocked) return
+    // An amount that cannot be read is nothing to the page, and nothing can mean something: no cover, or the price already there.
+    const box = form.current!.querySelector<HTMLElement>('[data-unreadable]')
+    setUnreadable(!!box)
+    if (box) {
+      box.focus()
+      box.blur()
+      focusOn(box)
+      return
+    }
     if (Object.values(problems).some(Boolean)) {
       setTried(true)
       setLook((n) => n + 1)
@@ -150,13 +160,15 @@ export function Form({
   const already = pressedAgain && sent && !typed && same(sent, values)
   const said = blocked
     ? blocked
-    : standing.length > 0
-      ? standing.join(' ')
-      : wrong > 0
-        ? `Not sent. ${wrong === 1 ? 'One thing needs' : `${wrong} things need`} an answer above.`
-        : already
-          ? 'That was saved already. Change something to send another.'
-          : null
+    : unreadable
+      ? 'Not sent. An amount above cannot be read.'
+      : standing.length > 0
+        ? standing.join(' ')
+        : wrong > 0
+          ? `Not sent. ${wrong === 1 ? 'One thing needs' : `${wrong} things need`} an answer above.`
+          : already
+            ? 'That was saved already. Change something to send another.'
+            : null
 
   return (
     <form
@@ -173,6 +185,7 @@ export function Form({
         if (!event.currentTarget.contains(event.target as Node)) return
         setTyped(true)
         setPressedAgain(false)
+        setUnreadable(false)
       }}
     >
       <FormErrors value={(name) => errorOf(name) || undefined}>{children}</FormErrors>
