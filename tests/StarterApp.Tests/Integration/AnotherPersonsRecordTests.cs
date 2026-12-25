@@ -7,6 +7,7 @@ namespace StarterApp.Tests.Integration;
 /// people here and asks as each kind of person it keeps apart: another customer, another customer's staff, another organisation.
 /// </summary>
 [Collection("Integration Tests")]
+[Trait("Category", "Integration")]
 public sealed class AnotherPersonsRecordTests : IAsyncLifetime
 {
     private const string Typed = "Qxvane";
