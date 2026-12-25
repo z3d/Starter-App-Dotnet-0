@@ -156,7 +156,7 @@ function problems(file: string, text: string): string[] {
 
     if (page && ts.isCallExpression(node) && /^client\.(POST|PUT|DELETE)$/.test(node.expression.getText())) {
       const route = node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) ? node.arguments[0].text : ''
-      if ((undoes.test(route) || node.expression.getText() === 'client.DELETE') && !text.includes('<ConfirmButton'))
+      if ((undoes.test(route) || node.expression.getText() === 'client.DELETE') && !/<Confirm[A-Z]/.test(text))
         found.add(`${file} · ${route} · cannot be taken back and is not asked about: use ConfirmButton`)
     }
 

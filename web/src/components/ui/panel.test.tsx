@@ -148,6 +148,34 @@ describe('ConfirmButton', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('asks for what else it needs, and does not go on while that is wrong', async () => {
+    const onConfirm = vi.fn(() => Promise.resolve())
+    render(
+      <ConfirmButton
+        who="Kim"
+        amount={null}
+        consequence="It goes."
+        action="Void it"
+        also={{
+          values: { day: '' },
+          problems: { day: 'Give the day.' },
+          boxes: (
+            <Field label="Day" name="day">
+              <Input value="" readOnly={false} onChange={() => {}} />
+            </Field>
+          ),
+        }}
+        onConfirm={onConfirm}
+      >
+        Void
+      </ConfirmButton>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Void' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Void it' }))
+    expect(screen.getByText('Give the day.')).toBeInTheDocument()
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
   it('will not go on without the reason it asks for, and stays open when it is refused', async () => {
     const onConfirm = vi.fn(() =>
       Promise.reject(new ApiError(409, { detail: 'The payment is reversed already.' }, null)),

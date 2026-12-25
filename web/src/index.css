@@ -339,6 +339,9 @@
     font-weight: 500;
     text-align: left;
   }
+  .data-table td:first-child[colspan] {
+    font-weight: inherit;
+  }
   .data-table td:first-child::before,
   .data-table td[data-label='']::before {
     display: none;
