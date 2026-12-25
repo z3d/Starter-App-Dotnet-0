@@ -124,6 +124,23 @@ describe('RecordPicker', () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0)
   })
 
+  it('chooses neither of two that read the same, by mouse or by keyboard, and says so', async () => {
+    const twins = [
+      { id: '1', label: 'Sam Lee', detail: 'Carina' },
+      { id: '2', label: 'Sam Lee', detail: 'Carina' },
+      { id: '3', label: 'Sam Lee', detail: 'Cairns' },
+    ]
+    render(<Form search={() => Promise.resolve({ data: twins })} />)
+    await userEvent.type(box(), 'sam')
+    expect(await screen.findAllByText(/Another reads the same/)).toHaveLength(2)
+    await userEvent.click(screen.getAllByRole('option')[1]!)
+    await userEvent.keyboard('{Enter}')
+    expect(chosen()).toBe('nobody')
+
+    await userEvent.click(screen.getAllByRole('option')[2]!)
+    expect(chosen()).not.toBe('nobody')
+  })
+
   it('closes on Escape, and says when the list is cut short or empty', async () => {
     render(<Form search={(text) => Promise.resolve(text === 'zz' ? { data: [] } : { data: people, hasMore: true })} />)
     await userEvent.type(box(), 'ki')
