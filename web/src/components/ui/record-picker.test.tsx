@@ -19,12 +19,14 @@ function Form({
   onSubmit = () => {},
   onPicked = () => {},
   add,
+  toRecords,
 }: {
   search?: (text: string) => Promise<{ data: PickedRecord[]; hasMore?: boolean }>
   chooseOnly?: boolean
   onSubmit?: () => void
   onPicked?: (record: PickedRecord | null) => void
   add?: ComponentProps<typeof RecordPicker>['add']
+  toRecords?: ComponentProps<typeof RecordPicker>['toRecords']
 }) {
   const [who, setWho] = useState<PickedRecord | null>(null)
   return (
@@ -46,6 +48,7 @@ function Form({
           queryKey={['people']}
           chooseOnly={chooseOnly}
           add={add}
+          toRecords={toRecords}
         />
         <output>{who?.id ?? 'nobody'}</output>
         <button type="submit">Go</button>
@@ -139,6 +142,41 @@ describe('RecordPicker', () => {
 
     await userEvent.click(screen.getAllByRole('option')[2]!)
     expect(chosen()).not.toBe('nobody')
+  })
+
+  it('leads to the records of those that read the same, and to nobody else', async () => {
+    const three = [
+      { id: '1', label: 'Sam Lee', detail: 'Carina' },
+      { id: '2', label: 'Sam Lee', detail: 'Carina' },
+      { id: '3', label: 'Sam Lee', detail: 'Cairns' },
+    ]
+    render(
+      <Form
+        search={() => Promise.resolve({ data: three })}
+        toRecords={(alike) => alike.map((r) => <a key={r.id} href={`/people/${r.id}`} children={`Open ${r.id}`} />)}
+      />,
+    )
+    await userEvent.type(box(), 'sam')
+    expect((await screen.findAllByRole('link')).map((link) => link.textContent)).toEqual(['Open 1', 'Open 2'])
+    await userEvent.click(screen.getAllByRole('option')[2]!)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('chooses the one just made, though another reads the same', async () => {
+    const add: ComponentProps<typeof RecordPicker>['add'] = {
+      label: 'New customer',
+      form: (_, made) => (
+        <button type="button" onClick={() => made({ id: 'new', label: 'Sam Lee', detail: 'Carina' })}>
+          Make
+        </button>
+      ),
+    }
+    const here = [{ id: '1', label: 'Sam Lee', detail: 'Carina' }]
+    render(<Form search={() => Promise.resolve({ data: here })} add={add} />)
+    await userEvent.type(box(), 'sam lee')
+    await userEvent.click(await screen.findByRole('option', { name: /New customer/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Make' }))
+    expect(chosen()).toBe('new')
   })
 
   it('closes on Escape, and says when the list is cut short or empty', async () => {

@@ -46,6 +46,7 @@ export function RecordPicker({
   chooseOnly = false,
   listAtOnce = chooseOnly,
   emptyText = 'Nobody and nothing by that name',
+  toRecords,
   ...input
 }: {
   label: ReactNode
@@ -65,6 +66,8 @@ export function RecordPicker({
   // screen a customer can see.
   listAtOnce?: boolean
   emptyText?: string
+  // Links to the records of those that read the same, shown under the box, where the keyboard can reach them.
+  toRecords?: (alike: PickedRecord[]) => ReactNode
   name?: string
   placeholder?: string
   autoFocus?: boolean
@@ -104,6 +107,7 @@ export function RecordPicker({
   // say more about them (`detail`), or send the person to the records.
   const alike = (record: PickedRecord) =>
     options.some((other) => other.id !== record.id && reads(other) === reads(record))
+  const unclear = value ? [] : options.filter(alike)
   // Offered once the list has answered, so nobody adds the one that was about to appear.
   const addAt = add && matches ? options.length : -1
   const choices = options.length + (addAt >= 0 ? 1 : 0)
@@ -115,7 +119,10 @@ export function RecordPicker({
   }, [only, value, text, onChange])
 
   const choose = (record: PickedRecord) => {
-    if (alike(record)) return
+    if (!alike(record)) take(record)
+  }
+  // What was made here a moment ago is the one meant, whoever else reads the same.
+  const take = (record: PickedRecord) => {
     onChange(record)
     setText('')
     setOpen(false)
@@ -239,6 +246,7 @@ export function RecordPicker({
       <span id={`${id}-note`} className={cn('block text-xs', problem ? 'text-negative' : 'text-ink-tertiary tnum')}>
         {problem ?? (value && !open ? value.detail : hint)}
       </span>
+      {toRecords && unclear.length > 0 ? toRecords(unclear) : null}
       <span role="status" className="sr-only">
         {status}
       </span>
@@ -249,7 +257,7 @@ export function RecordPicker({
             : add.form(
                 adding,
                 (record) => {
-                  choose(record)
+                  take(record)
                   setAdding(null)
                 },
                 () => setAdding(null),
