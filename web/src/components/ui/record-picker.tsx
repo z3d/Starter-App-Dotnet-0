@@ -165,7 +165,8 @@ export function RecordPicker({
           : options.length === 0
             ? emptyText
             : matches.hasMore
-              ? `The first ${options.length}. Type more to narrow it.`
+              ? // One left out may read the same as one that is here, and nothing here can tell.
+                `The first ${options.length}. Others are left out, and one may read the same as one of these: type more to narrow it.`
               : `${options.length} to choose from`
 
   return (

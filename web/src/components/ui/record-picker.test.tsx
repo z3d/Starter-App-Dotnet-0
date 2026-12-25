@@ -182,7 +182,9 @@ describe('RecordPicker', () => {
   it('closes on Escape, and says when the list is cut short or empty', async () => {
     render(<Form search={(text) => Promise.resolve(text === 'zz' ? { data: [] } : { data: people, hasMore: true })} />)
     await userEvent.type(box(), 'ki')
-    expect((await screen.findAllByText(/The first 3. Type more/)).length).toBeGreaterThan(0)
+    expect(
+      (await screen.findAllByText(/The first 3\. Others are left out, and one may read the same/)).length,
+    ).toBeGreaterThan(0)
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 
