@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react'
 import { client } from './api'
 import type { components } from './api.generated'
 import {
@@ -60,8 +60,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Somebody else signed in, or this person out: in another tab, while this one slept, or before Back brought it from the browser's memory.
   // Everything here is taken off the screen and out of memory, and what was typed is not asked about: the next person is at the screen.
+  // It listens before the screen is painted, so there is no moment when a record shows and a sign-out goes unheard.
   const who = status === 'signed-in' && session ? whose(session) : undefined
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (who === undefined) return
     const empty = () => {
       forgetUnsaved()
