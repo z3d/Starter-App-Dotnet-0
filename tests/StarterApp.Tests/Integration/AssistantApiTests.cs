@@ -323,7 +323,7 @@ public class AssistantApiTests : IAsyncLifetime
         var text = await catalogue.TextAsync(everything, CancellationToken.None);
 
         Assert.Contains(routes, route => route is { Method: "GET", Path: "/api/v1/orders/customer/{customerId}", Scope: "orders:read" });
-        Assert.Contains("GET /api/v1/customers : Get all customers", text, StringComparison.Ordinal);
+        Assert.Contains("GET /api/v1/customers ? search : Get all customers", text, StringComparison.Ordinal);
         Assert.Contains("POST /api/v1/customers { name, email } : Create a new customer [customers:write]", text, StringComparison.Ordinal);
         Assert.DoesNotContain(routes, route => route.Path.StartsWith("/api/v1/assistant", StringComparison.Ordinal));
         Assert.Null(await catalogue.FindAsync(new HashSet<string>(["customers:read"], StringComparer.Ordinal), "POST", "/api/v1/customers", CancellationToken.None));
