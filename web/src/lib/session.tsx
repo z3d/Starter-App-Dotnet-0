@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react'
 import { client } from './api'
-import { isSignOutReason, sessionEndedHeader, setCsrfToken, signIn, signOut } from './auth'
+import { browser, isSignOutReason, sessionEndedHeader, setCsrfToken, signIn, signOut } from './auth'
 import type { components } from './api.generated'
 
 export type BrowserSession = components['schemas']['BrowserSessionResponse']
@@ -43,6 +43,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void reload()
   }, [reload])
+
+  // Somebody else may have signed in, or this person out, in another tab, and Back may bring a page from before a sign-out: what the last
+  // person was shown is in this page's memory, so the page starts again.
+  const who = session ? `${session.tenantId}/${session.subject}` : null
+  useEffect(() => {
+    if (!who) return
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const { data, response } = await client.GET('/api/auth/session')
+        const now = data ? `${data.tenantId}/${data.subject}` : null
+        if (response.status === 401 || (now && now !== who)) browser.reload()
+      } catch {
+        // No answer says nothing about who is signed in.
+      }
+    }
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) browser.reload()
+    }
+    const looked = () => void check()
+    document.addEventListener('visibilitychange', looked)
+    window.addEventListener('pageshow', restored)
+    return () => {
+      document.removeEventListener('visibilitychange', looked)
+      window.removeEventListener('pageshow', restored)
+    }
+  }, [who])
 
   const value: SessionState = {
     status,

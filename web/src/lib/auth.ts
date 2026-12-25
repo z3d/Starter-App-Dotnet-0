@@ -31,6 +31,7 @@ export function setCsrfToken(token: string | null | undefined): void {
 // A seam so tests can watch the navigation; jsdom cannot replace window.location.assign.
 export const browser = {
   go: (url: string) => window.location.assign(url),
+  reload: () => window.location.reload(),
 }
 
 function here(): string {
