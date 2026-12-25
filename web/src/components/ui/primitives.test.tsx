@@ -188,4 +188,23 @@ describe('DataTable', () => {
     await vi.waitFor(() => expect(screen.getByText('Gadget')).toHaveAttribute('data-label', 'Name'))
     expect(screen.getAllByText('3')[1]).toHaveAttribute('data-label', 'Stock')
   })
+
+  it('leaves the columns of a table opened inside one of its rows to that table', () => {
+    const table = (column: string, cell: React.ReactNode) => (
+      <DataTable>
+        <thead>
+          <tr>
+            <Th>{column}</Th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <Td>{cell}</Td>
+          </tr>
+        </tbody>
+      </DataTable>
+    )
+    render(table('Line', table('Invoice', 'INV-1')))
+    expect(screen.getByText('INV-1')).toHaveAttribute('data-label', 'Invoice')
+  })
 })

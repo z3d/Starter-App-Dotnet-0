@@ -11,6 +11,7 @@ export function ConfirmButton({
   action,
   keep = 'Keep it',
   reason: reasonLabel,
+  also,
   onConfirm,
   children,
   ...button
@@ -23,6 +24,8 @@ export function ConfirmButton({
   action: string
   keep?: string
   reason?: string
+  // Whatever else it needs, such as the day it takes effect: the boxes, and what the Form is told about them.
+  also?: { boxes: ReactNode; values: Record<string, unknown>; problems?: ComponentProps<typeof Form>['problems'] }
   onConfirm: (reason: string) => Promise<unknown>
 }) {
   const [open, setOpen] = useState(false)
@@ -39,8 +42,11 @@ export function ConfirmButton({
       <Dialog open={open} onOpenChange={setOpen} title={`${action}?`}>
         <Form
           data-testid="confirm"
-          values={{ reason }}
-          problems={{ reason: reasonLabel && !reason.trim() && 'Say why. It is kept with the record.' }}
+          values={{ reason, ...also?.values }}
+          problems={{
+            reason: reasonLabel && !reason.trim() && 'Say why. It is kept with the record.',
+            ...also?.problems,
+          }}
           focusFirst={!!reasonLabel}
           onSubmit={async () => {
             await onConfirm(reason.trim())
@@ -61,6 +67,7 @@ export function ConfirmButton({
               <Input value={reason} maxLength={200} onChange={(event) => setReason(event.target.value)} />
             </Field>
           ) : null}
+          {also?.boxes}
         </Form>
       </Dialog>
     </>

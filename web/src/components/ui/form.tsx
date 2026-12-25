@@ -14,15 +14,22 @@ interface Refused {
   asked: Record<string, unknown>
 }
 
+// "lines.0.amount" read out of what is on the screen.
+const at = (values: Record<string, unknown>, name: string) =>
+  name in values
+    ? values[name]
+    : name.split('.').reduce<unknown>((held, part) => (held as Record<string, unknown> | undefined)?.[part], values)
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-// "Address.Postcode" and "$.lines[0].amount" belong to the box named so, or by the last part of it, or by the first.
+// "Address.Postcode" and "$.Lines[0].Amount" belong to the box named so ("lines.0.amount"), or by the last part of it, or by the first.
 function boxFor(key: string, names: string[]): string | undefined {
-  const parts = key
+  const whole = key
     .replace(/^\$\.?/, '')
     .split(/[.[\]]+/)
-    .filter((part) => part && !/^\d+$/.test(part))
-  const wanted = [parts.join('.'), parts.at(-1), parts[0]].map((part) => part?.toLowerCase())
+    .filter(Boolean)
+  const parts = whole.filter((part) => !/^\d+$/.test(part))
+  const wanted = [whole.join('.'), parts.at(-1), parts[0]].map((part) => part?.toLowerCase())
   for (const want of wanted) {
     const name = names.find((n) => n.toLowerCase() === want)
     if (name) return name
@@ -79,7 +86,7 @@ export function Form({
 
   const errorOf = (name: string) =>
     (tried && problems[name]) ||
-    (refused?.boxes[name] && same(refused.asked[name], values[name]) ? refused.boxes[name] : undefined)
+    (refused?.boxes[name] && same(at(refused.asked, name), at(values, name)) ? refused.boxes[name] : undefined)
 
   useEffect(() => {
     if (focusFirst && form.current) focusOn(firstEmptyBox(form.current))

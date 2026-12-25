@@ -148,7 +148,12 @@ function problems(file: string, text: string): string[] {
       }
     }
 
-    if (ts.isPropertyAssignment(node) && node.name.getText() === 'pageSize' && calledClient(node)) {
+    if (
+      ts.isPropertyAssignment(node) &&
+      node.name.getText() === 'pageSize' &&
+      node.initializer.getText() !== '1' &&
+      calledClient(node)
+    ) {
       const whole = /\b(usePaged|everyPage|hasMore)\b|\bsearch(=|:)/.test(part(node).getText())
       if (!whole)
         found.add(`${file} · ${calledClient(node)} · cut short in silence: usePaged with RecordList, or everyPage`)
@@ -156,7 +161,7 @@ function problems(file: string, text: string): string[] {
 
     if (page && ts.isCallExpression(node) && /^client\.(POST|PUT|DELETE)$/.test(node.expression.getText())) {
       const route = node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) ? node.arguments[0].text : ''
-      if ((undoes.test(route) || node.expression.getText() === 'client.DELETE') && !text.includes('<ConfirmButton'))
+      if ((undoes.test(route) || node.expression.getText() === 'client.DELETE') && !/<Confirm[A-Z]/.test(text))
         found.add(`${file} · ${route} · cannot be taken back and is not asked about: use ConfirmButton`)
     }
 
@@ -268,6 +273,7 @@ describe('forms', () => {
     [
       'a list cut short in silence',
       `const load = async () => (await call(client.GET('/claims', { params: { query: { pageSize: 50 } } }))).data
+       const newest = async () => (await call(client.GET('/claims', { params: { query: { pageSize: 1 } } }))).data
        const useAll = () => everyPage((page) => call(client.GET('/bills', { params: { query: { page, pageSize: 200 } } })))
        const useSome = () => usePaged({ queryFn: (page) => call(client.GET('/acts', { params: { query: { page, pageSize: 9 } } })) })`,
       ['page.tsx · /claims · cut short in silence: usePaged with RecordList, or everyPage'],

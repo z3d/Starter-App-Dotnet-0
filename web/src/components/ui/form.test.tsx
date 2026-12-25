@@ -300,3 +300,31 @@ it('a dialog opened from inside a form neither sends the form nor counts as typi
   expect(place).not.toHaveBeenCalled()
   expect(hasUnsaved()).toBe(false)
 })
+
+it('puts a refusal of one line of several beside that line, until that line changes', async () => {
+  const save = () => Promise.reject(refusal({ errors: { 'Lines[1].Amount': ['More than is owed.'] } }))
+  function Lines() {
+    const [lines, setLines] = useState([{ amount: '1' }, { amount: '2' }])
+    return (
+      <Form values={{ lines }} onSubmit={save} action="Save">
+        {lines.map((line, i) => (
+          <Field key={i} label={`Line ${i + 1}`} name={`lines.${i}.amount`}>
+            <Input
+              value={line.amount}
+              onChange={(e) => setLines(lines.map((l, n) => (n === i ? { amount: e.target.value } : l)))}
+            />
+          </Field>
+        ))}
+      </Form>
+    )
+  }
+  render(<Lines />)
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(box('Line 2')).toHaveFocus())
+  expect(box('Line 2')).toBeInvalid()
+  expect(box('Line 1')).toBeValid()
+  await userEvent.type(box('Line 1'), '5')
+  expect(screen.getByText('More than is owed.')).toBeInTheDocument()
+  await userEvent.type(box('Line 2'), '5')
+  expect(screen.queryByText('More than is owed.')).not.toBeInTheDocument()
+})
