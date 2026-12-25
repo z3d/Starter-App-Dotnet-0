@@ -81,6 +81,8 @@ public sealed partial class AssistantCatalogue
                     continue;
                 if (template.StartsWith("/api/v1/assistant", StringComparison.Ordinal) || template.EndsWith("/content", StringComparison.Ordinal) || template.EndsWith("/export", StringComparison.Ordinal))
                     continue;
+                if (method != "GET" && !AssistantWrites.MayPropose.Contains($"{method} {template}"))
+                    continue;
                 var content = operation["requestBody"]?["content"]?.AsObject();
                 if (content is not null && !content.ContainsKey("application/json"))
                     continue;

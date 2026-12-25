@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using StarterApp.Application.Infrastructure.Assistant;
@@ -327,6 +328,26 @@ public class AssistantApiTests : IAsyncLifetime
         Assert.Contains("POST /api/v1/customers { name, email } : Create a new customer [customers:write]", text, StringComparison.Ordinal);
         Assert.DoesNotContain(routes, route => route.Path.StartsWith("/api/v1/assistant", StringComparison.Ordinal));
         Assert.Null(await catalogue.FindAsync(new HashSet<string>(["customers:read"], StringComparer.Ordinal), "POST", "/api/v1/customers", CancellationToken.None));
+    }
+
+    // A route added to the API is offered to nobody through the assistant, and fails here, until somebody has decided about it in AssistantWrites.
+    [Fact]
+    public async Task EveryWriteOfTheApi_IsInTheAssistantsList_OrIsKeptOutOfItWithTheReason()
+    {
+        var writes = _fixture.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items
+            .SelectMany(group => group.Items)
+            .Where(route => route.HttpMethod is not ("GET" or null) && route.RelativePath?.StartsWith("api/", StringComparison.Ordinal) == true)
+            .Select(route => $"{route.HttpMethod} /{Regex.Replace(route.RelativePath!, @":[^}]+\}", "}").TrimEnd('/')}")
+            .ToHashSet(StringComparer.Ordinal);
+        var decided = AssistantWrites.MayPropose.Concat(AssistantWrites.KeptOut.Keys).ToList();
+
+        Assert.True(writes.Except(decided).Order(StringComparer.Ordinal).ToList() is [], $"No decision whether the assistant may propose these; add each to AssistantWrites:\n{string.Join('\n', writes.Except(decided).Order(StringComparer.Ordinal))}");
+        Assert.True(decided.Except(writes).ToList() is [], $"In AssistantWrites and no longer in the API:\n{string.Join('\n', decided.Except(writes))}");
+        Assert.Empty(AssistantWrites.MayPropose.Intersect(AssistantWrites.KeptOut.Keys));
+        Assert.DoesNotContain(AssistantWrites.KeptOut, entry => string.IsNullOrWhiteSpace(entry.Value));
+
+        var offered = await _fixture.Services.GetRequiredService<AssistantCatalogue>().RoutesAsync();
+        Assert.Equal(AssistantWrites.MayPropose.Order(StringComparer.Ordinal), offered.Where(route => !route.IsRead).Select(route => $"{route.Method} {route.Path}").Order(StringComparer.Ordinal));
     }
 
     private static NextAssistantTurnQuery Ask(string text) => new() { Messages = [new() { Role = "user", Text = text }] };

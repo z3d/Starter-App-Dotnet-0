@@ -10,7 +10,8 @@ namespace StarterApp.Tests.Integration;
 /// </summary>
 public static class LeakSweep
 {
-    public sealed record Answers(IReadOnlyList<string> Asked, IReadOnlyList<string> Leaks);
+    // Opened: what was answered about one of the planted ids. A balance or a date holds no name, and is that person's all the same.
+    public sealed record Answers(IReadOnlyList<string> Asked, IReadOnlyList<string> Leaks, IReadOnlyList<string> Opened);
 
     // typed: the part of the name that is searched for, which an answer may repeat. hidden: the rest of it, never typed, so an answer that
     // holds it read the record. ids: those of what was planted, tried wherever a path or a query takes one.
@@ -18,6 +19,7 @@ public static class LeakSweep
     {
         var asked = new List<string>();
         var leaks = new List<string>();
+        var opened = new List<string>();
         var reads = services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items
             .SelectMany(group => group.Items)
             .Where(route => route.HttpMethod == "GET" && route.RelativePath?.StartsWith("api/", StringComparison.Ordinal) == true)
@@ -32,14 +34,31 @@ public static class LeakSweep
                     var body = await response.Content.ReadAsStringAsync();
                     if (body.Contains(hidden, StringComparison.OrdinalIgnoreCase))
                         leaks.Add($"GET /{path}{query}");
+                    if (response.IsSuccessStatusCode && !IsEmptyList(body) && ids.Any(id => $"/{path}/".Contains($"/{id}/", StringComparison.OrdinalIgnoreCase)))
+                        opened.Add($"GET /{path}{query}");
                 }
 
-        return new Answers(asked, leaks);
+        return new Answers(asked, leaks, opened);
+    }
+
+    // "None" about somebody else's record is what is answered about one that is not there.
+    private static bool IsEmptyList(string body)
+    {
+        try
+        {
+            using var answer = JsonDocument.Parse(body);
+            var list = answer.RootElement.ValueKind == JsonValueKind.Object && answer.RootElement.TryGetProperty("data", out var data) ? data : answer.RootElement;
+            return list.ValueKind == JsonValueKind.Array && list.GetArrayLength() == 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static IEnumerable<string> Paths(ApiDescription route, object[] ids)
     {
-        IEnumerable<string> paths = [route.RelativePath!];
+        IEnumerable<string> paths = [route.RelativePath!.TrimEnd('/')];
         foreach (var parameter in route.ParameterDescriptions.Where(parameter => parameter.Source == BindingSource.Path))
         {
             var values = Values(parameter.Type, ids, "Pending").ToList();
@@ -74,10 +93,10 @@ public static class LeakSweep
     {
         var bare = Bare(type);
         var planted = ids.Where(id => id.GetType() == bare).Select(id => Convert.ToString(id, CultureInfo.InvariantCulture)!).ToList();
+        if (bare == typeof(string))
+            return [text, .. planted];
         if (planted.Count > 0)
             return planted;
-        if (bare == typeof(string))
-            return [text];
         if (bare == typeof(Guid))
             return ["01900000-0000-7000-8000-000000000000"];
         if (bare == typeof(DateOnly))

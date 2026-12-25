@@ -146,6 +146,7 @@ public class MigrationCompatibilityConventionTests
     [InlineData("CREATE INDEX CONCURRENTLY ix_customers_phone ON customers (phone);", "header")]
     [InlineData("-- migrator: no-transaction\nCREATE INDEX CONCURRENTLY ix_a ON customers (a);\nCREATE INDEX CONCURRENTLY ix_b ON customers (b);", "one statement")]
     [InlineData("-- migrator: no-transaction\nCREATE INDEX ix_customers_phone ON customers (phone);\nALTER TABLE customers ADD COLUMN note text NULL;", "one statement")]
+    [InlineData("-- migrator: no-transaction\nDROP INDEX CONCURRENTLY sales.ix_customers_phone;", "IF EXISTS")]
     public void TheTransactionModeCheck_RefusesWhatCannotRun(string sql, string expected)
     {
         Assert.Contains(TransactionModeFailures(sql), failure => failure.Contains(expected, StringComparison.Ordinal));
@@ -153,6 +154,7 @@ public class MigrationCompatibilityConventionTests
 
     [Theory]
     [InlineData("-- migrator: no-transaction\nCREATE INDEX CONCURRENTLY ix_customers_phone ON customers (phone);")]
+    [InlineData("-- migrator: no-transaction\nDROP INDEX CONCURRENTLY IF EXISTS sales.ix_customers_phone;")]
     [InlineData("CREATE INDEX ix_customers_phone ON customers (phone);\nALTER TABLE customers ADD COLUMN note text NULL;")]
     public void TheTransactionModeCheck_AllowsWhatRuns(string sql)
     {
@@ -424,6 +426,9 @@ public class MigrationCompatibilityConventionTests
             return [$"CONCURRENTLY cannot run inside a transaction; start the script with the header '{DatabaseMigrationEngine.NoTransactionHeader}'."];
         if (outside && statements != 1)
             return [$"a script outside a transaction holds one statement, so a failure cannot leave it half applied; it has {statements}."];
+        // Cut short, a drop leaves the index invalid; the migrator then asks for it to be dropped by hand, and the script fails for want of it.
+        if (outside && Regex.IsMatch(body, @"\bDROP\s+INDEX\s+CONCURRENTLY\s+(?!IF\s+EXISTS\b)", RegexOptions.IgnoreCase))
+            return ["DROP INDEX CONCURRENTLY says IF EXISTS, so the script can be finished after it was cut short and its index dropped by hand."];
         return [];
     }
 
