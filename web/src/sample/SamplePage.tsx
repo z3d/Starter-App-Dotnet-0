@@ -199,7 +199,7 @@ export function SamplePage() {
             <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
           </Field>
           <Field label="Email">
-            <Input value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" />
+            <Input autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" />
           </Field>
         </div>
         <Button className="mt-3" variant="accent" onClick={() => void createCustomer()}>
