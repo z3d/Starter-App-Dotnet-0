@@ -38,7 +38,7 @@ public class ReadinessOnePooledConnectionTests : IAsyncLifetime
         var cancellation = timeout.Token;
         var client = HostNamedInPgStatActivity();
 
-        // The first read of the session cache starts its cleanup in the background; it must be over before the tables are locked.
+        // The first readiness request makes the host's connections; the session cache's own cleanup, which it starts unawaited, is not counted.
         using (var warmUp = await client.GetAsync("/health/readiness", cancellation))
             Assert.Equal(HttpStatusCode.OK, warmUp.StatusCode);
 
@@ -105,6 +105,112 @@ public class ReadinessOnePooledConnectionTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task TheSessionCachesOwnCleanup_WaitingBesideAReadinessCheck_IsNotCountedAsTheRequests()
+    {
+        using var timeout = new CancellationTokenSource(Bound * 3);
+        var cancellation = timeout.Token;
+        var client = HostNamedInPgStatActivity();
+        var expired = $"expired-{Guid.NewGuid():N}";
+
+        await using var observer = new NpgsqlConnection(_fixture.ConnectionString);
+        await observer.OpenAsync(cancellation);
+        await using var locker = new NpgsqlConnection(_fixture.ConnectionString);
+        await locker.OpenAsync(cancellation);
+        await using (var plant = new NpgsqlCommand(
+            $"INSERT INTO public.{BrowserSessionStore.TableName} (id, value, expiresattime) VALUES (@id, '\\x00', now() - interval '1 minute')", locker))
+        {
+            plant.Parameters.AddWithValue("id", expired);
+            await plant.ExecuteNonQueryAsync(cancellation);
+        }
+
+        await using var locks = await locker.BeginTransactionAsync(cancellation);
+        var released = false;
+        try
+        {
+            await using (var holdTheRow = new NpgsqlCommand($"SELECT 1 FROM public.{BrowserSessionStore.TableName} WHERE id = @id FOR UPDATE", locker, locks))
+            {
+                holdTheRow.Parameters.AddWithValue("id", expired);
+                await holdTheRow.ExecuteScalarAsync(cancellation);
+            }
+
+            // The first read of the session cache on this host starts the cleanup, which then waits on the held row.
+            using (var first = await client.GetAsync("/health/readiness", cancellation))
+                Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            var clock = Stopwatch.StartNew();
+            while (!await CleanupIsWaitingAsync(observer, cancellation))
+            {
+                Assert.True(clock.Elapsed < Bound,
+                    $"Waited {Bound.TotalSeconds:0}s for the session cache's cleanup to wait on the held row. Waiting on a lock now:\n  "
+                    + string.Join("\n  ", await WaitingOnALockAsync(observer, cancellation)));
+                await Task.Delay(PollEvery, cancellation);
+            }
+
+            await using (var lockTable = new NpgsqlCommand("LOCK TABLE public.schemaversions IN ACCESS EXCLUSIVE MODE", locker, locks))
+                await lockTable.ExecuteNonQueryAsync(cancellation);
+
+            var request = client.GetAsync("/health/readiness", cancellation);
+            await UntilAsync(observer, seen => seen.Waiting > 0, "a readiness check to wait on the locked table", cancellation);
+            var mostWaiting = 0;
+            var cleanupStillWaiting = true;
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed < Watch)
+            {
+                mostWaiting = Math.Max(mostWaiting, (await ObserveAsync(observer, cancellation)).Waiting);
+                cleanupStillWaiting &= await CleanupIsWaitingAsync(observer, cancellation);
+                await Task.Delay(PollEvery, cancellation);
+            }
+
+            await locks.RollbackAsync(CancellationToken.None);
+            released = true;
+            using var response = await request.WaitAsync(Bound, cancellation);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(cleanupStillWaiting, "The session cache's cleanup stopped waiting during the watch, so the watch did not have it beside the readiness check.");
+            Assert.Equal(1, mostWaiting);
+        }
+        finally
+        {
+            if (!released)
+                await locks.RollbackAsync(CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM public.browser_sessions WHERE expiresAtTime < $1", true)]
+    [InlineData("DELETE  FROM public.browser_sessions\n WHERE expiresAtTime < $1 ", true)]
+    [InlineData("DELETE FROM public.browser_sessions WHERE expiresattime < $1", false)]
+    [InlineData("DELETE FROM public.browser_sessions WHERE expiresAtTime < $1; SELECT 1", false)]
+    [InlineData("DELETE FROM public.browser_sessions WHERE id = $1", false)]
+    [InlineData("DELETE FROM public.browser_sessions", false)]
+    [InlineData("DELETE FROM public.other_sessions WHERE expiresAtTime < $1", false)]
+    [InlineData("SELECT count(*) FROM public.browser_sessions WHERE expiresattime < $1", false)]
+    [InlineData("SELECT scriptname FROM schemaversions", false)]
+    public void OnlyTheSessionCachesOwnCleanupStatement_IsToldApart(string query, bool isTheCleanup)
+    {
+        Assert.Equal(isTheCleanup, IsTheSessionCachesOwnCleanup(query));
+    }
+
+    // Exactly the statement Microsoft.Extensions.Caching.Postgres sends from PostgresCache.ScanForExpiredItemsIfRequired, as Npgsql rewrites it.
+    internal static bool IsTheSessionCachesOwnCleanup(string query) =>
+        Regex.Replace(query, @"\s+", " ").Trim() == $"DELETE FROM public.{BrowserSessionStore.TableName} WHERE expiresAtTime < $1";
+
+    private async Task<bool> CleanupIsWaitingAsync(NpgsqlConnection observer, CancellationToken cancellation) =>
+        (await WaitingOnALockAsync(observer, cancellation)).Any(IsTheSessionCachesOwnCleanup);
+
+    private async Task<List<string>> WaitingOnALockAsync(NpgsqlConnection observer, CancellationToken cancellation)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT query FROM pg_stat_activity WHERE application_name = @name AND wait_event_type = 'Lock'", observer);
+        command.Parameters.AddWithValue("name", _applicationName);
+        var queries = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellation);
+        while (await reader.ReadAsync(cancellation))
+            queries.Add(reader.GetString(0));
+
+        return queries;
+    }
+
     private HttpClient HostNamedInPgStatActivity()
     {
         var connectionString = new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { ApplicationName = _applicationName }.ConnectionString;
@@ -137,6 +243,8 @@ public class ReadinessOnePooledConnectionTests : IAsyncLifetime
         await using var reader = await command.ExecuteReaderAsync(cancellation);
         while (await reader.ReadAsync(cancellation))
         {
+            if (IsTheSessionCachesOwnCleanup(reader.GetString(2)))
+                continue;
             busy++;
             if (reader.GetString(1) == "Lock")
                 waitingQueries.Add(Regex.Replace(reader.GetString(2), @"\s+", " ").Trim());
