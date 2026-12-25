@@ -38,6 +38,9 @@ public static class ServiceCollectionExtensions
                     case DomainRuleException or EntityNotFoundException:
                         context.ProblemDetails.Detail = exception.Message;
                         break;
+                    case not null when DbUpdateExceptionExtensions.HoldsTextPostgresRefuses(exception):
+                        context.ProblemDetails.Detail = "Something you typed or pasted holds a character that cannot be kept. Type it again.";
+                        break;
                     case Upstream.UpstreamServiceException { IsPermanent: false } upstream:
                         context.ProblemDetails.Detail = context.HttpContext.RequestServices?.GetService<IHostEnvironment>()?.IsDevelopment() == true
                             ? upstream.Message
