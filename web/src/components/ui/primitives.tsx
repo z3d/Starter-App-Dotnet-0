@@ -76,8 +76,9 @@ export function DataTable({ className, ...props }: ComponentProps<'table'>) {
     const table = ref.current
     if (!table) return
     const label = () => {
-      const names = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '')
-      for (const row of table.querySelectorAll('tbody tr'))
+      const names = [...(table.tHead?.rows[0]?.cells ?? [])].map((th) => th.textContent?.trim() ?? '')
+      // Its own rows: a panel opened in one may hold a table with columns of its own.
+      for (const row of [...table.tBodies].flatMap((body) => [...body.rows]))
         [...row.children].forEach((cell, i) => {
           if ((cell as HTMLElement).dataset.label !== names[i]) (cell as HTMLElement).dataset.label = names[i] ?? ''
         })

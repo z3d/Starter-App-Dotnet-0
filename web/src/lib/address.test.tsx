@@ -9,11 +9,12 @@ import {
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
-import { useAddress } from './address'
+import { useAddress, useSetAddress } from './address'
 
 function Page() {
   const [find, setFind] = useAddress('find')
   const [open, setOpen] = useAddress('customer', { back: true })
+  const set = useSetAddress()
   return (
     <>
       <button type="button" onClick={() => setFind('kim')}>
@@ -21,6 +22,9 @@ function Page() {
       </button>
       <button type="button" onClick={() => setOpen('12')}>
         Open
+      </button>
+      <button type="button" onClick={() => set({ find: 'sam', customer: '' })}>
+        Both
       </button>
       <output>{`${find}/${open}`}</output>
     </>
@@ -60,4 +64,6 @@ it('keeps a filter and the open record through a reload, and Back closes the rec
   document.body.innerHTML = ''
   start(address)
   await shown('kim/12')
+  await userEvent.click(screen.getByRole('button', { name: 'Both' }))
+  await shown('sam/')
 })
