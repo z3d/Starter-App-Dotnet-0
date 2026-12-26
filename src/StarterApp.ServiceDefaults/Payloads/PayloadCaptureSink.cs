@@ -59,7 +59,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             return null;
         }
 
-        request = MaskSecrets(request);
+        request = await MaskSecretsAsync(request, cancellationToken);
         var timestampUtc = (request.TimestampUtc ?? _timeProvider.GetUtcNow()).ToUniversalTime();
         var correlationId = CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate());
         var archiveBlobName = PayloadBlobNaming.BuildArchiveBlobName(timestampUtc, correlationId, _options.ArchivePrefix);
@@ -217,12 +217,28 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
     }
 
     // A base64 artifact is not text, and a run of its characters could pass for a card number.
-    private static PayloadCaptureRequest MaskSecrets(PayloadCaptureRequest request)
+    private async Task<PayloadCaptureRequest> MaskSecretsAsync(PayloadCaptureRequest request, CancellationToken cancellationToken)
     {
         if (request.Metadata.TryGetValue("encoding", out var encoding) && encoding == "base64")
             return request;
 
-        PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked, out var leftOut, request.PayloadTruncated);
+        var (masked, leftOut) = (MaskingPlaces.TooMany, (string?)MaskingPlaces.TooMany);
+        if (await MaskingPlaces.TakeAsync(untilThereIsOne: _options.FailureModeFor(request.Channel) == PayloadCaptureFailureMode.FailClosed, cancellationToken))
+        {
+            try
+            {
+                PayloadSecretMasker.TryMaskPayload(request.Payload, out masked, out leftOut, request.PayloadTruncated);
+            }
+            finally
+            {
+                MaskingPlaces.GiveBack();
+            }
+        }
+        else
+        {
+            _logger.LogWarning("{Count} payloads were being masked at once; the {Direction} {Channel} payload of correlation {CorrelationId} is left out of the archive", MaskingPlaces.AtOnce, request.Direction, request.Channel, CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate()));
+        }
+
         var operation = PayloadSecretMasker.MaskAddress(request.Operation);
         var metadata = request.Metadata.ToDictionary(pair => pair.Key, pair => pair.Key is "path" or "queryString" ? PayloadSecretMasker.MaskAddress(pair.Value) : pair.Value);
         if (leftOut is null && masked == request.Payload && operation == request.Operation && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))
