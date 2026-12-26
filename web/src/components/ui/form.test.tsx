@@ -385,7 +385,9 @@ it('is sent by Enter, which presses no other button in it', async () => {
 })
 
 it('says when it was already done and offers to send another, until something else is typed', async () => {
-  const save = vi.fn().mockRejectedValueOnce(new SentBefore('This was already done, on 26 Dec 2026, 3:14 pm. Nothing was done now.'))
+  const save = vi
+    .fn()
+    .mockRejectedValueOnce(new SentBefore('This was already done, on 26 Dec 2026, 3:14 pm. Nothing was done now.'))
   save.mockResolvedValue(undefined)
   const Repeat = () => {
     const [amount, setAmount] = useState('10')

@@ -75,6 +75,8 @@ public class PayloadSecretMaskerTests
     [InlineData("for his account, TFN 123456782")]
     [InlineData("reads 123456782.")]
     [InlineData("Customer gave 123 456 782")]
+    [InlineData("loan for 123 456 782")]
+    [InlineData("the account of 123 456 782")]
     [InlineData("the account holder gave 123 456 782")]
     [InlineData("123.456.782")]
     [InlineData("[123456782]")]

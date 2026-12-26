@@ -186,7 +186,8 @@ function RequestCard({
   const fields = proposal.fields
   const once = useSentOnce('assistant-proposal')
   const request = useMutation({
-    mutationFn: () => once({ ...proposal, body: body() }, (key, asked) => send(asked, { 'Idempotency-Key': key }), cardOf(proposal)),
+    mutationFn: () =>
+      once({ ...proposal, body: body() }, (key, asked) => send(asked, { 'Idempotency-Key': key }), cardOf(proposal)),
     onSuccess: (made) => {
       void queryClient.invalidateQueries()
       if (!onConfirmed) toast.success(`${proposal.title}: done`)
