@@ -360,6 +360,9 @@ public class MigrationCompatibilityConventionTests
         return failures;
     }
 
+    internal static string WithoutFunctionBodies(string sql) =>
+        FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ");
+
     // A comment marker inside a string literal is text, so literals are matched first and kept.
     private static string WithoutComments(string sql) =>
         Regex.Replace(sql, @"'(?:[^']|'')*'|--[^\r\n]*|/\*[\s\S]*?\*/", match => match.Value[0] == '\'' ? match.Value : "");
