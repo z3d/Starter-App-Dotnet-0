@@ -166,7 +166,6 @@ public class PayloadSecretMaskerTests
     [Theory]
     [InlineData("{\"note\":\"\\ud800\",\"password\":\"hunter2\"}")]
     [InlineData("{\"\\ud800\":1,\"password\":\"hunter2\"}")]
-    [InlineData("{\"inner\":\"{\\\"note\\\":\\\"\\\\ud800\\\"}\",\"password\":\"hunter2\"}")]
     [InlineData("{\"a\":1,\"a\":2,\"password\":{\"value\":\"hunter2\"}}")]
     public void ABodyThatCannotBeRead_IsLeftOutWhole_AndNeverThrows(string payload)
     {
@@ -175,7 +174,7 @@ public class PayloadSecretMaskerTests
         Assert.Equal(PayloadSecretMasker.LeftOut, PayloadSecretMasker.MaskPayload(payload));
     }
 
-    // JSON cut at the size limit, or wrong further on, is read as far as a reader gets, and the value it was in is dropped whole.
+    // JSON the capture cut at its size limit is read as far as a reader gets, and the value it was in is dropped whole.
     [Theory]
     [InlineData("{\"note\":\"kept\",\"password\":\"hunt", "{\"note\":\"kept\"")]
     [InlineData("{\"note\":\"kept\",\"taxFileNumber\":\"QQ 12 34", "{\"note\":\"kept\"")]
@@ -184,24 +183,86 @@ public class PayloadSecretMaskerTests
     [InlineData("{\"password\":{\"value\":\"hunter2\"},\"rest\":\"cut sho", "{\"password\":\"***SECRET***\"")]
     [InlineData("{\"list\":[{\"password\":\"hunter2\",\"a\":1},{\"password\":\"hun", "{\"list\":[{\"password\":\"***SECRET***\",\"a\":1},{")]
     [InlineData("{\"tfns\":[\"078-05-1120\",\"078-05", "{\"tfns\":\"***TAXNUM***\"")]
-    [InlineData("{\"inner\":\"{\\\"note\\\":1,\\\"password\\\":\\\"hunt\",\"note\":\"kept\"}", "{\"inner\":\"{\\\"note\\\":1\",\"note\":\"kept\"}")]
-    [InlineData("{\"note\":\"kept\" \"password\":\"hunter2\"}", "{\"note\":\"kept\"")]
-    public void JsonThatIsCut_IsKeptToItsLastWholeValue_AndSaysSo(string payload, string kept)
+    [InlineData("She gave her TFN, 123 45", "She gave her TFN,")]
+    public void JsonTheCaptureCut_IsKeptToItsLastWholeValue_AndSaysSo(string payload, string kept)
     {
-        Assert.True(PayloadSecretMasker.TryMaskPayload(payload, out var masked, out var leftOut));
+        Assert.True(PayloadSecretMasker.TryMaskPayload(payload, out var masked, out var leftOut, isCut: true));
         Assert.Equal(kept, masked);
         Assert.Equal(PayloadSecretMasker.RestLeftOut, leftOut);
     }
 
-    // Wherever a body is cut, no part of what is private in it is there.
-    [Fact]
-    public void ABodyCutAnywhere_ShowsNoPartOfASecret()
+    // Sent as it is, wrong or not whole: nothing of it goes but what is private.
+    [Theory]
+    [InlineData("{\"note\":\"kept\" \"password\":\"hunter2\"}", "{\"note\":\"kept\" \"password\":\"***SECRET***\"}")]
+    [InlineData("{\"inner\":\"{\\\"note\\\":1,\\\"password\\\":\\\"hunt\",\"note\":\"kept\"}", "{\"inner\":\"{\\\"note\\\":1,\\\"password\\\":\\\"***SECRET***\",\"note\":\"kept\"}")]
+    [InlineData("{\"inner\":\"{\\\"note\\\":\\\"\\\\ud800\\\",\\\"password\\\":\\\"hunter2\\\"}\",\"note\":\"kept\"}", "{\"inner\":\"{\\\"note\\\":\\\"\\\\ud800\\\",\\\"password\\\":\\\"***SECRET***\\\"}\",\"note\":\"kept\"}")]
+    [InlineData("data: {\"pass\\u0077ord\": [\"hunter2\", {\"a\":\"]\"}], \"note\":\"kept\"}", "data: {\"pass\\u0077ord\": \"***SECRET***\", \"note\":\"kept\"}")]
+    [InlineData("He wrote \"password\": \"hunter2\" on a card", "He wrote \"password\": \"***SECRET***\" on a card")]
+    [InlineData("He wrote \"password\": \"hunter2 on a card\nand rang off", "He wrote \"password\": \"***SECRET***\nand rang off")]
+    public void WhatWasSentWrong_IsKeptWhole_ButForWhatIsPrivate(string payload, string kept)
     {
-        const string body = "{\"note\":\"a\",\"password\":\"hunter2\",\"in\":\"{\\\"secret\\\":\\\"hunter2\\\"}\",\"taxFileNumber\":\"QQ123456C\",\"people\":[{\"pass\\u0077ord\":[\"hunter2\"],\"ssn\":78051120}]}";
+        Assert.True(PayloadSecretMasker.TryMaskPayload(payload, out var masked, out var leftOut));
+        Assert.Equal(kept, masked);
+        Assert.Null(leftOut);
+    }
+
+    // However it begins, a note is a note, alone or in a field, once or two hundred times.
+    [Theory]
+    [InlineData("{brace} at the start")]
+    [InlineData("{} is what she typed, and } after it")]
+    [InlineData("{\"quoted\"} the form said, and closed")]
+    [InlineData("{\"asked\":\"yes\"} was on the slip")]
+    [InlineData("[ ] Ring her back")]
+    [InlineData("[1, 2")]
+    [InlineData("[1] Rang; see also [2]")]
+    [InlineData("[10-20]")]
+    [InlineData("[true] story")]
+    [InlineData("[\"Ada\" and \"Ben\"]")]
+    [InlineData("\"Not today\", she said")]
+    [InlineData("\"Not today\"")]
+    [InlineData("\"Name\": the box she left empty")]
+    [InlineData("\"Password\": the box she left empty")]
+    [InlineData("400 a week, she said, for 12 weeks")]
+    [InlineData("-5 degrees")]
+    [InlineData("data: none given")]
+    [InlineData("data:[1] and more")]
+    [InlineData("null and void")]
+    [InlineData("\uFEFF[1] from a file")]
+    [InlineData("a \\ and a \" and a \\\" alone")]
+    public void OrdinaryWords_AreKeptWhole(string note)
+    {
+        foreach (var body in new[] { note, JsonSerializer.Serialize(new { note }), JsonSerializer.Serialize(Enumerable.Repeat(note, 200)), "data: " + JsonSerializer.Serialize(new { note }) + "\n\n" })
+        {
+            Assert.True(PayloadSecretMasker.TryMaskPayload(body, out var masked, out var leftOut));
+            Assert.Equal(body, masked);
+            Assert.Null(leftOut);
+        }
+    }
+
+    // Wherever a body is cut, whoever cut it, and wherever its JSON stands, no part of what is private in it is there.
+    [Theory]
+    [InlineData("")]
+    [InlineData("\uFEFF")]
+    [InlineData("data: ")]
+    [InlineData("event: made\ndata:")]
+    [InlineData("root string")]
+    [InlineData("root string in a root string")]
+    public void ABodyCutAnywhere_ShowsNoPartOfASecret(string before)
+    {
+        const string json = "{\"note\":\"a\",\"password\":\"hunter2\",\"in\":\"{\\\"secret\\\":\\\"hun\\\\\\\"ter2\\\"}\",\"taxFileNumber\":\"QQ123456C\",\"people\":[{\"pass\\u0077ord\":[\"hunter2\"],\"ssn\":78051120}],\"api_key\": {\"v\":\"hunter2\"}}";
+        var body = before.StartsWith("root", StringComparison.Ordinal) ? JsonSerializer.Serialize(json, Plainly) : before + json;
+        if (before.EndsWith("in a root string", StringComparison.Ordinal))
+            body = JsonSerializer.Serialize(body, Plainly);
 
         for (var length = 1; length <= body.Length; length++)
-            Assert.DoesNotMatch("hu|QQ1|7805", PayloadSecretMasker.MaskPayload(body[..length]));
+            foreach (var isCut in new[] { true, false })
+            {
+                Assert.True(PayloadSecretMasker.TryMaskPayload(body[..length], out var masked, out _, isCut));
+                Assert.DoesNotMatch("hu|ter2|QQ1|7805", masked);
+            }
     }
+
+    private static readonly JsonSerializerOptions Plainly = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [Theory]
     [InlineData("TFN 123\u00A0456\u00A0782")]
@@ -215,10 +276,11 @@ public class PayloadSecretMaskerTests
     }
 
     [Fact]
-    public void ABodyNestedTooDeep_OrOfTooManyStringsThatOnlyLookLikeJson_IsLeftOutWhole()
+    public void ABodyNestedTooDeep_IsLeftOutWhole_AndOneOfManyStringsThatOnlyLookLikeJson_IsNot()
     {
         Assert.False(PayloadSecretMasker.TryMaskPayload(new string('[', 65) + "{\"password\":\"hunter2\"}" + new string(']', 65), out _));
-        Assert.False(PayloadSecretMasker.TryMaskPayload($"[{string.Join(',', Enumerable.Repeat("\"{\\\"a}\"", 101))}]", out _));
+        Assert.True(PayloadSecretMasker.TryMaskPayload($"[{string.Join(',', Enumerable.Repeat("\"{\\\"a}\"", 101))},\"{{\\\"password\\\":\\\"hunter2\\\"}}\"]", out var many));
+        Assert.DoesNotContain("hunter2", many, StringComparison.Ordinal);
         Assert.True(PayloadSecretMasker.TryMaskPayload($"[{string.Join(',', Enumerable.Repeat("\"{name}\"", 5000))}]", out _));
     }
 

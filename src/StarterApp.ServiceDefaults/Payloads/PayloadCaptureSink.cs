@@ -222,7 +222,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
         if (request.Metadata.TryGetValue("encoding", out var encoding) && encoding == "base64")
             return request;
 
-        PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked, out var leftOut);
+        PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked, out var leftOut, request.PayloadTruncated);
         var operation = PayloadSecretMasker.MaskAddress(request.Operation);
         var metadata = request.Metadata.ToDictionary(pair => pair.Key, pair => pair.Key is "path" or "queryString" ? PayloadSecretMasker.MaskAddress(pair.Value) : pair.Value);
         if (leftOut is null && masked == request.Payload && operation == request.Operation && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))

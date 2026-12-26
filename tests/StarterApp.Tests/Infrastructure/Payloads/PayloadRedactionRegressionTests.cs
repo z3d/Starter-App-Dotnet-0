@@ -26,7 +26,7 @@ public class PayloadRedactionRegressionTests
         }, CancellationToken.None);
 
         Assert.NotNull(record);
-        Assert.Equal("{\"password\":\"***SECRET***\"", record.Payload);
+        Assert.Equal("{\"password\":\"***SECRET***\",", record.Payload);
         Assert.NotEmpty(logger.Messages);
         Assert.DoesNotContain(logger.Messages, message => message.Contains("sentinel-password", StringComparison.Ordinal));
     }
