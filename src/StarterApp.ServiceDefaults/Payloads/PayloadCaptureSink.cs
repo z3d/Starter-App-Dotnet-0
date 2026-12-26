@@ -223,7 +223,9 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             return request;
 
         var masked = PayloadSecretMasker.MaskPayload(request.Payload);
-        if (masked == request.Payload)
+        var operation = PayloadSecretMasker.MaskAddress(request.Operation);
+        var metadata = request.Metadata.ToDictionary(pair => pair.Key, pair => pair.Key is "path" or "queryString" ? PayloadSecretMasker.MaskAddress(pair.Value) : pair.Value);
+        if (masked == request.Payload && operation == request.Operation && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))
             return request;
 
         return new PayloadCaptureRequest
@@ -232,7 +234,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             TimestampUtc = request.TimestampUtc,
             Direction = request.Direction,
             Channel = request.Channel,
-            Operation = request.Operation,
+            Operation = operation,
             ContentType = request.ContentType,
             Payload = masked,
             PayloadTruncated = request.PayloadTruncated,
@@ -240,7 +242,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             CapturedPayloadBytes = request.CapturedPayloadBytes == 0 ? Encoding.UTF8.GetByteCount(masked) : request.CapturedPayloadBytes,
             PayloadSkipReason = request.PayloadSkipReason,
             StatusCode = request.StatusCode,
-            Metadata = request.Metadata,
+            Metadata = metadata,
             EntityReferences = request.EntityReferences,
             DeferEntityIndex = request.DeferEntityIndex
         };

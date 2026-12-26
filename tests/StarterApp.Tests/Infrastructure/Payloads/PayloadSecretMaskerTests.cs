@@ -67,6 +67,13 @@ public class PayloadSecretMaskerTests
     [InlineData("TFN 123456789, one digit out")]
     [InlineData("Tax File No. 123.456.782")]
     [InlineData("""{"accountNumber":"TFN 123456782"}""")]
+    [InlineData("""{"number":123456782}""")]
+    [InlineData("""{"kind":"TFN","reference":"123456782"}""")]
+    [InlineData("""{"kind":"Tax file number","account":123456782}""")]
+    [InlineData("123 456 782 is her TFN")]
+    [InlineData("account 123456782 is his tax file number")]
+    [InlineData("for his account, TFN 123456782")]
+    [InlineData("reads 123456782.")]
     public void MaskPayload_MasksATaxNumber_ByItsNameItsWordsOrItsCheckDigit(string payload)
     {
         var masked = PayloadSecretMasker.MaskPayload(payload);
@@ -85,10 +92,28 @@ public class PayloadSecretMaskerTests
     [InlineData("""{"note":"TFN withheld, ABN 51 824 753 556 quoted; pay 062-000 123456782 by 2026-12-26"}""")]
     [InlineData("tax not withheld 12345678 times; tax reference period 2026-12-26; TFN withholding 12345678.90")]
     [InlineData("receipt 123456783 and 1234567820 posted, $123456782.50")]
+    [InlineData("account 123456782, receipt no. 123456782, ref: 123456782")]
+    [InlineData("Transfer to 123456782 RENT")]
+    [InlineData("123456782 (her account)")]
+    [InlineData("""{"accountId":123456782,"count":123456782,"total":123456782}""")]
+    [InlineData("sums of 123,456,782 and $123456782")]
     public void MaskPayload_LeavesAnotherNumberAlone(string payload)
     {
         Assert.Same(payload, PayloadSecretMasker.MaskPayload(payload));
     }
+
+    [Theory]
+    [InlineData("/api/v1/parties/123456782")]
+    [InlineData("?search=123+456+782&page=2")]
+    [InlineData("?q=TFN%20123%2F456%2F782")]
+    public void MaskAddress_MasksATaxNumber_HoweverTheAddressWritesIt(string address) =>
+        Assert.Contains(PayloadSecretMasker.TaxNumberMask, PayloadSecretMasker.MaskAddress(address), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("/api/v1/accounts/123456782")]
+    [InlineData("?accountNumber=123456782&page=2")]
+    [InlineData("GET /api/v1/parties/01900000-0000-7000-8000-000000000000?from=2026-12-26")]
+    public void MaskAddress_LeavesAnotherNumberAlone(string address) => Assert.Equal(address, PayloadSecretMasker.MaskAddress(address));
 
     [Fact]
     public void LogRedactor_MasksAFieldNobodyListed_EvenWhenItIsNotSensitive()
