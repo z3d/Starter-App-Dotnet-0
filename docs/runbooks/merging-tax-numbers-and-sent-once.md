@@ -20,11 +20,11 @@ If the project took an earlier copy of `PayloadSecretMasker` from a branch and i
 1. `PayloadSecretMasker`: add the project's own names for a tax number to `TaxNumberNames`, and for its other numbers (a policy, a licence, a member) to `OtherNumberNameParts` and `OtherNumberWords`, or one in eleven of nine digits is masked by chance.
 2. `TaxNumberConventionTests` fails on an answer with a field named for one. Send its last digits under a name that says so (`taxFileNumberEnding`). A route that the law needs is listed in that test, `MayShowOne`, with the law: the list is the project's.
 3. No request takes a masked value: `MaskedValuesMiddleware` answers 400. Only a body that is an `IQuery` is let through, so an intake that is sent masked card numbers by another firm must read its body itself. A form that shows a number masked must send the number only when it was typed again, and its command must read "not given" as "leave it as it is". Give each such command a test of its own. A form that is not JSON is not covered.
-4. The logs mask a tax number in a property, in the words before one, and in an exception's text. An exception that held one is a `MaskedException` in the log, with its first type in the text. `SerilogConfiguration.Apply` puts every sink behind it: add one there and not to the logger it is given.
+4. The logs mask a tax number in a property, in the words before one, and in an exception's text. An exception that held one is a `MaskedException` in the log, with its first type in the text. `SerilogConfiguration.Apply` puts every sink behind it: add one there or register it as a service, and not to the logger it is given. A host of the project's own without Serilog calls `AddMaskedLogging` last, after its providers' options, and its migrator logs through `MigratorLog.Masked`.
 5. A file made for a tax office is not masked. Leave its body out of the archive, and write down why.
 6. If the project encrypts the numbers it stores with the session key ring, that ring is no longer spare: losing it loses them, the application name can never change, and a backup is worth nothing until a restore has been tried with the old vault out of reach.
 
-Tests of the archive that send a body no reader takes now find it left out, with the reason in `payloadSkipReason`.
+Tests of the archive that send JSON that is cut or wrong now find it kept only to its last whole value, and one no reader takes left out, with the reason in `payloadSkipReason`.
 
 ## Scripts over a forced table
 

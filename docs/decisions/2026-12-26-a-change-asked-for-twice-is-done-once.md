@@ -20,8 +20,10 @@ Two faults came with it, both found in the same project:
 - **Enter pressed the wrong button.** A button that does not say what it is sends the form it stands in, and Enter presses the first of those. On one page it cleared what the form was about as the form was sent. `Button` is a plain button now unless it says `type="submit"`.
 - **A NUL in text was a 500.** PostgreSQL keeps none, so one pasted into a search or a name failed as if the server had. It is a 400 now, wherever the refusal comes up (`ResolveExceptionStatusCode`). `NulCharacterTests` puts one in every query, header and body text the API takes, one at a time, with the rest of the request as it should be. The same request without the NUL has to be taken, or the test would pass on a body refused for something else, so a derived project plants the records its routes are asked about and gives `Sample` the values they take.
 
-**Two tabs, or a page loaded again, still do it twice.** The key is held in the page that lost the answer. To share it, what was asked, a payment say, or a digest of it that a guess can check, would have to be written where every tab reads it, and the browser keeps nothing about a person here (`.claude/rules/web.md`). Asking the other tabs at each press would leave the reload, and two presses at once. So the page that lost the answer says to look for the change first, and a change that must never be done twice from anywhere is refused by its own handler, by what it is.
+**Another tab, and the page loaded again, send the same key.** A lost answer is written to `localStorage` as its key, its time and a digest of what was asked, keyed with the session's CSRF token (`web/src/lib/sent-elsewhere.ts`). The API gives that token to every tab of the session and only memory holds it, so what is stored says neither what was asked nor of whom, and no guess can be tried against it. It goes when the change is done, or after a day.
 
-What the tests do not see: that second tab or reload; and a call made by some way round the typed client, as the assistant's is, which its own test covers.
+What it does not cover: a new session, after signing in again, which has another token and so another key, and two tabs that press in the same moment.
+
+What the tests do not see: a call made by some way round the typed client, as the assistant's is, which its own test covers.
 
 **Re-add trigger:** None.

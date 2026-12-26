@@ -56,7 +56,6 @@ public class PayloadSecretMaskerTests
     [InlineData("""{"incomeTaxNumber":"9123456782"}""")]
     [InlineData("""{"tins":["123456782"]}""")]
     [InlineData("""{"taxFileNumber":"123456782","note":"cut sh""")]
-    [InlineData("""{"note":"cut sh","taxFileNumber":123456782""")]
     [InlineData("name=Ada&taxFileNumber=123456782")]
     [InlineData("""{"note":"Her TFN is 123 456 782, she says"}""")]
     [InlineData("""{"note":"tax file number: 123-456-782"}""")]
@@ -163,18 +162,56 @@ public class PayloadSecretMaskerTests
         Assert.DoesNotContain(store.Lines.Values.SelectMany(lines => lines), line => line.Contains("S3CRET-VALUE", StringComparison.Ordinal));
     }
 
-    // What cannot be read cannot be masked: half a surrogate pair, a name given twice, an object under a secret's name in JSON cut short, and one nested deeper than anything here is read.
+    // What cannot be read cannot be masked: half a surrogate pair, a name given twice, and one nested deeper than anything here is read.
     [Theory]
     [InlineData("{\"note\":\"\\ud800\",\"password\":\"hunter2\"}")]
     [InlineData("{\"\\ud800\":1,\"password\":\"hunter2\"}")]
     [InlineData("{\"inner\":\"{\\\"note\\\":\\\"\\\\ud800\\\"}\",\"password\":\"hunter2\"}")]
     [InlineData("{\"a\":1,\"a\":2,\"password\":{\"value\":\"hunter2\"}}")]
-    [InlineData("{\"password\":{\"value\":\"hunter2\"},\"rest\":\"cut sho")]
     public void ABodyThatCannotBeRead_IsLeftOutWhole_AndNeverThrows(string payload)
     {
         Assert.False(PayloadSecretMasker.TryMaskPayload(payload, out var masked));
         Assert.Equal(PayloadSecretMasker.LeftOut, masked);
         Assert.Equal(PayloadSecretMasker.LeftOut, PayloadSecretMasker.MaskPayload(payload));
+    }
+
+    // JSON cut at the size limit, or wrong further on, is read as far as a reader gets, and the value it was in is dropped whole.
+    [Theory]
+    [InlineData("{\"note\":\"kept\",\"password\":\"hunt", "{\"note\":\"kept\"")]
+    [InlineData("{\"note\":\"kept\",\"taxFileNumber\":\"QQ 12 34", "{\"note\":\"kept\"")]
+    [InlineData("{\"note\":\"kept\",\"taxFileNumber\":12345678", "{\"note\":\"kept\"")]
+    [InlineData("{\"pass\\u0077ord\":\"hunter2\",\"note\":\"cut sho", "{\"password\":\"***SECRET***\"")]
+    [InlineData("{\"password\":{\"value\":\"hunter2\"},\"rest\":\"cut sho", "{\"password\":\"***SECRET***\"")]
+    [InlineData("{\"list\":[{\"password\":\"hunter2\",\"a\":1},{\"password\":\"hun", "{\"list\":[{\"password\":\"***SECRET***\",\"a\":1},{")]
+    [InlineData("{\"tfns\":[\"078-05-1120\",\"078-05", "{\"tfns\":\"***TAXNUM***\"")]
+    [InlineData("{\"inner\":\"{\\\"note\\\":1,\\\"password\\\":\\\"hunt\",\"note\":\"kept\"}", "{\"inner\":\"{\\\"note\\\":1\",\"note\":\"kept\"}")]
+    [InlineData("{\"note\":\"kept\" \"password\":\"hunter2\"}", "{\"note\":\"kept\"")]
+    public void JsonThatIsCut_IsKeptToItsLastWholeValue_AndSaysSo(string payload, string kept)
+    {
+        Assert.True(PayloadSecretMasker.TryMaskPayload(payload, out var masked, out var leftOut));
+        Assert.Equal(kept, masked);
+        Assert.Equal(PayloadSecretMasker.RestLeftOut, leftOut);
+    }
+
+    // Wherever a body is cut, no part of what is private in it is there.
+    [Fact]
+    public void ABodyCutAnywhere_ShowsNoPartOfASecret()
+    {
+        const string body = "{\"note\":\"a\",\"password\":\"hunter2\",\"in\":\"{\\\"secret\\\":\\\"hunter2\\\"}\",\"taxFileNumber\":\"QQ123456C\",\"people\":[{\"pass\\u0077ord\":[\"hunter2\"],\"ssn\":78051120}]}";
+
+        for (var length = 1; length <= body.Length; length++)
+            Assert.DoesNotMatch("hu|QQ1|7805", PayloadSecretMasker.MaskPayload(body[..length]));
+    }
+
+    [Theory]
+    [InlineData("TFN 123\u00A0456\u00A0782")]
+    [InlineData("TFN 123\u2009456\u202F782")]
+    [InlineData("gave 123\u200B456\u200B782")]
+    [InlineData("{\"note\":\"TFN 123\\u00a0456\\u00a0782\"}")]
+    [InlineData("SSN 078\u00A005\u00A01120")]
+    public void ANumberSpacedWithAnotherKindOfSpace_IsMasked(string payload)
+    {
+        Assert.Contains(PayloadSecretMasker.TaxNumberMask, PayloadSecretMasker.MaskPayload(payload), StringComparison.Ordinal);
     }
 
     [Fact]

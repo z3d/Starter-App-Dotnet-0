@@ -31,6 +31,11 @@
     <Compile Include="..\StarterApp.ServiceDefaults\ConnectionStringDescriptor.cs" Link="ConnectionStringDescriptor.cs" />
     <Compile Include="..\StarterApp.ServiceDefaults\DatabaseAuthentication.cs" Link="DatabaseAuthentication.cs" />
     <Compile Include="..\StarterApp.ServiceDefaults\DatabaseLoginGuard.cs" Link="DatabaseLoginGuard.cs" />
+    <!-- The masks of the logs: PostgreSQL quotes the row that broke a rule, tax numbers and all. -->
+    <Compile Include="..\StarterApp.ServiceDefaults\Payloads\PayloadSecretMasker.cs" Link="PayloadSecretMasker.cs" />
+    <Compile Include="..\StarterApp.ServiceDefaults\Payloads\MaskedException.cs" Link="MaskedException.cs" />
+    <Compile Include="..\StarterApp.Application\Infrastructure\MaskedExceptionSink.cs" Link="MaskedExceptionSink.cs" />
+    <Compile Include="..\StarterApp.Application\Infrastructure\TaxNumberLogEnricher.cs" Link="TaxNumberLogEnricher.cs" />
   </ItemGroup>
 
   <ItemGroup>

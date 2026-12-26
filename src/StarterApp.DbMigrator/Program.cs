@@ -11,16 +11,13 @@ var configuration = new ConfigurationBuilder()
     .AddCommandLine(configurationArgs)
     .Build();
 
-var loggerConfig = new LoggerConfiguration()
-    .WriteTo.Console();
-
 var seqUrl = configuration["SEQ_URL"] ?? configuration["SeqUrl"];
-if (!string.IsNullOrEmpty(seqUrl))
+Log.Logger = MigratorLog.Masked(sinks =>
 {
-    loggerConfig.WriteTo.Seq(seqUrl);
-}
-
-Log.Logger = loggerConfig.CreateLogger();
+    sinks.WriteTo.Console();
+    if (!string.IsNullOrEmpty(seqUrl))
+        sinks.WriteTo.Seq(seqUrl);
+});
 
 // Return an exit code rather than calling Environment.Exit, so the finally block can flush the Seq sink. A failure after about fifteen seconds is Npgsql's connect timeout. One under a second is the login or the SQL.
 var elapsed = System.Diagnostics.Stopwatch.StartNew();
