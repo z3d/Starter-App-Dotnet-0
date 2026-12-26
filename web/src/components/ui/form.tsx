@@ -6,13 +6,14 @@ import { refusalText } from '@/lib/refusal'
 import { SentBefore } from '@/lib/sent-before'
 import { useUnsaved } from '@/lib/unsaved'
 import { cn } from '@/lib/utils'
+import { AskAgain } from './ask-again'
 import { Button } from './button'
 import { FormErrors } from './form-errors'
 
 interface Refused {
   boxes: Record<string, string>
   rest: string[]
-  before: boolean
+  before?: SentBefore
   asked: Record<string, unknown>
 }
 
@@ -99,14 +100,17 @@ export function Form({
     if (look === 0 || !form.current) return
     const wrong = form.current.querySelector<HTMLElement>('[data-field]:has([aria-invalid=true])')
     if (wrong) focusOn(boxIn(wrong))
-    else reveal(note.current)
+    else reveal(note.current ?? form.current.querySelector<HTMLElement>('[data-testid=ask-again] p'))
   }, [look])
+
+  const doneBefore = refused && same(refused.asked, values) ? refused.before : undefined
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     // A form opened from inside this one, in a dialog, is not this one being sent.
     event.stopPropagation()
-    if (busy.current || blocked) return
+    // While it asks whether to do it again, this button is no answer.
+    if (busy.current || blocked || doneBefore) return
     // An amount that cannot be read is nothing to the page, and nothing can mean something: no cover, or the price already there.
     const box = form.current!.querySelector<HTMLElement>('[data-unreadable]')
     setUnreadable(!!box)
@@ -125,6 +129,10 @@ export function Form({
       setPressedAgain(true)
       return
     }
+    await send()
+  }
+
+  const send = async () => {
     busy.current = true
     setSending(true)
     setRefused(null)
@@ -147,8 +155,9 @@ export function Form({
         if (name) boxes[name] ??= message
         else rest.push(message)
       }
-      if (errors.length === 0) rest.push(refusalText(error))
-      setRefused({ boxes, rest, asked, before: error instanceof SentBefore })
+      const before = error instanceof SentBefore ? error : undefined
+      if (errors.length === 0 && !before) rest.push(refusalText(error))
+      setRefused({ boxes, rest, asked, before })
       setLook((n) => n + 1)
       if (!(error instanceof ApiError || error instanceof NetworkError || error instanceof SentBefore)) throw error
     } finally {
@@ -159,7 +168,6 @@ export function Form({
 
   const wrong = [...new Set([...Object.keys(problems), ...Object.keys(refused?.boxes ?? {})])].filter(errorOf).length
   const standing = refused && same(refused.asked, values) ? refused.rest : []
-  const doneBefore = refused?.before && same(refused.asked, values)
   const already = pressedAgain && sent && !typed && same(sent, values)
   const said = blocked
     ? blocked
@@ -214,16 +222,17 @@ export function Form({
           <Button
             type="submit"
             variant={tone}
-            aria-disabled={sending || !!blocked || undefined}
+            aria-disabled={sending || !!blocked || !!doneBefore || undefined}
             aria-describedby={said ? noteId : undefined}
             // Leaving a box can put words under it, which moves this button from under the mouse before the press is finished.
             onMouseDown={(event) => event.preventDefault()}
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
-            {doneBefore ? 'Send another' : action}
+            {action}
           </Button>
         </div>
       </div>
+      {doneBefore ? <AskAgain key={look} before={doneBefore} onAgain={() => void send()} /> : null}
     </form>
   )
 }

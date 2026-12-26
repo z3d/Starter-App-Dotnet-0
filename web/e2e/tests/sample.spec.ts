@@ -63,6 +63,8 @@ test('an order whose answer is lost is placed once, however often the button is 
     await page.getByRole('button', { name: 'Place the order' }).click()
     await expect(result(page, 'order')).toContainText('POST /api/v1/orders\n201')
     await expect(page.getByText(/already done, on .*Nothing was done now/)).toBeVisible()
+    // A double-click is no answer to a question nobody has read.
+    await page.getByRole('button', { name: 'Place the order' }).dblclick({ force: true })
     await expect(page.getByRole('button', { name: 'Send another' })).toBeVisible()
 
     const products = await (

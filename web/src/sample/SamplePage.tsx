@@ -103,6 +103,7 @@ export function SamplePage() {
 
   const once = useSentOnce('place-order')
   const placeOrder = async () => {
+    const wanted = products.data?.find((p) => String(p.id) === product!.id)
     const body: Schemas['CreateOrderCommand'] = {
       customerId: Number(customer!.id),
       items: [{ productId: Number(product!.id), quantity: Number(quantity) }],
@@ -118,7 +119,10 @@ export function SamplePage() {
         // Not after a lost answer: the API knows whether that order was placed, and stock that has moved only says that it may have been.
         void queryClient.invalidateQueries({ queryKey: ['products'] })
       },
-      products.data?.find((p) => String(p.id) === product!.id)?.stock,
+      wanted?.stock,
+      wanted
+        ? `An order of ${quantity} × ${wanted.name}, ${money(wanted.priceAmount * Number(quantity), { cents: true })} before GST,`
+        : 'This order',
     )
   }
 

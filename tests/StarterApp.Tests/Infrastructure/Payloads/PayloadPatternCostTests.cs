@@ -12,10 +12,12 @@ public class PayloadPatternCostTests
     // Generous for a busy machine: each takes well under a second alone, and one that goes back takes hours.
     private static readonly TimeSpan Enough = TimeSpan.FromSeconds(10);
 
+    private static readonly TimeSpan Quick = TimeSpan.FromSeconds(3);
+
     // Each repeated to 1 MiB: what begins a match over and over, what could be split many ways, and what never ends.
     private static readonly string[] Repeated =
     [
-        " ", "-", "a", "1", "a ", "1 ", "1-", "\"", "\\", "\n", "=a", "&a=", "\"a\":\"", "\"a\":\"\\\\", "\"a\" ", "{\"a\":", "[", "[\"a\",", "0a", "a@", "a.", "a@a.", ".a@",
+        " ", "-", "a", "1", "a ", "1 ", "1-", "\"", "\\", "\n", "=a", "&a=", "&abc=", "\"a\":\"", "\"a\":\"\\\\", "\"a\" ", "\"{\",", "\"{}x}\",", "\"{\\\"a}\",", "\"[]\",", "\"[1,]\",", "\"\\ud800\",", "{\"a\":", "[", "[\"a\",", "0a", "a@", "a.", "a@a.", ".a@",
         "TFN", "TFN ", "no TFN ", "tax ", "tax file reference identification number ", "social  ", "social security ", "ref", "ref ", "ref no no no no ", "account 123456782 is ", "123456782 is his ",
         "ref                                    ~123456782 ", "ref------------------------------------~123456782 ", "123456782", "123456782 ", "123 456 782 ", "123.456.782 ", "TFN 123456782 ",
         "4111 1111 1111 1111 ", "1111-", "a1b2c3d4-", "12345678-1234-1234-1234-", "2026-12-26T0", "111-111    ", "[\"TFN\",\"123456782\"],", "１",
@@ -42,18 +44,27 @@ public class PayloadPatternCostTests
         var options = Options.Create(new PayloadCaptureOptions());
         var sink = new PayloadCaptureSink(store, new JsonPayloadRedactor(options), TimeProvider.System, options, NullLogger<PayloadCaptureSink>.Instance);
         var text = Filled(repeated);
-        foreach (var body in new[] { text, JsonSerializer.Serialize(new { note = text, id = text }), $"{{\"note\":\"{text}" })
+        foreach (var body in new[] { text, $"[{string.Concat(Enumerable.Repeat(repeated, Size / repeated.Length))}0]", JsonSerializer.Serialize(new { note = text, id = text }), $"{{\"note\":\"{text}" })
         {
-            var watch = Stopwatch.StartNew();
-            await sink.CaptureAsync(new PayloadCaptureRequest
+            // One slow turn of a busy machine is not a slow body.
+            var elapsed = await CaptureAsync();
+            if (elapsed > Quick)
+                elapsed = await CaptureAsync();
+            Assert.True(elapsed < Quick, $"The capture of 1 MiB of '{repeated}' took {elapsed.TotalSeconds:0.0} s.");
+
+            async Task<TimeSpan> CaptureAsync()
             {
-                Channel = "http",
-                Operation = "POST /" + text[..8192],
-                ContentType = "application/json",
-                Payload = body,
-                Metadata = new Dictionary<string, string> { ["path"] = "/" + text[..8192], ["queryString"] = "?" + text[..8192] },
-            }, CancellationToken.None);
-            Assert.True(watch.Elapsed < Enough, $"The capture of 1 MiB of '{repeated}' took {watch.Elapsed.TotalSeconds:0.0} s.");
+                var watch = Stopwatch.StartNew();
+                await sink.CaptureAsync(new PayloadCaptureRequest
+                {
+                    Channel = "http",
+                    Operation = "POST /" + text[..8192],
+                    ContentType = "application/json",
+                    Payload = body,
+                    Metadata = new Dictionary<string, string> { ["path"] = "/" + text[..8192], ["queryString"] = "?" + text[..8192] },
+                }, CancellationToken.None);
+                return watch.Elapsed;
+            }
         }
     }
 

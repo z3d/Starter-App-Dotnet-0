@@ -10,6 +10,7 @@ internal static class ForcedRowPolicies
     private static readonly Regex Altered = new($@"\bALTER\s+TABLE\s+{Table}\s+(?<actions>[\s\S]*)$", RegexOptions.IgnoreCase);
     private static readonly Regex Dropped = new($@"\bDROP\s+TABLE\s+{Table}", RegexOptions.IgnoreCase);
     private static readonly Regex Renamed = new(@"^\s*RENAME\s+TO\s+(?<name>\w+)", RegexOptions.IgnoreCase);
+    private static readonly Regex Moved = new(@"^\s*SET\s+SCHEMA\s+(?<name>\w+)", RegexOptions.IgnoreCase);
     private static readonly Regex Policed = new($@"\bCREATE\s+POLICY\s+\w+\s+ON\s+{Table}", RegexOptions.IgnoreCase);
     private static readonly Regex Force = new(@"(?<!\bNO\s+)\bFORCE\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
     private static readonly Regex Lift = new(@"\bNO\s+FORCE\s+ROW\s+LEVEL\s+SECURITY|\bDISABLE\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
@@ -25,7 +26,7 @@ internal static class ForcedRowPolicies
 
     private static readonly Regex Change = new($@"\bUPDATE\s+{Aliased}\s+SET\b|\bDELETE\s+FROM\s+{Table}|\bMERGE\s+INTO\s+{Table}|\bINSERT\s+INTO\s+{Table}(?=[\s\S]*\bSELECT\b)|\bCREATE\s+(?:\w+\s+)*?(?:TABLE|VIEW)\s+[\w.\s]+?(?:\([\w\s,]*\)\s*)?AS\s+\(?\s*(?:SELECT|WITH|TABLE)\b|\bSELECT\b[\s\S]*?\bINTO\s+(?:TEMP\w*\s+|UNLOGGED\s+)?(?:TABLE\s+)?[\w.]+\s+FROM\b", RegexOptions.IgnoreCase);
     private static readonly Regex View = new(@"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:TEMP\w*\s+|RECURSIVE\s+)*VIEW\b", RegexOptions.IgnoreCase);
-    private static readonly Regex Read = new($@"\b(?:FROM|JOIN|USING)\s+{Aliased}(?:\s*,\s*{Aliased})*", RegexOptions.IgnoreCase);
+    private static readonly Regex Read = new($@"\b(?:FROM|JOIN|USING)\s+{Aliased}(?:\s*,\s*{Aliased})*|\)\s*(?:AS\s+)?\w+\s*,\s*{Aliased}", RegexOptions.IgnoreCase);
     private static readonly Regex LoopOver = new(@"\bFOR\s+[\w\s,]+?\s+IN\s+(?<query>(?:SELECT|WITH)\b[\s\S]*?)\bLOOP\b", RegexOptions.IgnoreCase);
 
     // An empty value unbinds again.
@@ -149,6 +150,9 @@ internal static class ForcedRowPolicies
                     forced.Add(table);
                     lifted.Remove(table);
                 }
+
+                if (Moved.Match(actions) is { Success: true } moved && forced.Remove(table))
+                    forced.Add(Unqualified($"{moved.Groups["name"].Value}.{table[(table.LastIndexOf('.') + 1)..]}"));
 
                 if (Renamed.Match(actions) is { Success: true } renamed && forced.Remove(table))
                     forced.Add(table.Contains('.', StringComparison.Ordinal) ? $"{table[..table.LastIndexOf('.')]}.{renamed.Groups["name"].Value.ToLowerInvariant()}" : renamed.Groups["name"].Value.ToLowerInvariant());

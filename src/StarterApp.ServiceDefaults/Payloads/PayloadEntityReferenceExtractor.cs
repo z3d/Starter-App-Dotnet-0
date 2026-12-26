@@ -80,7 +80,7 @@ public static partial class PayloadEntityReferenceExtractor
             using var document = JsonDocument.Parse(payload);
             AddJsonElementReferences(document.RootElement, contextEntityType, sensitiveTokens, references);
         }
-        catch (JsonException)
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
             // Payload capture should not fail because one body was not valid JSON.
         }

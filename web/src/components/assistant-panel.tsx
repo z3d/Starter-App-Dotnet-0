@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Callout } from '@/components/ui/primitives'
 import { refusalText, unclear } from '@/lib/refusal'
+import { AskAgain } from '@/components/ui/ask-again'
 import { SentBefore } from '@/lib/sent-before'
 import { useSentOnce } from '@/lib/sent-once'
 import { ApiError, call, client } from '@/lib/api'
@@ -71,8 +72,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // A lost answer says nothing about whether it was done.
-const notDone = (error: Error) =>
-  unclear(error) || error instanceof SentBefore ? refusalText(error) : `${error.message} Nothing was changed.`
+const notDone = (error: Error) => (unclear(error) ? refusalText(error) : `${error.message} Nothing was changed.`)
 
 // The card shown again is the same thing asked. A later card that says the same is another, which may be meant.
 const cards = new WeakMap<Proposal, string>()
@@ -187,7 +187,12 @@ function RequestCard({
   const once = useSentOnce('assistant-proposal')
   const request = useMutation({
     mutationFn: () =>
-      once({ ...proposal, body: body() }, (key, asked) => send(asked, { 'Idempotency-Key': key }), cardOf(proposal)),
+      once(
+        { ...proposal, body: body() },
+        (key, asked) => send(asked, { 'Idempotency-Key': key }),
+        cardOf(proposal),
+        proposal.title,
+      ),
     onSuccess: (made) => {
       void queryClient.invalidateQueries()
       if (!onConfirmed) toast.success(`${proposal.title}: done`)
@@ -209,6 +214,7 @@ function RequestCard({
   const loose =
     proposal.fields.length === 0 ? Object.entries(proposal.body ?? {}).filter(([, value]) => value != null) : []
   const waiting = missing(fields, values)
+  const asks = request.error instanceof SentBefore ? request.error : null
 
   return (
     <Card title={proposal.title}>
@@ -230,7 +236,7 @@ function RequestCard({
       <p className="font-mono text-2xs text-ink-tertiary">
         {proposal.method} {proposal.path}
       </p>
-      {request.isError ? <Callout tone="negative">{notDone(request.error)}</Callout> : null}
+      {request.isError && !asks ? <Callout tone="negative">{notDone(request.error)}</Callout> : null}
       {allowed ? null : (
         <Callout tone="caution">This needs the {proposal.scope} scope, which your sign-in does not have.</Callout>
       )}
@@ -238,10 +244,10 @@ function RequestCard({
         <Button
           type="button"
           variant="accent"
-          disabled={!allowed || request.isPending || waiting.length > 0}
+          disabled={!allowed || request.isPending || !!asks || waiting.length > 0}
           onClick={() => request.mutate()}
         >
-          {request.error instanceof SentBefore ? 'Send another' : 'Confirm'}
+          Confirm
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
@@ -252,6 +258,7 @@ function RequestCard({
           </span>
         ) : null}
       </div>
+      {asks ? <AskAgain key={request.submittedAt} before={asks} onAgain={() => request.mutate()} /> : null}
     </Card>
   )
 }

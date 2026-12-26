@@ -20,30 +20,41 @@ import { SentBefore, takeDoneBefore } from './sent-before'
 // (too many requests, a sign-in that ended, an account closed since), and that says nothing of the press before it.
 //
 // Pass `standing`, what the change moves (a balance, a count of stock), wherever the page has it, and undefined while it loads. When that has
-// moved after a lost answer, the page says first that the change may have been done, and the next press is a new one. Where the API answers
-// that a press was already done (Idempotency-Replayed), the page says when, and the next press is a new one too.
+// moved after a lost answer the change may have been done, and where the API answers that a press was already done (Idempotency-Replayed) it was:
+// either way the page asks (SentBefore), and only the answer to that question makes the next press a new change. `what` begins the question: what
+// was asked, in the person's words, and how much ("Repaying $400.00").
 interface Held {
   key: string
   at: number
   // Null while the page does not know it yet.
   standing: string | null
   lost: boolean
+  // The question that was put to the person and not answered yet.
+  asking?: SentBefore
   flying: number
 }
 const held = new Map<string, Held>()
 const aDay = 24 * 60 * 60 * 1000
 
 export function useSentOnce(change: string) {
-  return async <A, T>(asked: A, send: (key: string, asked: A) => Promise<T>, standing?: unknown): Promise<T> => {
+  return async <A, T>(
+    asked: A,
+    send: (key: string, asked: A) => Promise<T>,
+    standing?: unknown,
+    what = 'This',
+  ): Promise<T> => {
     const text = `${change} ${JSON.stringify(asked) ?? ''}`
     const stands = standing == null ? null : JSON.stringify(standing)
     let mine = held.get(text)
     if (mine && Date.now() - mine.at >= aDay) mine = undefined
+    const release = () => held.delete(text)
+    if (mine?.asking) throw mine.asking
     if (mine?.lost && stands !== null && mine.standing !== null && mine.standing !== stands) {
-      held.delete(text)
-      throw new SentBefore(
-        `You asked for this on ${whenAt(new Date(mine.at).toISOString())} and no answer came. It may have been done since: look for it first. Send another only if you want it done twice.`,
+      mine.asking = new SentBefore(
+        `${what} was asked for on ${whenAt(new Date(mine.at).toISOString())} and no answer came. It may have been done since: look for it first. Do it again?`,
+        release,
       )
+      throw mine.asking
     }
     mine ??= { key: crypto.randomUUID(), at: Date.now(), standing: null, lost: false, flying: 0 }
     mine.standing ??= stands
@@ -64,7 +75,14 @@ export function useSentOnce(change: string) {
     mine.flying--
     end()
     const before = takeDoneBefore(mine.key)
-    if (before) throw before
+    if (before) {
+      mine.asking = new SentBefore(
+        `${what} was already done, on ${before}. Nothing was done now. Do it again?`,
+        release,
+      )
+      held.set(text, mine)
+      throw mine.asking
+    }
     return answer
   }
 }

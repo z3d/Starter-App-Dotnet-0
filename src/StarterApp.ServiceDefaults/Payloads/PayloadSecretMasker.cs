@@ -10,6 +10,7 @@ public static partial class PayloadSecretMasker
 {
     private const int Window = 48;
     private const int LongestLabel = 64;
+    private const int ShortestName = 3;
 
     public const string Mask = "***SECRET***";
     public const string TaxNumberMask = "***TAXNUM***";
@@ -56,6 +57,9 @@ public static partial class PayloadSecretMasker
     // The name of a tax number held whole; "tfnWithheld" and "taxIdentifierEnding" are not one.
     public static bool IsTaxNumberName(string name)
     {
+        ArgumentNullException.ThrowIfNull(name);
+        if (name.Length < ShortestName)
+            return false;
         var normalized = Normalize(name);
         // What says that it is masked already, and the id of a business for the tax on sales, which is printed on its invoices.
         if (normalized.StartsWith("masked", StringComparison.Ordinal) || normalized.EndsWith("masked", StringComparison.Ordinal) || normalized.EndsWith("salestaxid", StringComparison.Ordinal))
@@ -67,45 +71,111 @@ public static partial class PayloadSecretMasker
 
     public static bool IsSecretName(string name)
     {
+        ArgumentNullException.ThrowIfNull(name);
+        if (name.Length < ShortestName)
+            return false;
         var normalized = Normalize(name);
         return SecretNames.Contains(normalized) || SecretNameParts.Any(part => normalized.Contains(part, StringComparison.Ordinal));
     }
 
-    public static string MaskPayload(string payload)
+    public const string LeftOut = "[left out: it could not be read to mask what is private in it]";
+
+    private const int DeepestRead = 64;
+
+    // A string inside a body may be JSON itself. One that only looks it costs an exception to find out, and a body can hold a quarter of a million.
+    private const int MostFalseStarts = 100;
+
+    public static string MaskPayload(string payload) => TryMaskPayload(payload, out var masked) ? masked : LeftOut;
+
+    // False for a body that cannot be read, so cannot be masked: the caller keeps it out whole and says so. It never throws, since a request waits on it.
+    public static bool TryMaskPayload(string payload, out string masked)
     {
+        masked = payload;
         if (string.IsNullOrEmpty(payload))
-            return payload;
-
-        if (!TryMaskJson(payload, out var masked))
-            masked = MaskText(payload);
-        return masked == payload ? payload : masked;
-    }
-
-    // An unchanged body is returned as it came, so the archive keeps its bytes and hash.
-    private static bool TryMaskJson(string text, out string masked)
-    {
-        masked = text;
-        var trimmed = text.TrimStart();
-        if (!(trimmed.StartsWith('{') || trimmed.StartsWith('[')))
-            return false;
+            return true;
 
         try
         {
-            var node = JsonNode.Parse(text);
-            if (node is null)
-                return false;
-            if (MaskNode(node, string.Empty))
-                masked = node.ToJsonString(WriteOptions);
+            var falseStarts = 0;
+            if (!TryMaskJson(payload, ref falseStarts, out masked))
+                masked = MaskText(payload);
+            if (masked == payload)
+                masked = payload;
             return true;
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        // A lone surrogate, a name given twice, a list or an object under a secret's name in what is not whole JSON.
+        catch (Exception unreadable) when (unreadable is not OutOfMemoryException)
         {
+            masked = LeftOut;
             return false;
         }
     }
 
+    // An unchanged body is returned as it came, so the archive keeps its bytes and hash.
+    private static bool TryMaskJson(string text, ref int falseStarts, out string masked)
+    {
+        masked = text;
+        var trimmed = text.AsSpan().Trim();
+        if (!(trimmed.StartsWith("{") || trimmed.StartsWith("[")))
+            return false;
+
+        if (MayBeWholeJson(trimmed))
+        {
+            JsonNode? node = null;
+            try
+            {
+                node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { MaxDepth = DeepestRead });
+            }
+            catch (JsonException)
+            {
+                if (++falseStarts > MostFalseStarts || IsDeeperThan(trimmed, DeepestRead))
+                    throw new InvalidOperationException("The body cannot be read.");
+            }
+
+            if (node is not null)
+            {
+                if (MaskNode(node, string.Empty, ref falseStarts))
+                    masked = node.ToJsonString(WriteOptions);
+                return true;
+            }
+        }
+
+        // Cut short, or no JSON: read as text, where a name's string or number is found and a list or an object under it is not.
+        foreach (Match opened in OpenedUnderAName.Matches(text))
+            if (IsSecretName(opened.Groups["name"].Value) || IsTaxNumberName(opened.Groups["name"].Value))
+                throw new InvalidOperationException("The body cannot be read.");
+        return false;
+    }
+
+    private static bool MayBeWholeJson(ReadOnlySpan<char> trimmed)
+    {
+        var inside = trimmed[1..].TrimStart();
+        return trimmed[0] == '{'
+            ? trimmed[^1] == '}' && inside.Length > 0 && inside[0] is '"' or '}'
+            : trimmed[^1] == ']' && inside.Length > 0 && (inside[0] is '"' or '{' or '[' or ']' or 't' or 'f' or 'n' or '-' || char.IsAsciiDigit(inside[0]));
+    }
+
+    private static bool IsDeeperThan(ReadOnlySpan<char> json, int most)
+    {
+        var depth = 0;
+        var inText = false;
+        for (var index = 0; index < json.Length; index++)
+        {
+            if (inText && json[index] == '\\')
+                index++;
+            else if (json[index] == '"')
+                inText = !inText;
+            else if (!inText && json[index] is '{' or '[' && ++depth > most)
+                return true;
+            else if (!inText && json[index] is '}' or ']')
+                depth--;
+        }
+
+        return false;
+    }
+
     // name: of the field a list is in, which says what its numbers are.
-    private static bool MaskNode(JsonNode node, string name)
+    private static bool MaskNode(JsonNode node, string name, ref int falseStarts)
     {
         var changed = false;
         if (node is JsonObject jsonObject)
@@ -126,7 +196,7 @@ public static partial class PayloadSecretMasker
                 }
                 else if (property.Value is JsonValue value && value.TryGetValue<string>(out var text))
                 {
-                    var masked = isAboutATaxNumber && text.Length <= LongestLabel && NumberAloneRegex().IsMatch(text) ? TaxNumberMask : MaskString(text, tryCheckDigits: !IsAnotherNumber(property.Key));
+                    var masked = isAboutATaxNumber && text.Length <= LongestLabel && NumberAloneRegex().IsMatch(text) ? TaxNumberMask : MaskString(text, ref falseStarts, tryCheckDigits: !IsAnotherNumber(property.Key));
                     if (masked != text)
                     {
                         jsonObject[property.Key] = masked;
@@ -140,7 +210,7 @@ public static partial class PayloadSecretMasker
                 }
                 else if (property.Value is not null)
                 {
-                    changed |= MaskNode(property.Value, property.Key);
+                    changed |= MaskNode(property.Value, property.Key, ref falseStarts);
                 }
             }
         }
@@ -151,7 +221,7 @@ public static partial class PayloadSecretMasker
             {
                 if (jsonArray[index] is JsonValue value && value.TryGetValue<string>(out var text))
                 {
-                    var masked = isAboutATaxNumber && text.Length <= LongestLabel && NumberAloneRegex().IsMatch(text) ? TaxNumberMask : MaskString(text, tryCheckDigits: !IsAnotherNumber(name));
+                    var masked = isAboutATaxNumber && text.Length <= LongestLabel && NumberAloneRegex().IsMatch(text) ? TaxNumberMask : MaskString(text, ref falseStarts, tryCheckDigits: !IsAnotherNumber(name));
                     if (masked != text)
                     {
                         jsonArray[index] = masked;
@@ -165,7 +235,7 @@ public static partial class PayloadSecretMasker
                 }
                 else if (jsonArray[index] is { } item)
                 {
-                    changed |= MaskNode(item, name);
+                    changed |= MaskNode(item, name, ref falseStarts);
                 }
             }
         }
@@ -204,8 +274,8 @@ public static partial class PayloadSecretMasker
         return OtherNumberNameParts.Any(part => normalized.Contains(part, StringComparison.Ordinal));
     }
 
-    private static string MaskString(string text, bool tryCheckDigits = true) =>
-        TryMaskJson(text, out var masked) ? masked : MaskText(text, tryCheckDigits);
+    private static string MaskString(string text, ref int falseStarts, bool tryCheckDigits) =>
+        TryMaskJson(text, ref falseStarts, out var masked) ? masked : MaskText(text, tryCheckDigits);
 
     // Digits and letters of a full-width keyboard, and any script's digits, are read as the plain ones they stand for. A text with none is handed on as it is.
     private static string Plain(string text) =>
@@ -327,6 +397,7 @@ public static partial class PayloadSecretMasker
         new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
 
     // A "name": "value" pair in JSON that did not parse (a truncated body), or name=value in a form or query string.
+    private static readonly Regex OpenedUnderAName = new(@"""(?<name>[A-Za-z0-9_\-]{1,64})""\s*:\s*[\[{]", RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
     private static readonly Regex SecretPair = new("""(?<lead>"(?<name>[A-Za-z0-9_\-]{1,64})"\s*:\s*")(?:[^"\\]|\\.)*(?<trail>")|(?<lead>"(?<name>[A-Za-z0-9_\-]{1,64})"\s*:\s*)[0-9]+(?<trail>)|(?<lead>(?:^|[?&\s])(?<name>[A-Za-z0-9_\-]{1,64})=)[^&\s]*(?<trail>)""", RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
 
     // Contiguous digits, or groups of four split by single spaces or dashes; a digit-only GUID is never matched.

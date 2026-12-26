@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Serilog.Core;
 using Serilog.Events;
 using Serilog.Parsing;
@@ -6,7 +5,7 @@ using StarterApp.ServiceDefaults.Payloads;
 
 namespace StarterApp.Application.Infrastructure;
 
-// What the mask over a line's text cannot see: a tax number logged as a number, one of another country known only by the name of its property or the words before it, and one in the text of an exception.
+// What the mask over a line's text cannot see: a tax number logged as a number, one of another country known only by the name of its property or the words before it. MaskedExceptionSink has the text of an exception.
 public sealed class TaxNumberLogEnricher : ILogEventEnricher
 {
     private const int WordsBefore = 48;
@@ -24,14 +23,6 @@ public sealed class TaxNumberLogEnricher : ILogEventEnricher
         }
 
         MaskWhatTheTextNames(logEvent);
-
-        if (logEvent.Exception is { } exception)
-        {
-            var text = exception.ToString();
-            var masked = PayloadSecretMasker.MaskTaxNumbers(text);
-            if (masked != text)
-                ExceptionOf(logEvent) = new MaskedException(exception, masked);
-        }
     }
 
     // "Refused SSN {Number}": the word is in the text of the line and the number in a property with another name.
@@ -83,8 +74,4 @@ public sealed class TaxNumberLogEnricher : ILogEventEnricher
                 return value!;
         }
     }
-
-    // An event's exception is read-only, and the sinks come from the configuration, where nothing can stand before them. If Serilog renames the field this throws, and SensitiveLogMaskingTests fails.
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Exception>k__BackingField")]
-    private static extern ref Exception? ExceptionOf(LogEvent logEvent);
 }

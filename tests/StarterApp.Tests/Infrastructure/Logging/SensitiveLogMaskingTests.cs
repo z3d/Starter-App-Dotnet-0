@@ -106,9 +106,9 @@ public class SensitiveLogMaskingTests
     {
         var appSettingsPath = Path.Combine(TestPaths.RepoRoot, "src", "StarterApp.Api", "appsettings.json");
         var configuration = new ConfigurationBuilder().AddJsonFile(appSettingsPath).Build();
-        var loggerConfiguration = new LoggerConfiguration().WriteTo.Sink(new CollectingSink(events));
+        var loggerConfiguration = new LoggerConfiguration();
 
-        SerilogConfiguration.Apply(loggerConfiguration, configuration);
+        SerilogConfiguration.Apply(loggerConfiguration, configuration, also: new CollectingSink(events));
 
         return loggerConfiguration.CreateLogger();
     }

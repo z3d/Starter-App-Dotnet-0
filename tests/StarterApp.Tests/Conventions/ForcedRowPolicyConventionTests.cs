@@ -57,6 +57,9 @@ public class ForcedRowPolicyConventionTests
     [InlineData("SELECT id INTO billing.old FROM billing.debits;")]
     [InlineData("UPDATE billing.debits SET note = 'one; two' WHERE a = 1;")]
     [InlineData("UPDATE billing.invoices SET note = 'one; two' FROM billing.debits d WHERE d.a = 1;")]
+    [InlineData("ALTER TABLE billing.debits SET SCHEMA archive; UPDATE archive.debits SET a = 1;")]
+    [InlineData("ALTER TABLE billing.debits SET SCHEMA public; UPDATE debits SET a = 1;")]
+    [InlineData("UPDATE billing.invoices i SET paid = true FROM (SELECT 1 AS n) AS one, billing.debits d WHERE d.id = i.id;")]
     [InlineData("CREATE ROLE clerk NOLOGIN NOBYPASSRLS; SET ROLE clerk; UPDATE billing.debits SET a = 1; RESET ROLE;")]
     [InlineData("SET ROLE keeper; RESET ROLE; UPDATE billing.debits SET a = 1;")]
     public void AChangeThatWouldFindNoRows_IsRefused(string sql)

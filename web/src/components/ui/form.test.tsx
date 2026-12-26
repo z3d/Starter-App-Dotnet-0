@@ -1,6 +1,6 @@
 import { Button } from './button'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -384,11 +384,14 @@ it('is sent by Enter, which presses no other button in it', async () => {
   expect(other).not.toHaveBeenCalled()
 })
 
-it('says when it was already done and offers to send another, until something else is typed', async () => {
+it('asks before it does again what was done, in a place of its own, and is deaf for a second', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
+  const again = vi.fn()
   const save = vi
     .fn()
-    .mockRejectedValueOnce(new SentBefore('This was already done, on 26 Dec 2026, 3:14 pm. Nothing was done now.'))
-  save.mockResolvedValue(undefined)
+    .mockRejectedValueOnce(new SentBefore('This was already done, on 26 Dec 2026, 3:14 pm. Do it again?', again))
+    .mockResolvedValue(undefined)
   const Repeat = () => {
     const [amount, setAmount] = useState('10')
     return (
@@ -400,12 +403,23 @@ it('says when it was already done and offers to send another, until something el
     )
   }
   render(<Repeat />)
-  await userEvent.click(screen.getByRole('button', { name: 'Pay it' }))
-
+  const pay = screen.getByRole('button', { name: 'Pay it' })
+  await user.click(pay)
   expect(await screen.findByRole('alert')).toHaveTextContent('already done, on 26 Dec 2026, 3:14 pm')
-  await userEvent.type(screen.getByLabelText('Amount'), '0')
-  expect(screen.getByRole('button', { name: 'Pay it' })).toBeVisible()
-  await userEvent.type(screen.getByLabelText('Amount'), '{Backspace}')
-  await userEvent.click(screen.getByRole('button', { name: 'Send another' }))
+
+  const another = screen.getByRole('button', { name: 'Send another' })
+  // Below it, so it neither takes its place nor moves it.
+  expect(pay.compareDocumentPosition(another) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  await user.click(pay)
+  await user.click(another)
+  expect(save).toHaveBeenCalledTimes(1)
+
+  await user.type(screen.getByLabelText('Amount'), '0')
+  expect(screen.queryByRole('button', { name: 'Send another' })).not.toBeInTheDocument()
+  await user.type(screen.getByLabelText('Amount'), '{Backspace}')
+  act(() => vi.advanceTimersByTime(1000))
+  await user.click(screen.getByRole('button', { name: 'Send another' }))
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+  expect(again).toHaveBeenCalledTimes(1)
+  vi.useRealTimers()
 })

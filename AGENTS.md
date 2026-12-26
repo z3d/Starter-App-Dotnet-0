@@ -126,6 +126,7 @@ Each of these cost a session, and none shows up in a diff. The traps that bite o
 | A derived project taking xUnit v3: the package names, the `IAsyncLifetime`, `ITestOutputHelper` and `FactAttribute` changes in its own tests | `docs/runbooks/xunit-v3.md` |
 | A derived project taking the two-issuer identity, or adding a second issuer (staff and customers on different providers): what stays the same, what to decide per issuer | `docs/runbooks/two-issuers.md` |
 | A deployment that forces a tenant policy or moves the API and worker to their own logins (not a rolling one) | `docs/runbooks/deployment.md` |
+| A derived project taking the tax number masks, `useSentOnce` or the forced-policy check: what each asks of it, before and after the merge | `docs/runbooks/merging-tax-numbers-and-sent-once.md` |
 | A derived project taking browser session encryption: the key ring's settings, the Azure resources and roles, how to tell it works, the two extension points off Azure | `docs/runbooks/session-encryption.md` |
 | Recurring async-failure patterns and known defects | `docs/investigations/README.md` |
 | Perf gate, security scan | `tests/k6/README.md`, `dast/README.md` |

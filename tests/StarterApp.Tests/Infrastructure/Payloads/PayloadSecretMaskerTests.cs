@@ -162,4 +162,39 @@ public class PayloadSecretMaskerTests
         Assert.Equal("""{"name":"Ada","email":"ada@example.com","password":"***SECRET***"}""", record.Payload);
         Assert.DoesNotContain(store.Lines.Values.SelectMany(lines => lines), line => line.Contains("S3CRET-VALUE", StringComparison.Ordinal));
     }
+
+    // What cannot be read cannot be masked: half a surrogate pair, a name given twice, an object under a secret's name in JSON cut short, and one nested deeper than anything here is read.
+    [Theory]
+    [InlineData("{\"note\":\"\\ud800\",\"password\":\"hunter2\"}")]
+    [InlineData("{\"\\ud800\":1,\"password\":\"hunter2\"}")]
+    [InlineData("{\"inner\":\"{\\\"note\\\":\\\"\\\\ud800\\\"}\",\"password\":\"hunter2\"}")]
+    [InlineData("{\"a\":1,\"a\":2,\"password\":{\"value\":\"hunter2\"}}")]
+    [InlineData("{\"password\":{\"value\":\"hunter2\"},\"rest\":\"cut sho")]
+    public void ABodyThatCannotBeRead_IsLeftOutWhole_AndNeverThrows(string payload)
+    {
+        Assert.False(PayloadSecretMasker.TryMaskPayload(payload, out var masked));
+        Assert.Equal(PayloadSecretMasker.LeftOut, masked);
+        Assert.Equal(PayloadSecretMasker.LeftOut, PayloadSecretMasker.MaskPayload(payload));
+    }
+
+    [Fact]
+    public void ABodyNestedTooDeep_OrOfTooManyStringsThatOnlyLookLikeJson_IsLeftOutWhole()
+    {
+        Assert.False(PayloadSecretMasker.TryMaskPayload(new string('[', 65) + "{\"password\":\"hunter2\"}" + new string(']', 65), out _));
+        Assert.False(PayloadSecretMasker.TryMaskPayload($"[{string.Join(',', Enumerable.Repeat("\"{\\\"a}\"", 101))}]", out _));
+        Assert.True(PayloadSecretMasker.TryMaskPayload($"[{string.Join(',', Enumerable.Repeat("\"{name}\"", 5000))}]", out _));
+    }
+
+    [Fact]
+    public async Task ABodyThatCannotBeRead_IsArchivedAsLeftOut_AndTheRequestGoesOn()
+    {
+        var store = new InMemoryPayloadArchiveStore();
+        var options = Microsoft.Extensions.Options.Options.Create(new PayloadCaptureOptions());
+        var sink = new PayloadCaptureSink(store, new JsonPayloadRedactor(options), TimeProvider.System, options, NullLogger<PayloadCaptureSink>.Instance);
+
+        var record = await sink.CaptureAsync(new PayloadCaptureRequest { Channel = "http", Operation = "POST /api/v1/orders", ContentType = "application/json", Payload = "{\"note\":\"\\ud800\",\"password\":\"hunter2\"}" }, CancellationToken.None);
+
+        Assert.Equal((PayloadSecretMasker.LeftOut, PayloadSecretMasker.LeftOut), (record!.Payload, record.PayloadSkipReason));
+        Assert.DoesNotContain(store.Lines.Values.SelectMany(lines => lines), line => line.Contains("hunter2", StringComparison.Ordinal));
+    }
 }

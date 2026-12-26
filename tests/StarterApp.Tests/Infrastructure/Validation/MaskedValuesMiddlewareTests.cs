@@ -13,6 +13,12 @@ public class MaskedValuesMiddlewareTests
     [InlineData("taxFileNumber", "xxx xxx 782", true)]
     [InlineData("taxIdentificationNumber", "078-**-****", true)]
     [InlineData("reference", "\u2022\u2022\u2022\u2022 4242", true)]
+    [InlineData("taxFileNumber", "ending 782", true)]
+    [InlineData("taxFileNumber", "Ends in 782", true)]
+    [InlineData("card", "**** 4242", true)]
+    [InlineData("note", "* 2024", false)]
+    [InlineData("note", "\u2022 2024", false)]
+    [InlineData("note", "ending 2024", false)]
     [InlineData("taxFileNumber", "123 456 782", false)]
     [InlineData("nino", "QQ 12 34 56 C", false)]
     [InlineData("note", "The archive shows ***TAXNUM*** there", false)]
@@ -29,6 +35,7 @@ public class MaskedValuesMiddlewareTests
     [InlineData("""{"name":"Ada","holders":[{"taxFileNumber":"123456782"}]}""", typeof(Save), null)]
     [InlineData("""{"name":""", typeof(Save), null)]
     [InlineData("""{"said":{"taxFileNumber":"***782"}}""", typeof(Ask), null)]
+    [InlineData("""{"taxFileNumber":"***782"}""", typeof(Plain), "taxFileNumber")]
     public async Task ACommandWithOne_IsRefused_AndNotHandled(string body, Type request, string? refused)
     {
         var handled = false;
@@ -54,5 +61,7 @@ public class MaskedValuesMiddlewareTests
 
     private sealed class Save : ICommand;
 
-    private sealed class Ask;
+    private sealed class Plain;
+
+    private sealed class Ask : IQuery<string>;
 }

@@ -5,21 +5,21 @@ using StarterApp.ServiceDefaults.Payloads;
 
 namespace StarterApp.Application.Infrastructure.Validation;
 
-// A form that shows a number masked, sent back as it stands, would write the mask over the number, and the number is then nowhere. No command takes one, whatever its page does.
+// A form that shows a number masked, sent back as it stands, would write the mask over the number, and the number is then nowhere. No request that may change something takes one, whatever its page does. A query sent as a body is let through: the assistant is sent what the person was shown.
 public sealed partial class MaskedValuesMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var body = context.GetEndpoint()?.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType;
-        var field = body is not null && typeof(ICommand).IsAssignableFrom(body) && context.Request.HasJsonContentType() ? await MaskedFieldAsync(context.Request, context.RequestAborted) : null;
+        var field = body is not null && !IsAQuery(body) && context.Request.HasJsonContentType() ? await MaskedFieldAsync(context.Request, context.RequestAborted) : null;
         if (field is null)
             await next(context);
         else
             await Results.ValidationProblem(new Dictionary<string, string[]> { [field] = ["This is a mask and not the value itself. Give the whole value."] }).ExecuteAsync(context);
     }
 
-    // The masks of the logs and the archive, in any field. An ending behind stars or dots ("***782") in any field, and in one named for a tax number whatever holds a star or a dot.
+    // The masks of the logs and the archive, and an ending behind a mask ("***782", "•• 4242"), in any field. In one named for a tax number, whatever holds a star or a dot, is crossed out, or says that it is an ending ("ending 782"). "* 2024" is a line of a list.
     public static bool IsAMask(string field, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -27,8 +27,10 @@ public sealed partial class MaskedValuesMiddleware(RequestDelegate next)
         return text is PayloadSecretMasker.TaxNumberMask or PayloadSecretMasker.Mask
             || (text.Length <= 64 && EndingBehindAMask().IsMatch(text))
             || (PayloadSecretMasker.IsTaxNumberName(field) && text.IndexOfAny(['*', '\u2022', '\u25CF', '\u2026']) >= 0)
-            || (PayloadSecretMasker.IsTaxNumberName(field) && CrossedOut().IsMatch(text));
+            || (PayloadSecretMasker.IsTaxNumberName(field) && (CrossedOut().IsMatch(text) || SaidToBeAnEnding().IsMatch(text)));
     }
+
+    private static bool IsAQuery(Type body) => body.GetInterfaces().Any(implemented => implemented.IsGenericType && implemented.GetGenericTypeDefinition() == typeof(IQuery<>));
 
     private static async Task<string?> MaskedFieldAsync(HttpRequest request, CancellationToken cancellationToken)
     {
@@ -57,9 +59,12 @@ public sealed partial class MaskedValuesMiddleware(RequestDelegate next)
         _ => null,
     };
 
-    [GeneratedRegex(@"^[*\u2022\u25CF][*\u2022\u25CF\s\-]*[0-9]{2,4}\z", RegexOptions.NonBacktracking)]
+    [GeneratedRegex(@"^(?:\*{3}|[\u2022\u25CF]{2})[*\u2022\u25CF\s\-]*[0-9]{2,4}\z", RegexOptions.NonBacktracking)]
     private static partial Regex EndingBehindAMask();
 
     [GeneratedRegex(@"^[xX#][xX#\s\-]*[0-9]{0,4}\z", RegexOptions.NonBacktracking)]
     private static partial Regex CrossedOut();
+
+    [GeneratedRegex(@"\b(?:ending|ends|last)\b", RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SaidToBeAnEnding();
 }

@@ -69,7 +69,9 @@ it('says that a lost change may have been done when what it changes has moved, s
   const never = await lost(asked, 15000)
   const send = vi.fn((key: string) => Promise.resolve(key))
   await expect(once(asked, send, 14600)).rejects.toThrow(/may have been done/)
+  await expect(once(asked, send, 14600)).rejects.toThrow(/may have been done/)
   expect(send).not.toHaveBeenCalled()
+  await once(asked, send, 14600).catch((before: SentBefore) => before.again())
   expect(await done(asked, 14600)).not.toBe(never)
 })
 
@@ -111,11 +113,19 @@ it('keeps the key of a press that is still out when another of the same is refus
 it('says the day and time it was done when the API had already done it, and then does another', async () => {
   const { once, done } = panel()
   const asked = { record: '8', amount: 400 }
-  const answered = once(asked, (key) => {
-    noteDoneBefore(key, '2026-12-26T03:00:00Z')
-    return Promise.resolve('Placed')
-  })
+  const answered = once(
+    asked,
+    (key) => {
+      noteDoneBefore(key, '2026-12-26T03:00:00Z')
+      return Promise.resolve('Placed')
+    },
+    undefined,
+    'Repaying $400.00',
+  )
   await expect(answered).rejects.toThrow(SentBefore)
-  await expect(answered).rejects.toThrow(/already done, on 2\d Dec 2026, \d+:00/)
+  await expect(answered).rejects.toThrow(/^Repaying \$400\.00 was already done, on 2\d Dec 2026, \d+:00/)
+  // Pressed again without an answer to the question, it is asked again.
+  await expect(done(asked)).rejects.toThrow(/already done/)
+  await done(asked).catch((before: SentBefore) => before.again())
   expect(await done(asked)).toBeTruthy()
 })

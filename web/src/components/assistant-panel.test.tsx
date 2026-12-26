@@ -73,11 +73,18 @@ describe('a card after one whose answer was lost', () => {
 
     const again = { ...orders }
     const { onConfirmed } = renderCard(again)
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
-    expect(await screen.findByText(/no answer came/)).toBeVisible()
+    const confirm = screen.getByRole('button', { name: 'Confirm' })
+    fireEvent.click(confirm)
+    expect(await screen.findByText(/^Order two widgets was asked for on .* no answer came/)).toBeVisible()
+    const another = screen.getByRole('button', { name: 'Send another' })
+    expect(confirm.compareDocumentPosition(another) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The rest of a double-click, wherever it lands.
+    fireEvent.click(confirm)
+    fireEvent.click(another)
     expect(state.keys).toHaveLength(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Send another' }))
+    await waitFor(() => expect(another).not.toHaveAttribute('aria-disabled'), { timeout: 2000 })
+    fireEvent.click(another)
     await waitFor(() => expect(onConfirmed).toHaveBeenCalled())
     expect(state.keys[1]).not.toBe(state.keys[0])
   })
