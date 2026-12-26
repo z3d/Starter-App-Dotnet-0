@@ -3,6 +3,7 @@ import { ApiError } from '@/lib/api'
 import { NetworkError } from '@/lib/connection'
 import { boxIn, firstEmptyBox, focusOn, reveal } from '@/lib/look'
 import { refusalText } from '@/lib/refusal'
+import { SentBefore } from '@/lib/sent-before'
 import { useUnsaved } from '@/lib/unsaved'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
@@ -148,7 +149,7 @@ export function Form({
       if (errors.length === 0) rest.push(refusalText(error))
       setRefused({ boxes, rest, asked })
       setLook((n) => n + 1)
-      if (!(error instanceof ApiError || error instanceof NetworkError)) throw error
+      if (!(error instanceof ApiError || error instanceof NetworkError || error instanceof SentBefore)) throw error
     } finally {
       busy.current = false
       setSending(false)

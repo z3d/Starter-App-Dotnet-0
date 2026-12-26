@@ -174,7 +174,7 @@ function RequestCard({
     return proposal.fields.length === 0 && proposal.body === null ? null : sendable(proposal.fields, values)
   }
   const fields = proposal.fields
-  const once = useSentOnce()
+  const once = useSentOnce('assistant-proposal')
   const request = useMutation({
     mutationFn: () => once({ ...proposal, body: body() }, (key, asked) => send(asked, { 'Idempotency-Key': key })),
     onSuccess: (made) => {

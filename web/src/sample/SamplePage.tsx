@@ -101,7 +101,7 @@ export function SamplePage() {
     void queryClient.invalidateQueries({ queryKey: ['products'] })
   }
 
-  const once = useSentOnce()
+  const once = useSentOnce('place-order')
   const placeOrder = async () => {
     const body: Schemas['CreateOrderCommand'] = {
       customerId: Number(customer!.id),

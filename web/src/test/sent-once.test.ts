@@ -90,6 +90,17 @@ function wrong(file: string, text: string, keyed: Set<string>): string[] {
 }
 
 describe('a change that must happen once', () => {
+  // Two changes under one name that say the same thing would share a key, and the second would not be done.
+  it('has a name of its own', () => {
+    const calls = files('src')
+      .filter((path) => !path.endsWith('lib/sent-once.ts'))
+      .flatMap((path) => readFileSync(path, 'utf8').match(/= useSentOnce\([^)]*\)/g) ?? [])
+    const names = calls.map((call) => /\('([a-z-]+)'\)/.exec(call)?.[1])
+    expect(names.length).toBeGreaterThan(0)
+    expect(names).not.toContain(undefined)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
   const keyed = takingAKey(readFileSync('src/lib/api.generated.ts', 'utf8'))
 
   it('sends the key useSentOnce gives it, wherever the API takes one', () => {
@@ -103,8 +114,8 @@ describe('a change that must happen once', () => {
     ['one left out', `const m = () => client.POST('/pay', { body })`, 1],
     ['one made at the press', `const m = () => ${header('crypto.randomUUID()')}`, 1],
     ['one kept by hand', `const [k] = useState(newKey); const m = () => ${header('k')}`, 1],
-    ['another function’s parameter', `const once = useSentOnce(); const m = (key) => ${header('key')}`, 1],
-    ['the one given', `const once = useSentOnce(); const m = () => once(asked, (key) => call(${header('key')}))`, 0],
+    ['another function’s parameter', `const once = useSentOnce('a'); const m = (key) => ${header('key')}`, 1],
+    ['the one given', `const once = useSentOnce('a'); const m = () => once(asked, (key) => call(${header('key')}))`, 0],
     ['a route that takes none', `const m = () => client.POST('/say', { body })`, 0],
   ])('sees %s', (_, text, count) => {
     expect(wrong('page.tsx', text, new Set(['POST /pay']))).toHaveLength(count)
