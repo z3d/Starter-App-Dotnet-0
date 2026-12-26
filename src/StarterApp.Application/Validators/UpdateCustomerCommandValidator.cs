@@ -11,6 +11,9 @@ public class UpdateCustomerCommandValidator : IValidator<UpdateCustomerCommand>
             yield return new ValidationError(nameof(request.Name), "Name is required");
         else if (request.Name.Length > Customer.MaxNameLength)
             yield return new ValidationError(nameof(request.Name), $"Name must not exceed {Customer.MaxNameLength} characters");
+        // PostgreSQL refuses one, but an older form is refused before the text gets there.
+        else if (request.Name.Contains('\0', StringComparison.Ordinal))
+            yield return new ValidationError(nameof(request.Name), "Name must not hold a control character");
 
         if (string.IsNullOrWhiteSpace(request.Email))
             yield return new ValidationError(nameof(request.Email), "Email is required");

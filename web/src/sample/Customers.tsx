@@ -94,16 +94,23 @@ export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }
             <p>
               {c.email}, a customer since {day(c.dateCreated)}
             </p>
-            <ConfirmButton
-              who={c.name}
-              amount={null}
-              consequence="The customer is gone for good. One with orders cannot be deleted."
-              action="Delete the customer"
-              keep="Keep the customer"
-              onConfirm={remove}
-            >
-              Delete
-            </ConfirmButton>
+            <div className="flex gap-2">
+              {correcting ? null : (
+                <Button size="sm" onClick={() => setCorrecting(true)}>
+                  Correct the details
+                </Button>
+              )}
+              <ConfirmButton
+                who={c.name}
+                amount={null}
+                consequence="The customer is gone for good. One with orders cannot be deleted."
+                action="Delete the customer"
+                keep="Keep the customer"
+                onConfirm={remove}
+              >
+                Delete
+              </ConfirmButton>
+            </div>
           </div>
           {correcting ? (
             <Drawn
@@ -116,11 +123,7 @@ export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }
             >
               {(drawn) => <CorrectCustomer drawn={drawn} close={() => setCorrecting(false)} />}
             </Drawn>
-          ) : (
-            <Button size="sm" className="mt-3" onClick={() => setCorrecting(true)}>
-              Correct the details
-            </Button>
-          )}
+          ) : null}
         </>
       )}
     </Panel>
