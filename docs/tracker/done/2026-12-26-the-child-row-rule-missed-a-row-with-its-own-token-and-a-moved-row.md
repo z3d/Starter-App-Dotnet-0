@@ -18,3 +18,7 @@ Three things in `MarkAggregatesWhoseChildRowsChange`.
 `DomainEventsInterceptorTests.AChildAddedToARowThatIsNoAggregateButHasItsOwnConcurrencyToken_WritesThatRow_AndTheAggregateAboveIt` failed before the change (one row written of the three expected) and `AChildRowMovedToAnotherAggregate_WritesTheOneItLeftAndTheOneItJoined_AndNoOther` failed too. The lookup by key has no test that failed first: the existing case "replace a value a line owns" holds its behaviour.
 
 What a derived project checks when it takes this: a row with a concurrency token of its own and a collection of child rows now conflicts when two saves change its children at once, and so does the aggregate above it. Where that is not wanted, see `docs/tracker/open/2026-12-26-a-child-row-the-database-guards-could-leave-its-parent-unwritten.md`.
+
+The second agent's review found a fourth: a row two levels under an aggregate, through a row with no concurrency token, left the aggregate unwritten when it changed alone, because the pass went up only through rows it wrote. It now goes up through such a row without writing it. `ARowChangedTwoLevelsDown_WritesTheAggregate_AndNotTheRowBetweenThatHasNoTokenOfItsOwn` failed before (one row written of the two expected).
+
+What the rule still does not see: a child row in a table of its own reached by a one-to-one navigation, and a child row the aggregate has no navigation to. No type here has either.

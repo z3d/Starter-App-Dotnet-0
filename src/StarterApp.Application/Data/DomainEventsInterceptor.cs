@@ -73,11 +73,12 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
             .Where(entry => entry.Entity is not AggregateRoot)
             .ToHashSet();
 
-        // A row marked here is itself a changed child of the row above it, so the pass runs again until nothing new is marked.
+        // The row above a changed one counts as changed for the row above it, written or not, so the pass runs again until nothing new is reached.
+        var reached = new HashSet<EntityEntry>();
         while (changed.Count > 0)
         {
-            var marked = new HashSet<EntityEntry>();
-            foreach (var parent in tracked.Where(entry => entry.State == EntityState.Unchanged && (entry.Entity is AggregateRoot || HasConcurrencyToken(entry))))
+            var above = new HashSet<EntityEntry>();
+            foreach (var parent in tracked.Where(entry => entry.State == EntityState.Unchanged && !reached.Contains(entry)))
             {
                 var childRowChanges = parent.Collections
                     .Select(collection => collection.Metadata)
@@ -86,19 +87,18 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
                 if (!childRowChanges)
                     continue;
 
-                if (parent.Metadata.FindProperty("LastUpdated") is not null)
+                if ((parent.Entity is AggregateRoot || HasConcurrencyToken(parent)) && parent.Metadata.FindProperty("LastUpdated") is not null)
                     parent.Property("LastUpdated").IsModified = true;
                 // An insert-only aggregate has neither, nothing to move, and its table may refuse any UPDATE.
                 else if (HasConcurrencyToken(parent))
                     parent.State = EntityState.Modified;
-                else
-                    continue;
 
                 if (parent.Entity is not AggregateRoot)
-                    marked.Add(parent);
+                    above.Add(parent);
             }
 
-            changed = marked;
+            reached.UnionWith(above);
+            changed = above;
         }
     }
 

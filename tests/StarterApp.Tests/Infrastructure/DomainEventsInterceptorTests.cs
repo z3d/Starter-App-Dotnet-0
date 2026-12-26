@@ -234,6 +234,33 @@ public class DomainEventsInterceptorTests
         }
     }
 
+    [Fact]
+    public async Task ARowChangedTwoLevelsDown_WritesTheAggregate_AndNotTheRowBetweenThatHasNoTokenOfItsOwn()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var clock = new SettableTimeProvider(First);
+        await using (var context = new ArchiveContext(dbName, clock, new SaveRecorder()))
+        {
+            var binder = new Binder();
+            binder.Divide("changed").Insert("first");
+            binder.Divide("untouched").Insert("first");
+            context.AddRange(binder, new Binder());
+            await context.SaveChangesAsync();
+        }
+
+        var recorder = new SaveRecorder();
+        await using (var context = new ArchiveContext(dbName, clock, recorder))
+        {
+            var binders = await context.Binders.Include(b => b.Sections).ThenInclude(section => section.Sheets).ToListAsync();
+            binders.SelectMany(binder => binder.Sections).Single(section => section.Label == "changed").Insert("second");
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal(2, recorder.Writes.Count);
+        Assert.Contains((typeof(BinderSheet), EntityState.Added), recorder.Writes);
+        Assert.Contains((typeof(Binder), EntityState.Modified), recorder.Writes);
+    }
+
     private sealed class Basket : AggregateRoot
     {
         private readonly List<BasketLine> _lines = [];
@@ -384,6 +411,49 @@ public class DomainEventsInterceptorTests
         public string Text { get; private set; } = text;
     }
 
+    // An aggregate whose child row has child rows and no concurrency token.
+    private sealed class Binder : AggregateRoot
+    {
+        private readonly List<BinderSection> _sections = [];
+
+        public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+        public Guid Stamp { get; private set; } = Guid.CreateVersion7();
+
+        public IReadOnlyList<BinderSection> Sections => _sections;
+
+        public BinderSection Divide(string label)
+        {
+            var section = new BinderSection(label);
+            _sections.Add(section);
+            return section;
+        }
+    }
+
+    private sealed class BinderSection(string label)
+    {
+        private readonly List<BinderSheet> _sheets = [];
+
+        public int Id { get; private set; }
+
+        public Guid BinderId { get; private set; }
+
+        public string Label { get; private set; } = label;
+
+        public IReadOnlyList<BinderSheet> Sheets => _sheets;
+
+        public void Insert(string text) => _sheets.Add(new BinderSheet(text));
+    }
+
+    private sealed class BinderSheet(string text)
+    {
+        public int Id { get; private set; }
+
+        public int BinderSectionId { get; private set; }
+
+        public string Text { get; private set; } = text;
+    }
+
     // Registered after DomainEventsInterceptor, so it sees each entry in the state the save will write it.
     private sealed class SaveRecorder : SaveChangesInterceptor
     {
@@ -415,6 +485,8 @@ public class DomainEventsInterceptorTests
 
         public DbSet<Cabinet> Cabinets => Set<Cabinet>();
 
+        public DbSet<Binder> Binders => Set<Binder>();
+
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
             optionsBuilder.UseInMemoryDatabase(databaseName).AddInterceptors(new DomainEventsInterceptor(clock), recorder);
 
@@ -442,6 +514,17 @@ public class DomainEventsInterceptorTests
                 drawer.Property(d => d.Stamp).IsConcurrencyToken();
                 drawer.HasMany(d => d.Cards).WithOne().HasForeignKey(card => card.DrawerId);
                 drawer.Navigation(d => d.Cards).UsePropertyAccessMode(PropertyAccessMode.Field);
+            });
+            modelBuilder.Entity<Binder>(binder =>
+            {
+                binder.Property(b => b.Stamp).IsConcurrencyToken();
+                binder.HasMany(b => b.Sections).WithOne().HasForeignKey(section => section.BinderId);
+                binder.Navigation(b => b.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+            });
+            modelBuilder.Entity<BinderSection>(section =>
+            {
+                section.HasMany(s => s.Sheets).WithOne().HasForeignKey(sheet => sheet.BinderSectionId);
+                section.Navigation(s => s.Sheets).UsePropertyAccessMode(PropertyAccessMode.Field);
             });
             modelBuilder.Entity<OutboxMessage>();
         }
