@@ -1,5 +1,5 @@
-using StarterApp.ServiceDefaults.Payloads;
 using Serilog.Enrichers.Sensitive;
+using StarterApp.ServiceDefaults.Payloads;
 
 namespace StarterApp.Application.Infrastructure;
 
