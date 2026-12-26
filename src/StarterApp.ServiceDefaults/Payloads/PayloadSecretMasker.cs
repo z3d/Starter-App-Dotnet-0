@@ -273,6 +273,9 @@ public static partial class PayloadSecretMasker
                     default:
                         if (says.HasFlag(NameSays.Secret) || (says.HasFlag(NameSays.TaxNumber) && MayHoldANumber(json)))
                         {
+                            // Masked itself, it still says what the number beside it is.
+                            if (json.TokenType == JsonTokenType.String && json.ValueSpan.Length is >= ShortestName and <= LongestLabel)
+                                open[depth].IsAboutATaxNumber |= IsATaxWord(Text(json.ValueSpan, json.ValueIsEscaped));
                             var isPassed = TryPass(ref json);
                             edits.Add(new Edit(start, isPassed ? (int)json.BytesConsumed : bytes.Length, says.HasFlag(NameSays.Secret) ? QuotedMask : QuotedTaxNumberMask));
                             if (!isPassed)

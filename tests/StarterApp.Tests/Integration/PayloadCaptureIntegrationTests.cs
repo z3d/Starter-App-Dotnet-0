@@ -1,4 +1,5 @@
 using System.Text;
+using StarterApp.ServiceDefaults.Payloads;
 
 namespace StarterApp.Tests.Integration;
 
@@ -107,6 +108,27 @@ public class PayloadCaptureIntegrationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var lines = await WaitForAsync(lines => lines.Keys.Any(key => IsEntityIndexFor(key, 434343, correlationId)));
         Assert.Contains(lines.Keys, key => IsEntityIndexFor(key, 434343, correlationId));
+    }
+
+    // The masker leaves out a body nested deeper than 64. The server reads none either, so no change is made that the archive does not show.
+    [Theory]
+    [InlineData(64, HttpStatusCode.Created)]
+    [InlineData(65, HttpStatusCode.BadRequest)]
+    public async Task ABodyDeeperThanTheServerReads_ChangesNothing(int depth, HttpStatusCode expected)
+    {
+        var correlationId = $"deep-{string.Concat(Guid.NewGuid().ToString("N").Where(char.IsAsciiLetter))}";
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/customers");
+        request.Headers.Add("X-Correlation-ID", correlationId);
+        var deep = $"{new string('[', depth - 2)}{{\"password\":\"S3CRET-VALUE\"}}{new string(']', depth - 2)}";
+        request.Content = new StringContent($$"""{"name":"Deep Down","email":"{{correlationId}}@example.com","deep":{{deep}}}""", Encoding.UTF8, "application/json");
+
+        var response = await _fixture.Client.SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
+        var archived = string.Concat(_fixture.PayloadArchiveStore.Lines.Where(pair => pair.Key.StartsWith("archive/", StringComparison.Ordinal) && pair.Key.EndsWith($"/{correlationId}.jsonl", StringComparison.Ordinal)).SelectMany(pair => pair.Value));
+        Assert.DoesNotContain("S3CRET-VALUE", archived, StringComparison.Ordinal);
+        Assert.Equal(expected == HttpStatusCode.Created, archived.Contains(PayloadSecretMasker.Mask, StringComparison.Ordinal));
+        Assert.Equal(expected == HttpStatusCode.BadRequest, archived.Contains(PayloadSecretMasker.LeftOut, StringComparison.Ordinal));
     }
 
     private static bool IsEntityIndexFor(string key, int customerId, string correlationId) =>

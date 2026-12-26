@@ -25,7 +25,7 @@ If the project took an earlier copy of `PayloadSecretMasker` from a branch and i
 5. A file made for a tax office is not masked. Leave its body out of the archive, and write down why.
 6. If the project encrypts the numbers it stores with the session key ring, that ring is no longer spare: losing it loses them, the application name can never change, and a backup is worth nothing until a restore has been tried with the old vault out of reach.
 
-Tests of the archive now find a body the capture cut kept to its last whole value, and one no reader takes left out, with the reason in `payloadSkipReason`.
+Tests of the archive now find a body the capture cut kept to its last whole value, and one nested deeper than 64 left out, with the reason in `payloadSkipReason`.
 
 ## Scripts over a forced table
 
