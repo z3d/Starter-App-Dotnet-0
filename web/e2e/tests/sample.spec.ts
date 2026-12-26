@@ -168,3 +168,42 @@ test('an open customer keeps its place through Back and a reload, a name searche
     await context.close()
   }
 })
+
+test('a customer somebody else corrects under what is typed is told of, and theirs stands', async ({ page }) => {
+  const api = await apiAs(users.dev)
+  const stamp = Date.now().toString(36)
+  const { id } = await api.post<{ id: number }>('/api/v1/customers', {
+    name: `Typed ${stamp}`,
+    email: `typed.${stamp}@example.test`,
+  })
+  const path = `/api/v1/customers/${String(id)}`
+  await page.goto(`/?customer=${String(id)}`)
+  await page.getByRole('button', { name: 'Correct the details' }).click()
+  const form = page.getByTestId('correct-customer')
+  const name = form.getByRole('textbox', { name: 'Name' })
+
+  // Twice in a row, each over the version the one before it made.
+  for (const said of [`Typed ${stamp} Pty`, `Typed ${stamp} Pty Ltd`]) {
+    await name.fill(said)
+    await form.getByRole('button', { name: 'Save the customer' }).click()
+    await expect(page.getByTestId('one-customer').getByRole('heading', { name: said, exact: true })).toBeVisible()
+  }
+
+  await name.fill(`Typed ${stamp} Limited`)
+  const { version } = await api.get<{ version: string }>(path)
+  await api.put(path, { id, name: `Theirs ${stamp}`, email: `theirs.${stamp}@example.test`, seenVersion: version })
+  // Another save on the page reads the customers again.
+  await page.getByRole('button', { name: 'Create the customer' }).click()
+  await expect(result(page, 'customer')).toContainText('201')
+
+  const told = page.getByTestId('changed-by-another')
+  await expect(told).toContainText('Somebody has changed this since you opened it')
+  await told.getByRole('button', { name: 'See what changed' }).click()
+  await expect(told).toContainText(`Name: Typed ${stamp} Pty Ltd, now Theirs ${stamp}`)
+  await expect(name).toHaveValue(`Typed ${stamp} Limited`)
+  await form.getByRole('button', { name: 'Save the customer' }).click()
+  await expect(form.getByText(/changed since you opened this, and nothing was saved/)).toBeVisible()
+  await told.getByRole('button', { name: 'Fill the boxes in again' }).click()
+  await expect(name).toHaveValue(`Theirs ${stamp}`)
+  expect((await api.get<{ name: string }>(path)).name).toBe(`Theirs ${stamp}`)
+})

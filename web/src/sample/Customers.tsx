@@ -70,6 +70,7 @@ export function Customers() {
 
 export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }) {
   const queryClient = useQueryClient()
+  const [correcting, setCorrecting] = useState(false)
   const customer = useQuery({
     queryKey: ['customers', 'one', id],
     queryFn: () => call(client.GET('/api/v1/customers/{id}', { params: { path: { id } } })),
@@ -104,16 +105,22 @@ export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }
               Delete
             </ConfirmButton>
           </div>
-          <Drawn
-            key={c.id}
-            id={String(c.id)}
-            record={c}
-            version={c.version}
-            readAt={customer.dataUpdatedAt}
-            boxes={(of) => ({ Name: of.name, Email: of.email })}
-          >
-            {(drawn) => <CorrectCustomer drawn={drawn} />}
-          </Drawn>
+          {correcting ? (
+            <Drawn
+              key={c.id}
+              id={String(c.id)}
+              record={c}
+              version={c.version}
+              readAt={customer.dataUpdatedAt}
+              boxes={(of) => ({ Name: of.name, Email: of.email })}
+            >
+              {(drawn) => <CorrectCustomer drawn={drawn} close={() => setCorrecting(false)} />}
+            </Drawn>
+          ) : (
+            <Button size="sm" className="mt-3" onClick={() => setCorrecting(true)}>
+              Correct the details
+            </Button>
+          )}
         </>
       )}
     </Panel>
@@ -121,7 +128,7 @@ export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }
 }
 
 // Filled in from the record as it was drawn, and sent with that version and no other.
-function CorrectCustomer({ drawn }: { drawn: Drawing<Customer> }) {
+function CorrectCustomer({ drawn, close }: { drawn: Drawing<Customer>; close: () => void }) {
   const queryClient = useQueryClient()
   const { id } = drawn.record
   const [name, setName] = useState(drawn.record.name)
@@ -130,7 +137,6 @@ function CorrectCustomer({ drawn }: { drawn: Drawing<Customer> }) {
     <Form
       className="mt-5 border-t border-line pt-5"
       data-testid="correct-customer"
-      focusFirst={false}
       values={{ name, email }}
       problems={{ name: !name.trim() && 'Give the name.', email: !email.trim() && 'Give the email address.' }}
       onSubmit={async () => {
@@ -143,6 +149,7 @@ function CorrectCustomer({ drawn }: { drawn: Drawing<Customer> }) {
         toast.success('Customer saved')
         await queryClient.invalidateQueries({ queryKey: ['customers'] })
       }}
+      onCancel={close}
       action="Save the customer"
     >
       <div className="grid gap-3 sm:grid-cols-2">

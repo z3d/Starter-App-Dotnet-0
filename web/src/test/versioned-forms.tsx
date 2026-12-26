@@ -51,6 +51,7 @@ export const forms: VersionedForm[] = [
       dateCreated: '2026-02-01T00:00:00Z',
       isActive: true,
     }),
+    open: (user) => user.click(screen.getByRole('button', { name: 'Correct the details' })),
     type: async (user) => {
       await user.clear(screen.getByLabelText(/Email/))
       await user.type(screen.getByLabelText(/Email/), 'accounts@example.test')

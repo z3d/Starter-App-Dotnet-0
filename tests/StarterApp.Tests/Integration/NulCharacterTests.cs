@@ -154,7 +154,7 @@ public class NulCharacterTests : IAsyncLifetime
     {
         var bare = Nullable.GetUnderlyingType(type ?? typeof(string)) ?? type ?? typeof(string);
         if (bare == typeof(string))
-            return name.Contains("Email", StringComparison.OrdinalIgnoreCase) ? $"{Guid.NewGuid():N}@example.test" : name.Contains("Currency", StringComparison.OrdinalIgnoreCase) ? "AUD" : "text";
+            return name.Contains("Email", StringComparison.OrdinalIgnoreCase) ? $"{Guid.NewGuid():N}@example.test" : name.Contains("Currency", StringComparison.OrdinalIgnoreCase) ? "AUD" : name == "SeenVersion" ? "0" : "text";
         if (bare == typeof(Guid))
             return Guid.Parse("01900000-0000-7000-8000-000000000000");
         if (bare == typeof(DateOnly))
