@@ -42,6 +42,7 @@ public class CustomerEndpoints : IEndpointDefinition
             .Produces(204)
             .ProducesProblem(400)
             .ProducesProblem(404)
+            .ProducesProblem(409)
             .ProducesProblem(500);
 
         customers.MapDelete("/{id:int}", DeleteCustomer)

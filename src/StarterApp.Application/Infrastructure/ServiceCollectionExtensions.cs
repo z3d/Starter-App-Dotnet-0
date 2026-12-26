@@ -92,6 +92,7 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<OwnerPolicyEvaluationTracker>();
         services.AddScoped<OwnerAuthorizationWriteGuard>();
         services.TryAddSingleton<TimeProvider>(DatabasePrecisionTimeProvider.Instance);
+        services.TryAddScoped<RecordVersions>();
 
         // One data source per process, so the managed identity password provider is set up once.
         services.AddDatabaseDataSource(connectionString);
@@ -102,6 +103,7 @@ public static class ServiceCollectionExtensions
                    .AddInterceptors(
                        new Tenancy.TenantConnectionInterceptor(provider.GetService<ICurrentUser>()),
                        new DomainEventsInterceptor(provider.GetRequiredService<TimeProvider>()),
+                       new RecordVersionsInterceptor(provider.GetService<RecordVersions>()),
                        provider.GetRequiredService<OwnerAuthorizationWriteGuard>()));
 
         // Transient, not scoped. Npgsql cannot run two queries on one connection at the same time.
@@ -111,7 +113,7 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    internal static readonly string[] ExposedResponseHeaders = ["WWW-Authenticate", "X-Correlation-ID", "Retry-After", "X-Client-Reload", "X-Service-Notice", DoneBefore.HeaderName];
+    internal static readonly string[] ExposedResponseHeaders = ["WWW-Authenticate", "X-Correlation-ID", "Retry-After", "X-Client-Reload", "X-Service-Notice", DoneBefore.HeaderName, RecordVersions.Header];
 
     public static IServiceCollection AddApiCors(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {

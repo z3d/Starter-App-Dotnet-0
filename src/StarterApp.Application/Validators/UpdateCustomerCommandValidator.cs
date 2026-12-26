@@ -18,5 +18,8 @@ public class UpdateCustomerCommandValidator : IValidator<UpdateCustomerCommand>
             yield return new ValidationError(nameof(request.Email), $"Email must not exceed {Email.MaxEmailLength} characters");
         else if (!Email.IsValidAddress(request.Email))
             yield return new ValidationError(nameof(request.Email), "Email must be a valid email address");
+
+        foreach (var error in SeenVersion.Errors(request.SeenVersion))
+            yield return error;
     }
 }

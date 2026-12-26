@@ -34,6 +34,7 @@ public class GetCustomerQueryHandler : IRequestHandler<GetCustomerQuery, Custome
         var sqlQuery = @"
             SELECT
                 id AS ""Id"",
+                xmin::text AS ""Version"",
                 name AS ""Name"",
                 email AS ""Email"",
                 date_created AS ""DateCreated"",

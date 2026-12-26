@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '@/lib/api'
 import { NetworkError } from '@/lib/connection'
 import { boxIn, firstEmptyBox, focusOn, reveal } from '@/lib/look'
@@ -39,6 +39,13 @@ function boxFor(key: string, names: string[]): string | undefined {
   }
   return undefined
 }
+
+// A form tells whatever drew it (Drawn) whether somebody has typed in it, and when it has been saved.
+export type FormState = 'untouched' | 'typed' | 'sending'
+export const FormWatch = createContext<{
+  is: (form: string, state: FormState | null) => void
+  saved: (typedSince: boolean) => void
+} | null>(null)
 
 export function Form({
   values,
@@ -87,6 +94,16 @@ export function Form({
   const [look, setLook] = useState(0)
   const [unreadable, setUnreadable] = useState(false)
   useUnsaved(form, typed && !sending)
+  const watch = useContext(FormWatch)
+  const formId = useId()
+  const state: FormState = sending ? 'sending' : typed ? 'typed' : 'untouched'
+  useEffect(() => watch?.is(formId, state), [watch, formId, state])
+  useEffect(() => () => watch?.is(formId, null), [watch, formId])
+  // What is in the boxes now, for a save that comes back after somebody has typed on.
+  const inBoxes = useRef(values)
+  useEffect(() => {
+    inBoxes.current = values
+  })
 
   const errorOf = (name: string) =>
     (tried && problems[name]) ||
@@ -140,8 +157,10 @@ export function Form({
     try {
       await onSubmit()
       setTried(false)
-      setTyped(false)
+      const typedSince = !same(asked, inBoxes.current)
+      setTyped(typedSince)
       setSent(asked)
+      watch?.saved(typedSince)
     } catch (error) {
       const names = [...form.current!.querySelectorAll<HTMLElement>('[data-field]')].map(
         (field) => field.dataset.field!,

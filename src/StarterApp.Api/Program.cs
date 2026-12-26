@@ -58,6 +58,7 @@ try
     app.UseSecurityHeaders();
     app.UseMiddleware<ClientBuildMiddleware>();
     app.UseMiddleware<DoneBeforeMiddleware>();
+    app.UseMiddleware<RecordVersionsMiddleware>();
     app.UseHttpsRedirection();
     app.UseWebApp();
     app.UseCors();

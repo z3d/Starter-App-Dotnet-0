@@ -3,6 +3,9 @@ import { Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Drawn, type Drawing } from '@/components/ui/drawn'
+import { Field, Input } from '@/components/ui/field'
+import { Form } from '@/components/ui/form'
 import { ConfirmButton } from '@/components/ui/confirm'
 import { Panel } from '@/components/ui/panel'
 import { Callout, Card, DataTable, Skeleton, Td, Th, Tr } from '@/components/ui/primitives'
@@ -65,7 +68,7 @@ export function Customers() {
   )
 }
 
-function OneCustomer({ id, onClose }: { id: number; onClose: () => void }) {
+export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }) {
   const queryClient = useQueryClient()
   const customer = useQuery({
     queryKey: ['customers', 'one', id],
@@ -85,22 +88,71 @@ function OneCustomer({ id, onClose }: { id: number; onClose: () => void }) {
       ) : !c ? (
         <Skeleton />
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <p>
-            {c.email}, a customer since {day(c.dateCreated)}
-          </p>
-          <ConfirmButton
-            who={c.name}
-            amount={null}
-            consequence="The customer is gone for good. One with orders cannot be deleted."
-            action="Delete the customer"
-            keep="Keep the customer"
-            onConfirm={remove}
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <p>
+              {c.email}, a customer since {day(c.dateCreated)}
+            </p>
+            <ConfirmButton
+              who={c.name}
+              amount={null}
+              consequence="The customer is gone for good. One with orders cannot be deleted."
+              action="Delete the customer"
+              keep="Keep the customer"
+              onConfirm={remove}
+            >
+              Delete
+            </ConfirmButton>
+          </div>
+          <Drawn
+            key={c.id}
+            id={String(c.id)}
+            record={c}
+            version={c.version}
+            readAt={customer.dataUpdatedAt}
+            boxes={(of) => ({ Name: of.name, Email: of.email })}
           >
-            Delete
-          </ConfirmButton>
-        </div>
+            {(drawn) => <CorrectCustomer drawn={drawn} />}
+          </Drawn>
+        </>
       )}
     </Panel>
+  )
+}
+
+// Filled in from the record as it was drawn, and sent with that version and no other.
+function CorrectCustomer({ drawn }: { drawn: Drawing<Customer> }) {
+  const queryClient = useQueryClient()
+  const { id } = drawn.record
+  const [name, setName] = useState(drawn.record.name)
+  const [email, setEmail] = useState(drawn.record.email)
+  return (
+    <Form
+      className="mt-5 border-t border-line pt-5"
+      data-testid="correct-customer"
+      focusFirst={false}
+      values={{ name, email }}
+      problems={{ name: !name.trim() && 'Give the name.', email: !email.trim() && 'Give the email address.' }}
+      onSubmit={async () => {
+        await call(
+          client.PUT('/api/v1/customers/{id}', {
+            params: { path: { id } },
+            body: { id, name, email, seenVersion: drawn.version },
+          }),
+        )
+        toast.success('Customer saved')
+        await queryClient.invalidateQueries({ queryKey: ['customers'] })
+      }}
+      action="Save the customer"
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Name" name="name">
+          <Input autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Email" name="email">
+          <Input autoComplete="off" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+      </div>
+    </Form>
   )
 }

@@ -58,6 +58,7 @@ keep roles
 keep route
 keep routes
 keep scope
+keep seenVersion
 keep status
 keep stock
 keep stopReason
@@ -77,6 +78,7 @@ keep type
 keep unitPriceExcludingGst
 keep unitPriceIncludingGst
 keep valueKind
+keep version
 keep whenField
 keep whenValues
 

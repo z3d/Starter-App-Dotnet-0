@@ -30,6 +30,7 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, IEnum
         var sqlQuery = @"
             SELECT
                 id AS ""Id"",
+                xmin::text AS ""Version"",
                 name AS ""Name"",
                 email AS ""Email"",
                 date_created AS ""DateCreated"",

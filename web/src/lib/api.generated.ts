@@ -445,6 +445,7 @@ export interface components {
         CustomerDto: {
             /** Format: int32 */
             id?: number | string;
+            version?: string;
             name?: string;
             email?: string;
             /** Format: date-time */
@@ -454,6 +455,7 @@ export interface components {
         CustomerReadModel: {
             /** Format: int32 */
             id?: number | string;
+            version?: string;
             name?: string;
             email?: string;
             /** Format: date-time */
@@ -627,6 +629,7 @@ export interface components {
             id?: number | string;
             name?: string;
             email?: string;
+            seenVersion?: null | string;
         };
         UpdateOrderStatusCommand: {
             /** Format: uuid */
@@ -1058,6 +1061,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

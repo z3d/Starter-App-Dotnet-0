@@ -10,7 +10,8 @@ public static class BillingModule
                    .EnableSensitiveDataLogging(false)
                    .AddInterceptors(
                        new StarterApp.Application.Infrastructure.Tenancy.TenantConnectionInterceptor(provider.GetService<ICurrentUser>()),
-                       new DomainEventsInterceptor(provider.GetRequiredService<TimeProvider>())));
+                       new DomainEventsInterceptor(provider.GetRequiredService<TimeProvider>()),
+                       new RecordVersionsInterceptor(provider.GetService<RecordVersions>())));
 
         services.AddScoped<Contracts.IInvoiceReads, Application.InvoiceReads>();
 

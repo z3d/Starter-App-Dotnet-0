@@ -5,6 +5,9 @@ public class UpdateCustomerCommand : ICommand, IRequest<CustomerDto>, IOwnerAuth
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
+
+    // The version the form was filled in from.
+    public string? SeenVersion { get; set; }
 }
 
 public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerCommand, CustomerDto>
@@ -36,6 +39,7 @@ public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerComman
         }
 
         _ownerOnlyPolicy.Authorize(customer.OwnerSubject, customer.TenantId);
+        SeenVersion.Ensure(command.SeenVersion, SeenVersion.Of(customer.RowVersion), customer.LastUpdated != customer.DateCreated, "The customer has");
 
         var email = Email.Create(command.Email);
         await EnsureEmailIsUniqueAsync(email.Value, command.Id, customer.OwnerSubject, customer.TenantId, cancellationToken);
@@ -57,6 +61,7 @@ public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerComman
         return new CustomerDto
         {
             Id = customer.Id,
+            Version = SeenVersion.Of(customer.RowVersion),
             Name = customer.Name,
             Email = customer.Email.Value,
             DateCreated = customer.DateCreated,

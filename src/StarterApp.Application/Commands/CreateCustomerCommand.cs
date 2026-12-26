@@ -78,6 +78,7 @@ public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerComman
         return new CustomerDto
         {
             Id = savedCustomer.Id,
+            Version = SeenVersion.Of(savedCustomer.RowVersion),
             Name = savedCustomer.Name,
             Email = savedCustomer.Email.Value,
             DateCreated = savedCustomer.DateCreated,
