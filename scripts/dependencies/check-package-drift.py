@@ -57,6 +57,11 @@ def ignored(today):
     return names, expired
 
 
+# What `dotnet list` prints in place of latestVersion when no source answers for a package: it is gone, or NuGet did not reply.
+def unanswered(package):
+    return not package["latestVersion"][:1].isdigit()
+
+
 def major(version):
     return int(version.split(".")[0])
 
@@ -81,11 +86,17 @@ def supported_aspire_major():
 def main():
     skip, problems = ignored(datetime.date.today())
 
-    for name, package in sorted(listed("--outdated", "--highest-minor").items()):
-        if name not in skip:
+    minors, majors = listed("--outdated", "--highest-minor"), listed("--outdated")
+    for name in sorted({name for found in (minors, majors) for name, package in found.items() if unanswered(package)} - skip):
+        problems.append(f"{name}: NuGet gave no version for it; run the check again, and if it says so twice, see whether the package was withdrawn")
+
+    for name, package in sorted(minors.items()):
+        if name not in skip and not unanswered(package):
             problems.append(f"{name}: {package['resolvedVersion']} is behind {package['latestVersion']}")
 
-    for name, package in sorted(listed("--outdated").items()):
+    for name, package in sorted(majors.items()):
+        if unanswered(package):
+            continue
         pinned, latest = package["resolvedVersion"], package["latestVersion"]
         if major(latest) <= major(pinned) or name in skip or f"{name}@{major(latest)}" in skip:
             continue
