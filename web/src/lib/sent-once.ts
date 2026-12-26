@@ -51,7 +51,7 @@ export function useSentOnce(change: string) {
     if (mine?.asking) throw mine.asking
     if (mine?.lost && stands !== null && mine.standing !== null && mine.standing !== stands) {
       mine.asking = new SentBefore(
-        `${what} was asked for on ${whenAt(new Date(mine.at).toISOString())} and no answer came. It may have been done since: look for it first. Do it again?`,
+        `${what} was asked for on ${whenAt(new Date(mine.at).toISOString())} and no answer came, so it may have been done. Look for it first. Do it again?`,
         release,
       )
       throw mine.asking
