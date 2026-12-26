@@ -156,6 +156,7 @@ public class MigrationCompatibilityConventionTests
     [InlineData("-- migrator: no-transaction\nCREATE INDEX CONCURRENTLY ix_customers_phone ON customers (phone);")]
     [InlineData("-- migrator: no-transaction\nDROP INDEX CONCURRENTLY IF EXISTS sales.ix_customers_phone;")]
     [InlineData("CREATE INDEX ix_customers_phone ON customers (phone);\nALTER TABLE customers ADD COLUMN note text NULL;")]
+    [InlineData("-- migrator: no-transaction\nCREATE INDEX CONCURRENTLY ix_customers_phone ON customers (phone) WHERE note <> 'a;b';")]
     public void TheTransactionModeCheck_AllowsWhatRuns(string sql)
     {
         Assert.Empty(TransactionModeFailures(sql));
@@ -288,6 +289,8 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID, VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
     [InlineData("INSERT INTO notes (body) VALUES ('--'); ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
     [InlineData("INSERT INTO notes (body) VALUES ('/*'); ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id); SELECT '*/';", "NOT VALID")]
+    [InlineData("ALTER TABLE orders ADD COLUMN note text NOT NULL DEFAULT 'a;b', ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;\nALTER TABLE orders ADD COLUMN note text NOT NULL DEFAULT 'a;b', VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
     public void TheForeignKeyCheck_RefusesAValidatedKeyOnAnExistingTable(string sql, string expected)
     {
         var failures = ForeignKeyFailures(sql, (_, _) => true);
@@ -332,7 +335,7 @@ public class MigrationCompatibilityConventionTests
         var created = CreatedTable.Matches(body).Select(match => match.Groups["table"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
         var failures = new List<string>();
 
-        foreach (var statement in body.Split(';'))
+        foreach (var statement in Statements(body))
         {
             var altered = AlteredTable.Match(statement);
             if (!altered.Success || created.Contains(altered.Groups["table"].Value.ToLowerInvariant()))
@@ -359,6 +362,10 @@ public class MigrationCompatibilityConventionTests
 
         return failures;
     }
+
+    // A semicolon inside a string literal is text too: split on it and what follows the literal loses its ALTER TABLE.
+    private static IEnumerable<string> Statements(string sql) =>
+        Regex.Matches(sql, @"(?:'(?:[^']|'')*'|[^;'])+|'").Select(match => match.Value);
 
     // A comment marker inside a string literal is text, so literals are matched first and kept.
     private static string WithoutComments(string sql) =>
@@ -394,7 +401,7 @@ public class MigrationCompatibilityConventionTests
             .ToList();
 
     private static bool ValidatesConstraint(string sql, string table, string name) =>
-        FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ").Split(';')
+        Statements(FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' "))
             .Select(statement => AlteredTable.Match(statement))
             .Any(altered => altered.Success
                 && SameTable(altered.Groups["table"].Value, table)
@@ -419,7 +426,7 @@ public class MigrationCompatibilityConventionTests
     internal static IReadOnlyList<string> TransactionModeFailures(string sql)
     {
         var body = WithoutComments(sql);
-        var statements = body.Split(';').Count(statement => !string.IsNullOrWhiteSpace(statement));
+        var statements = Statements(body).Count(statement => !string.IsNullOrWhiteSpace(statement));
         var outside = DatabaseMigrationEngine.RunsOutsideATransaction(sql);
 
         if (!outside && Regex.IsMatch(body, @"\bCONCURRENTLY\b", RegexOptions.IgnoreCase))
