@@ -4,10 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace StarterApp.ServiceDefaults.Payloads;
 
-// Runs on every text payload before it is archived, audited or logged. Secrets have no audit value, so the archive's full-body rule stops short of them.
+// Runs on every text payload before it is archived, audited or logged. The archive's full-body rule stops short of secrets, which have no audit value, and of tax numbers, which are recorded only where the law needs them.
 public static partial class PayloadSecretMasker
 {
     public const string Mask = "***SECRET***";
+    public const string TaxNumberMask = "***TAXNUM***";
 
     private static readonly string[] SecretNameParts =
     [
@@ -22,6 +23,35 @@ public static partial class PayloadSecretMasker
         "otp", "pin", "pan", "cvv", "cvv2", "cvc", "authorization"
     };
 
+    // An ABN is on a public register and is not here.
+    private static readonly string[] TaxNumberNameParts =
+    [
+        "taxfilenumber", "taxfileno", "taxidentificationnumber", "taxidentificationno", "taxpayeridentification", "taxpayernumber", "taxpayerreference",
+        "taxreferencenumber", "taxreferenceno", "incometaxnumber", "incometaxreference", "socialsecuritynumber", "nationalinsurancenumber"
+    ];
+
+    private static readonly string[] TaxNumberNameEndings = ["tfn", "taxid", "taxnumber", "taxno"];
+
+    private static readonly HashSet<string> TaxNumberNames = new(StringComparer.Ordinal)
+    {
+        "tfns", "tin", "tins", "ssn", "itin", "nino", "utr", "irdnumber", "taxreference", "taxidentifier"
+    };
+
+    // A number whose name says what it is, and that it is no tax number, is not tried against the check digit: one in eleven would pass.
+    private static readonly string[] OtherNumberNameParts =
+    [
+        "account", "bsb", "phone", "mobile", "abn", "acn", "reference", "receipt", "postcode", "amount", "balance", "payid", "hash", "sha256"
+    ];
+
+    // The name of a tax number held whole; "tfnWithheld" and "taxIdentifierEnding" are not one.
+    public static bool IsTaxNumberName(string name)
+    {
+        var normalized = Normalize(name);
+        return TaxNumberNames.Contains(normalized)
+            || TaxNumberNameParts.Any(part => normalized.EndsWith(part, StringComparison.Ordinal) || normalized.EndsWith(part + "field", StringComparison.Ordinal))
+            || TaxNumberNameEndings.Any(ending => normalized.EndsWith(ending, StringComparison.Ordinal));
+    }
+
     public static bool IsSecretName(string name)
     {
         var normalized = Normalize(name);
@@ -33,10 +63,9 @@ public static partial class PayloadSecretMasker
         if (string.IsNullOrEmpty(payload))
             return payload;
 
-        if (TryMaskJson(payload, out var masked))
-            return masked;
-
-        return MaskText(payload);
+        if (!TryMaskJson(payload, out var masked))
+            masked = MaskText(payload);
+        return masked == payload ? payload : masked;
     }
 
     // An unchanged body is returned as it came, so the archive keeps its bytes and hash.
@@ -74,9 +103,14 @@ public static partial class PayloadSecretMasker
                     jsonObject[property.Key] = Mask;
                     changed = true;
                 }
+                else if (IsTaxNumberName(property.Key) && MayHoldANumber(property.Value))
+                {
+                    jsonObject[property.Key] = TaxNumberMask;
+                    changed = true;
+                }
                 else if (property.Value is JsonValue value && value.TryGetValue<string>(out var text))
                 {
-                    var masked = MaskString(text);
+                    var masked = MaskString(text, tryCheckDigits: !IsAnotherNumber(property.Key));
                     if (masked != text)
                     {
                         jsonObject[property.Key] = masked;
@@ -111,14 +145,48 @@ public static partial class PayloadSecretMasker
         return changed;
     }
 
-    private static string MaskString(string text) =>
-        TryMaskJson(text, out var masked) ? masked : MaskText(text);
+    // Null, empty, true and false say whether a number was given, and are kept.
+    private static bool MayHoldANumber(JsonNode? value) => value switch
+    {
+        null => false,
+        JsonValue single => single.TryGetValue<string>(out var text) ? text.Length > 0 && text != TaxNumberMask : !single.TryGetValue<bool>(out _),
+        _ => true,
+    };
 
-    private static string MaskText(string text)
+    private static bool IsAnotherNumber(string name)
+    {
+        var normalized = Normalize(name);
+        return OtherNumberNameParts.Any(part => normalized.Contains(part, StringComparison.Ordinal));
+    }
+
+    private static string MaskString(string text, bool tryCheckDigits = true) =>
+        TryMaskJson(text, out var masked) ? masked : MaskText(text, tryCheckDigits);
+
+    private static string MaskText(string text, bool tryCheckDigits = true)
     {
         var masked = SecretPairRegex().Replace(text, match =>
-            IsSecretName(match.Groups["name"].Value) ? match.Groups["lead"].Value + Mask + match.Groups["trail"].Value : match.Value);
-        return CardNumberRegex().Replace(masked, match => IsLuhnValid(match.Value) ? Mask : match.Value);
+            IsSecretName(match.Groups["name"].Value) ? match.Groups["lead"].Value + Mask + match.Groups["trail"].Value
+            : IsTaxNumberName(match.Groups["name"].Value) && match.Length > match.Groups["lead"].Length + match.Groups["trail"].Length ? match.Groups["lead"].Value + TaxNumberMask + match.Groups["trail"].Value
+            : match.Value);
+        masked = CardNumberRegex().Replace(masked, match => IsLuhnValid(match.Value) ? Mask : match.Value);
+        return MaskTaxNumbers(masked, tryCheckDigits);
+    }
+
+    // By the words before it, whatever its form or country; then an Australian tax file number by its check digit, with no words at all.
+    public static string MaskTaxNumbers(string text, bool tryCheckDigits = true)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var masked = NamedTaxNumberRegex().Replace(text, match => match.Groups["lead"].Value + TaxNumberMask);
+        return tryCheckDigits
+            ? NineDigitsRegex().Replace(masked, match => match.Groups["digits"].Success && IsTaxFileNumber(match.Groups["digits"].Value) ? TaxNumberMask : match.Value)
+            : masked;
+    }
+
+    internal static bool IsTaxFileNumber(string candidate)
+    {
+        int[] weights = [1, 4, 3, 7, 5, 8, 6, 9, 10];
+        var digits = candidate.Where(char.IsAsciiDigit).Select(digit => digit - '0').ToArray();
+        return digits.Length == weights.Length && digits.Any(digit => digit != 0) && digits.Zip(weights, (digit, weight) => digit * weight).Sum() % 11 == 0;
     }
 
     internal static bool IsLuhnValid(string candidate)
@@ -152,4 +220,12 @@ public static partial class PayloadSecretMasker
     // Contiguous digits, or groups of four split by single spaces or dashes; a digit-only GUID is never matched.
     [GeneratedRegex(@"(?<![\d-])(?:\d{13,19}|\d{4}(?:[ -]\d{4}){2}[ -]\d{1,7}|\d{4}[ -]\d{6}[ -]\d{5})(?![\d-])", RegexOptions.CultureInvariant)]
     private static partial Regex CardNumberRegex();
+
+    // Up to twenty characters may stand between the words and the number, but never an ABN's or an ACN's own name; a date or a GUID after them is not the number.
+    [GeneratedRegex(@"(?<lead>(?<![A-Za-z])(?:TFNs?|TINs?|SSN|ITIN|NINO|UTR|tax[\s_-]?(?:file|payer|reference|identification|identity)?[\s_-]?(?:reference|identification)?[\s_-]?(?:numbers?|no|id|ref|reference)|social\s+security\s+(?:number|no)|national\s+insurance\s+(?:number|no))(?![A-Za-z])(?:(?!ABN|ACN)[^0-9\r\n]){0,20})(?![0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9a-f]{8}-[0-9a-f]{4}-)(?:[0-9]{3}\.[0-9]{3}\.[0-9]{3}|[0-9](?:[ \u00A0\-]?[0-9]){7,12})(?![0-9]|\.[0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NamedTaxNumberRegex();
+
+    // A GUID, a hash, a date, an ABN and a BSB with its account number are stepped over whole, so nine digits inside one are never tried.
+    [GeneratedRegex(@"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|(?<![0-9A-Za-z])[0-9a-fA-F]{32,}(?![0-9A-Za-z])|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9:.]+)?|(?<![0-9])[0-9]{2}[ ]?[0-9]{3}[ ]?[0-9]{3}[ ]?[0-9]{3}(?![0-9])|(?<![0-9])[0-9]{3}-[0-9]{3}[ ,/]+[0-9]{5,9}(?![0-9])|(?<![0-9.])(?<digits>[0-9](?:[ \u00A0\-]?[0-9]){8})(?![0-9]|\.[0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex NineDigitsRegex();
 }

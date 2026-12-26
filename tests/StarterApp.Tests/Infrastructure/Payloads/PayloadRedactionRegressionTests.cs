@@ -38,7 +38,7 @@ public class PayloadRedactionRegressionTests
     public async Task CaptureAsync_WithFreeText_LogsOnlySizeAndHashButArchivesTheBodyWithoutItsSecrets(string contentType)
     {
         const string payload = "password=sentinel-password&tfn=123456789&contact=ada@example.com";
-        const string archived = "password=***SECRET***&tfn=123456789&contact=ada@example.com";
+        const string archived = "password=***SECRET***&tfn=***TAXNUM***&contact=ada@example.com";
         var store = new InMemoryPayloadArchiveStore();
         var logger = new RecordingLogger();
         var sink = CreateSink(store, logger, new PayloadCaptureOptions());

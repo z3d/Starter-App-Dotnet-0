@@ -14,7 +14,7 @@ public static class SerilogConfiguration
 
         loggerConfiguration
             .Enrich.FromLogContext()
-            .Enrich.WithSensitiveDataMasking(_ => { });
+            .Enrich.WithSensitiveDataMasking(options => options.MaskingOperators.Add(new TaxNumberMaskingOperator()));
 
         var seqUrl = configuration["SEQ_URL"] ?? configuration["SeqUrl"];
         if (!string.IsNullOrEmpty(seqUrl))

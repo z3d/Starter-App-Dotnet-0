@@ -486,7 +486,7 @@ public class ApiConventionTests : ConventionTestBase
             .Order(StringComparer.Ordinal)
             .ToList();
 
-    private static WebApplication BuildEndpointMetadataApp(bool includeProbes = false)
+    internal static WebApplication BuildEndpointMetadataApp(bool includeProbes = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.Services.AddSingleton<IMediator, EndpointMetadataMediator>();

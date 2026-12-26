@@ -25,6 +25,19 @@ public class SensitiveLogMaskingTests
     }
 
     [Fact]
+    public void ApiLoggerComposition_WithCommittedAppSettings_MasksATaxNumber_AndEmailStill()
+    {
+        var events = new List<LogEvent>();
+
+        using (var logger = BuildApiLogger(events))
+            logger.Information("Refused {Reason} for {Email}", "TFN 123 456 782 is not theirs", "ada.lovelace@example.com");
+
+        var rendered = Assert.Single(events).RenderMessage();
+        Assert.DoesNotMatch("123 ?456 ?782|ada\\.lovelace@", rendered);
+        Assert.Contains("is not theirs", rendered);
+    }
+
+    [Fact]
     public void ApiLoggerComposition_WithCommittedAppSettings_LeavesNonSensitiveContentReadable()
     {
         var events = new List<LogEvent>();

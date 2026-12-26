@@ -46,6 +46,50 @@ public class PayloadSecretMaskerTests
         Assert.Same(payload, PayloadSecretMasker.MaskPayload(payload));
     }
 
+    [Theory]
+    [InlineData("""{"taxFileNumber":"123456782"}""")]
+    [InlineData("""{"tax_file_number":123456782}""")]
+    [InlineData("""{"investor":[{"originalTfn":"123 456 782"}]}""")]
+    [InlineData("""{"TIN":"123456782","country":"US"}""")]
+    [InlineData("""{"taxReferenceNumber":"0123456782"}""")]
+    [InlineData("""{"supplierTaxId":"GB123456782"}""")]
+    [InlineData("""{"incomeTaxNumber":"9123456782"}""")]
+    [InlineData("""{"tins":["123456782"]}""")]
+    [InlineData("""{"taxFileNumber":"123456782","note":"cut sh""")]
+    [InlineData("""{"note":"cut sh","taxFileNumber":123456782""")]
+    [InlineData("name=Ada&taxFileNumber=123456782")]
+    [InlineData("""{"note":"Her TFN is 123 456 782, she says"}""")]
+    [InlineData("""{"note":"tax file number: 123-456-782"}""")]
+    [InlineData("""{"note":"reads 123456782 off the card"}""")]
+    [InlineData("""{"search":"123 456 782"}""")]
+    [InlineData("SARS tax reference number 0123456782")]
+    [InlineData("<TFN>123456782</TFN>")]
+    [InlineData("TFN 123456789, one digit out")]
+    [InlineData("Tax File No. 123.456.782")]
+    [InlineData("""{"accountNumber":"TFN 123456782"}""")]
+    public void MaskPayload_MasksATaxNumber_ByItsNameItsWordsOrItsCheckDigit(string payload)
+    {
+        var masked = PayloadSecretMasker.MaskPayload(payload);
+
+        Assert.DoesNotMatch("123[ .-]?456[ .-]?78", masked);
+        Assert.Contains(PayloadSecretMasker.TaxNumberMask, masked, StringComparison.Ordinal);
+        Assert.Equal(masked, PayloadSecretMasker.MaskPayload(masked));
+    }
+
+    // 123456782 passes the tax file number's check digit in each; what says that it is another number leaves it as it is.
+    [Theory]
+    [InlineData("""{"abn":"51 824 753 556","note":"ABN 51 824 753 556 on the invoice"}""")]
+    [InlineData("""{"accountNumber":"123456782","customerReference":"123456782","amount":123456782}""")]
+    [InlineData("""{"taxFileNumber":null,"hasTfn":true,"tfnWithheld":123.45,"taxIdentifierEnding":"782","tfnExemption":"Pensioner"}""")]
+    [InlineData("""{"id":"12345678-2123-4567-8212-345678212345","on":"2026-12-26","at":"2026-12-26T00:12:34.5678900+11:00"}""")]
+    [InlineData("""{"note":"TFN withheld, ABN 51 824 753 556 quoted; pay 062-000 123456782 by 2026-12-26"}""")]
+    [InlineData("tax not withheld 12345678 times; tax reference period 2026-12-26; TFN withholding 12345678.90")]
+    [InlineData("receipt 123456783 and 1234567820 posted, $123456782.50")]
+    public void MaskPayload_LeavesAnotherNumberAlone(string payload)
+    {
+        Assert.Same(payload, PayloadSecretMasker.MaskPayload(payload));
+    }
+
     [Fact]
     public void LogRedactor_MasksAFieldNobodyListed_EvenWhenItIsNotSensitive()
     {
