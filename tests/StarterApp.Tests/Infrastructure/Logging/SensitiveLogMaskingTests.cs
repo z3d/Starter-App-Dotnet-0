@@ -52,7 +52,7 @@ public class SensitiveLogMaskingTests
         Assert.Contains("Shipped", rendered);
     }
 
-    private static Logger BuildApiLogger(List<LogEvent> events)
+    internal static Logger BuildApiLogger(List<LogEvent> events)
     {
         var appSettingsPath = Path.Combine(TestPaths.RepoRoot, "src", "StarterApp.Api", "appsettings.json");
         var configuration = new ConfigurationBuilder().AddJsonFile(appSettingsPath).Build();
