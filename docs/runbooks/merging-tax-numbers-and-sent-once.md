@@ -13,7 +13,8 @@ If the project took an earlier copy of `PayloadSecretMasker` from a branch and i
 3. In each handler that finds its key already used, call `DoneBefore.On` with the time it was first done. Without it the page tells somebody that it was done now, and a repeat they meant is swallowed. Do not call it when the first try was refused: its answer says so.
 4. Say what is asked, and how much, as the argument after that one: `Repaying $400.00`. It begins the question the page asks.
 5. A page that does not use `Form` shows `AskAgain` for a `SentBefore`, below the button that was pressed. Until the person answers it, every press of the same thing is answered with the question.
-6. `PostsWithoutAKey.cs` is the project's: keep its side, and say for each POST without a key what doing it twice comes to.
+6. Two tabs, or a reload, still do a thing twice. Let the page the person lands on show the latest of what it makes, with its time.
+7. `PostsWithoutAKey.cs` is the project's: keep its side, and say for each POST without a key what doing it twice comes to.
 
 ## Tax numbers
 
