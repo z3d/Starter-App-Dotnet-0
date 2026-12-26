@@ -588,10 +588,12 @@ public class BrowserSessionTests
             Assert.Contains("Try again shortly", body, StringComparison.Ordinal);
             Assert.False(response.Headers.Contains("Set-Cookie"));
             Assert.Contains(second.Warnings.Messages, message => message.Contains("The session key ring could not be used", StringComparison.Ordinal));
+            Assert.NotEmpty(second.Warnings.Exceptions);
             foreach (var secret in new[] { accessToken, cookie, ClientSecret })
             {
                 Assert.DoesNotContain(secret, body, StringComparison.Ordinal);
                 Assert.DoesNotContain(second.Warnings.Messages, message => message.Contains(secret, StringComparison.Ordinal));
+                Assert.DoesNotContain(second.Warnings.Exceptions, exception => exception.Contains(secret, StringComparison.Ordinal));
             }
 
             vault.Down = false;
@@ -724,6 +726,9 @@ public class BrowserSessionTests
     {
         public List<string> Messages { get; } = [];
 
+        // The whole text of each logged exception, inner ones included: a sink writes that too.
+        public List<string> Exceptions { get; } = [];
+
         public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
 
         public IDisposable? BeginScope<TState>(TState state)
@@ -736,7 +741,11 @@ public class BrowserSessionTests
             if (!IsEnabled(logLevel))
                 return;
             lock (Messages)
+            {
                 Messages.Add(formatter(state, exception));
+                if (exception is not null)
+                    Exceptions.Add(exception.ToString());
+            }
         }
 
         public void Dispose()

@@ -18,11 +18,12 @@ public static class DatabaseMigrationEngine
     public const string NoTransactionHeader = "-- migrator: no-transaction";
 
     public static bool MigrateDatabase(string connectionString, Assembly scriptsAssembly, MigrationSessionOptions? session = null) =>
-        MigrateDatabase(connectionString, EmbeddedScripts(scriptsAssembly), session);
+        MigrateDatabase(connectionString, EmbeddedScripts(scriptsAssembly), session, RenamedScripts.All);
 
+    // RenamedScripts.All is the embedded scripts' own list; a caller with scripts of its own gives its own renames, or none.
     public static bool MigrateDatabase(string connectionString, IReadOnlyList<SqlScript> scripts, MigrationSessionOptions? session = null, IReadOnlyList<(string Old, string New)>? renames = null)
     {
-        renames ??= RenamedScripts.All;
+        renames ??= [];
         var scriptNames = scripts.Select(script => script.Name).ToList();
         var unusable = RenamedScripts.Failures(scriptNames, renames);
         foreach (var failure in unusable)

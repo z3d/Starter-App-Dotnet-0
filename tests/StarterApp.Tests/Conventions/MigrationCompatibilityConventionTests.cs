@@ -10,7 +10,11 @@ public class MigrationCompatibilityConventionTests
     private static readonly Regex ExpandOrContract = new(@"^\d{4}_(?<kind>Expand|Contract)_[A-Za-z][A-Za-z0-9]*\.sql$");
     private static readonly Regex Completes = new(@"^\s*--\s*completes:\s*(?<script>\d{4}_Expand_[A-Za-z0-9]+\.sql)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
     private static readonly Regex CreatedTable = new(@"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.]+)", RegexOptions.IgnoreCase);
-    private static readonly Regex AddedConstraint = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+ADD\s+CONSTRAINT\s+\w+\s+(?<kind>UNIQUE|CHECK|PRIMARY\s+KEY)", RegexOptions.IgnoreCase);
+    private static readonly Regex AddsConstraint = new(@"^\s*ADD\s+(?:CONSTRAINT\s+\w+\s+)?(?<kind>UNIQUE|CHECK|PRIMARY\s+KEY)\b", RegexOptions.IgnoreCase);
+    // The previous build writes only an enum's names, so a column held to a list of names, its old rows not read, is the one check it survives.
+    private static readonly Regex NamesCheck = new(@"^\s*ADD\s+CONSTRAINT\s+(?<name>\w+)\s+CHECK\s*\(\s*(?<column>\w+)\s+IN\s*\(\s*'\w+'(?:\s*,\s*'\w+')*\s*\)\s*\)\s*NOT\s+VALID\s*$", RegexOptions.IgnoreCase);
+    private static readonly Regex NamesList = new(@"\bCHECK\s*\(\s*(?:\w+\s+IS\s+NULL\s+OR\s+)?(?<column>\w+)\s+IN\s*\(\s*'(?<value>[^']*)'(?:\s*,\s*'(?<value>[^']*)')*\s*\)\s*\)", RegexOptions.IgnoreCase);
+    private static readonly Regex TableNamed = new(@"\b(?:CREATE\s+(?:UNLOGGED\s+)?|ALTER\s+)TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex UniqueIndex = new(@"\bCREATE\s+UNIQUE\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?\w+\s+ON\s+(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex RowSecurityOn = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s[^;]*?\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
     private static readonly Regex AddedColumn = new(@"\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?!CONSTRAINT\b)(?<definition>[^,;]+)", RegexOptions.IgnoreCase);
@@ -95,6 +99,14 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE ONLY customers FORCE ROW LEVEL SECURITY;", "row-level security")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company'));", "CHECK")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person') AND phone <> '') NOT VALID;", "CHECK")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_phone CHECK (phone <> '') NOT VALID;", "CHECK")]
+    [InlineData("ALTER TABLE customers DROP CONSTRAINT ck_customers_kind, ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company'));", "CHECK")]
+    [InlineData("ALTER TABLE customers ADD COLUMN note text NULL DEFAULT 'a, b', ADD CONSTRAINT ck_customers_phone CHECK (phone <> '');", "CHECK")]
+    [InlineData("ALTER TABLE customers ADD CHECK (phone <> '');", "CHECK")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company')) NOT VALID;\nALTER TABLE customers VALIDATE CONSTRAINT ck_customers_kind;", "same script")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company')) NOT VALID;\nALTER TABLE orders ADD CONSTRAINT ck_orders_status CHECK (status IN ('Open', 'Shut')) NOT VALID;", "one table")]
     public void AnExpandScript_RefusesWhatThePreviousBuildCannotSurvive(string sql, string expected)
     {
         var failures = Check("Expand", sql, _ => true);
@@ -118,9 +130,40 @@ public class MigrationCompatibilityConventionTests
     [InlineData("CREATE OR REPLACE FUNCTION s.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM s.t; RETURN NULL; END $$;")]
     [InlineData("CREATE TABLE invoices (tenant_id varchar(100) NOT NULL);\nALTER TABLE invoices ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;")]
     [InlineData("CREATE POLICY tenant_isolation_customers ON customers USING (tenant_id = 'a') WITH CHECK (tenant_id = 'a');")]
+    [InlineData("ALTER TABLE customers DROP CONSTRAINT ck_customers_kind;\nALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company')) NOT VALID;")]
+    [InlineData("ALTER TABLE customers DROP CONSTRAINT ck_customers_kind, ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company')) NOT VALID;")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person')) NOT VALID;\nALTER TABLE customers ADD CONSTRAINT ck_customers_state CHECK (state IN ('On', 'Off')) NOT VALID;")]
     public void AnExpandScript_AllowsWhatThePreviousBuildSurvives(string sql)
     {
         Assert.Empty(Check("Expand", sql, _ => true));
+    }
+
+    [Fact]
+    public void AnExpandScript_NeverTakesANameAwayFromAColumnsCheck()
+    {
+        var failures = NamesTakenAway(Directory.GetFiles(ScriptsDirectory, "*.sql").Order(StringComparer.Ordinal).Select(file => (Path.GetFileName(file), File.ReadAllText(file))));
+
+        Assert.True(failures.Count == 0,
+            "The previous build still writes a name the new build has given up, and is refused until the rollout ends; a Contract script takes a name away in a later release:\n" + string.Join("\n", failures));
+    }
+
+    [Theory]
+    [InlineData("0011_Expand_Kinds.sql", "'Person', 'Company'", false)]
+    [InlineData("0011_Expand_Kinds.sql", "'Company', 'Person', 'Trust'", false)]
+    [InlineData("0011_Expand_Kinds.sql", "'Person', 'Trust'", true)]
+    [InlineData("0011_Contract_Kinds.sql", "'Person'", false)]
+    public void ANameTakenAway_IsSeenFromTheLastCheckTheColumnHad(string script, string names, bool refused)
+    {
+        var added = $"ALTER TABLE public.customers DROP CONSTRAINT ck_customers_kind, ADD CONSTRAINT ck_customers_kind CHECK (kind IN ({names})) NOT VALID;";
+
+        var failures = NamesTakenAway(
+        [
+            ("0001_CreateTables.sql", "CREATE TABLE shops (kind text, CHECK (kind IN ('Kiosk')));\nCREATE TABLE customers (kind text NOT NULL, CONSTRAINT ck_customers_kind CHECK (kind IS NULL OR kind IN ('Person', 'Company')));"),
+            (script, added),
+        ]);
+
+        Assert.Equal(refused, failures.Count == 1);
+        Assert.Equal(refused, failures.Any(failure => failure.Contains("no longer allows Company", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -156,6 +199,7 @@ public class MigrationCompatibilityConventionTests
     [InlineData("-- migrator: no-transaction\nCREATE INDEX CONCURRENTLY ix_customers_phone ON customers (phone);")]
     [InlineData("-- migrator: no-transaction\nDROP INDEX CONCURRENTLY IF EXISTS sales.ix_customers_phone;")]
     [InlineData("CREATE INDEX ix_customers_phone ON customers (phone);\nALTER TABLE customers ADD COLUMN note text NULL;")]
+    [InlineData("-- migrator: no-transaction\nCREATE INDEX CONCURRENTLY ix_customers_phone ON customers (phone) WHERE note <> 'a;b';")]
     public void TheTransactionModeCheck_AllowsWhatRuns(string sql)
     {
         Assert.Empty(TransactionModeFailures(sql));
@@ -288,6 +332,8 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID, VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
     [InlineData("INSERT INTO notes (body) VALUES ('--'); ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
     [InlineData("INSERT INTO notes (body) VALUES ('/*'); ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id); SELECT '*/';", "NOT VALID")]
+    [InlineData("ALTER TABLE orders ADD COLUMN note text NOT NULL DEFAULT 'a;b', ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id);", "NOT VALID")]
+    [InlineData("ALTER TABLE orders ADD CONSTRAINT fk_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;\nALTER TABLE orders ADD COLUMN note text NOT NULL DEFAULT 'a;b', VALIDATE CONSTRAINT fk_orders_customer_id;", "same script")]
     public void TheForeignKeyCheck_RefusesAValidatedKeyOnAnExistingTable(string sql, string expected)
     {
         var failures = ForeignKeyFailures(sql, (_, _) => true);
@@ -332,7 +378,7 @@ public class MigrationCompatibilityConventionTests
         var created = CreatedTable.Matches(body).Select(match => match.Groups["table"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
         var failures = new List<string>();
 
-        foreach (var statement in body.Split(';'))
+        foreach (var statement in Statements(body))
         {
             var altered = AlteredTable.Match(statement);
             if (!altered.Success || created.Contains(altered.Groups["table"].Value.ToLowerInvariant()))
@@ -362,6 +408,10 @@ public class MigrationCompatibilityConventionTests
 
     internal static string WithoutFunctionBodies(string sql) =>
         FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ");
+
+    // A semicolon inside a string literal is text too: split on it and what follows the literal loses its ALTER TABLE.
+    private static IEnumerable<string> Statements(string sql) =>
+        Regex.Matches(sql, @"(?:'(?:[^']|'')*'|[^;'])+|'").Select(match => match.Value);
 
     // A comment marker inside a string literal is text, so literals are matched first and kept.
     private static string WithoutComments(string sql) =>
@@ -397,7 +447,7 @@ public class MigrationCompatibilityConventionTests
             .ToList();
 
     private static bool ValidatesConstraint(string sql, string table, string name) =>
-        FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ").Split(';')
+        Statements(FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' "))
             .Select(statement => AlteredTable.Match(statement))
             .Any(altered => altered.Success
                 && SameTable(altered.Groups["table"].Value, table)
@@ -422,7 +472,7 @@ public class MigrationCompatibilityConventionTests
     internal static IReadOnlyList<string> TransactionModeFailures(string sql)
     {
         var body = WithoutComments(sql);
-        var statements = body.Split(';').Count(statement => !string.IsNullOrWhiteSpace(statement));
+        var statements = Statements(body).Count(statement => !string.IsNullOrWhiteSpace(statement));
         var outside = DatabaseMigrationEngine.RunsOutsideATransaction(sql);
 
         if (!outside && Regex.IsMatch(body, @"\bCONCURRENTLY\b", RegexOptions.IgnoreCase))
@@ -462,9 +512,18 @@ public class MigrationCompatibilityConventionTests
             .Where(definition => Regex.IsMatch(definition, @"\bNOT\s+NULL\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(definition, @"\bDEFAULT\b", RegexOptions.IgnoreCase))
             .Select(definition => $"ADD COLUMN {definition} is NOT NULL without DEFAULT, so the previous build's inserts fail."));
 
-        failures.AddRange(AddedConstraint.Matches(body)
-            .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
-            .Select(match => $"a new {match.Groups["kind"].Value.ToUpperInvariant()} constraint on {match.Groups["table"].Value}, which the previous build still writes."));
+        var onExistingTables = AlterActions(body).Where(altered => !created.Contains(altered.Table.ToLowerInvariant())).ToList();
+        failures.AddRange(onExistingTables
+            .Where(altered => AddsConstraint.IsMatch(altered.Action) && !NamesCheck.IsMatch(altered.Action))
+            .Select(altered => $"a new {AddsConstraint.Match(altered.Action).Groups["kind"].Value.ToUpperInvariant()} constraint on {altered.Table}, which the previous build still writes."));
+
+        var namesChecks = onExistingTables.Where(altered => NamesCheck.IsMatch(altered.Action)).ToList();
+        failures.AddRange(namesChecks
+            .Select(altered => (altered.Table, Name: NamesCheck.Match(altered.Action).Groups["name"].Value))
+            .Where(check => ValidatesConstraint(sql, check.Table, check.Name))
+            .Select(check => $"{check.Name} on {check.Table} is added NOT VALID and validated in the same script, which reads every row in the transaction that added it; validate it in a later script."));
+        if (namesChecks.Select(altered => Unqualified(altered.Table).ToLowerInvariant()).Distinct().Count() > 1)
+            failures.Add("checks added to several tables in one script, which blocks every read and write of the tables it has altered while it waits for the next; one table a script.");
 
         failures.AddRange(RowSecurityOn.Matches(body)
             .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
@@ -473,6 +532,51 @@ public class MigrationCompatibilityConventionTests
         failures.AddRange(UniqueIndex.Matches(body)
             .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
             .Select(match => $"a new UNIQUE index on {match.Groups["table"].Value}, which the previous build still writes."));
+
+        return failures;
+    }
+
+    // A literal that is one word is kept, since it may be an enum's name; any other could hold a comma or a bracket.
+    private static IEnumerable<(string Table, string Action)> AlterActions(string body) =>
+        Statements(body)
+            .Select(statement => AlteredTable.Match(statement))
+            .Where(altered => altered.Success)
+            .SelectMany(altered => TopLevelActions(StringLiteral.Replace(altered.Groups["actions"].Value, literal => Regex.IsMatch(literal.Value, @"^'\w+'$") ? literal.Value : "''"))
+                .Select(action => (altered.Groups["table"].Value, action)));
+
+    // Schema, table and column of every names check an Expand script added to a table that was already there.
+    internal static IReadOnlyList<(string Script, string Column)> NamesChecksOnExistingTables() =>
+        EnforcedScripts()
+            .Where(file => Kind(file) == "Expand")
+            .SelectMany(file =>
+            {
+                var body = FunctionBody.Replace(WithoutComments(File.ReadAllText(file)).Replace("\"", ""), "AS '' ");
+                var created = CreatedTable.Matches(body).Select(match => match.Groups["table"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+                return AlterActions(body)
+                    .Where(altered => NamesCheck.IsMatch(altered.Action) && !created.Contains(altered.Table.ToLowerInvariant()))
+                    .Select(altered => (Path.GetFileName(file), $"{(altered.Table.Contains('.') ? altered.Table : "public." + altered.Table)}.{NamesCheck.Match(altered.Action).Groups["column"].Value}".ToLowerInvariant()));
+            })
+            .ToList();
+
+    internal static IReadOnlyList<string> NamesTakenAway(IEnumerable<(string Name, string Sql)> scripts)
+    {
+        var allowed = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var failures = new List<string>();
+        foreach (var (name, sql) in scripts)
+        {
+            var body = FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ");
+            foreach (Match check in NamesList.Matches(body))
+            {
+                if (TableNamed.Matches(body[..check.Index]).LastOrDefault() is not { } table)
+                    continue;
+
+                var column = $"{Unqualified(table.Groups["table"].Value)}.{check.Groups["column"].Value}".ToLowerInvariant();
+                var names = check.Groups["value"].Captures.Select(capture => capture.Value).ToHashSet(StringComparer.Ordinal);
+                if (name.Contains("_Expand_", StringComparison.Ordinal) && allowed.TryGetValue(column, out var before) && before.Except(names).ToList() is { Count: > 0 } gone)
+                    failures.Add($"  {name}: the check on {column} no longer allows {string.Join(", ", gone.Order(StringComparer.Ordinal))}");
+                allowed[column] = names;
+            }
+        }
 
         return failures;
     }

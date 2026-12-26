@@ -29,6 +29,7 @@ Architectural convention tests using [Best.Conventional](https://github.com/andr
 | `TestSplitConventionTests.cs` | Every test on the shared database and web host (`ApiTestFixture`, `TestDatabaseFixture`: by collection, class fixture or constructor) carries `[Trait("Category", "Integration")]`, so the fast filter in `ci.yml` and the pre-commit hook leaves it out; every test runs in that fast step or in exactly one `integration` shard of `ci.yml`. Runs the filters as read from those files over what xUnit discovers |
 | `TenantRowSecurityRules.cs`, `TenantRowSecurityRulesTests.cs` | The rules `Integration/TenantRowSecurityTests` applies to the live catalog: every table with a `tenant_id` has an enabled, forced tenant policy on `USING` and `WITH CHECK`; every other table and every extra policy is listed with a reason; a stale entry fails. Each rule shown failing on a made-up violation |
 | `MigrationColumns.cs` | Which tables the migration scripts give a column, for `QueryHandlers_FilterEveryOwnedTableByTheCallersSubject` |
+| `EnumColumnsHeldNarrower.cs` | Text columns whose CHECK allows only some of their enum's names on purpose, for `EnumColumnConstraintTests` |
 | `TypeExtensions.cs` | Open-generic type discovery helper from the Conventional.Samples pattern |
 
 AppHost-specific conventions live in `tests/StarterApp.AppHost.Tests`:
