@@ -107,21 +107,19 @@ export function SamplePage() {
       customerId: Number(customer!.id),
       items: [{ productId: Number(product!.id), quantity: Number(quantity) }],
     }
-    try {
-      await once(
-        body,
-        async (key, body) =>
-          setOrder(
-            await send('POST', '/api/v1/orders', setOrderOutcome, () =>
-              call(client.POST('/api/v1/orders', { params: { header: { 'Idempotency-Key': key } }, body })),
-            ),
+    await once(
+      body,
+      async (key, body) => {
+        setOrder(
+          await send('POST', '/api/v1/orders', setOrderOutcome, () =>
+            call(client.POST('/api/v1/orders', { params: { header: { 'Idempotency-Key': key } }, body })),
           ),
-        products.data?.find((p) => String(p.id) === product!.id)?.stock,
-      )
-    } finally {
-      // Done or lost, the stock may have moved.
-      void queryClient.invalidateQueries({ queryKey: ['products'] })
-    }
+        )
+        // Not after a lost answer: the API knows whether that order was placed, and stock that has moved only says that it may have been.
+        void queryClient.invalidateQueries({ queryKey: ['products'] })
+      },
+      products.data?.find((p) => String(p.id) === product!.id)?.stock,
+    )
   }
 
   const readOrder = async (id: string) =>
