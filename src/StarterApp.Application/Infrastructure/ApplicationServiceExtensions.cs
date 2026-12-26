@@ -14,6 +14,7 @@ public static class ApplicationServiceExtensions
         builder.Services.AddPersistence(connectionString);
         builder.Services.AddMediator(typeof(IApplicationMarker).Assembly);
         builder.Services.AddCallerIdentity();
+        builder.Services.AddScoped<DoneBefore>();
         builder.Services.AddAssistant(builder.Configuration);
         return builder;
     }

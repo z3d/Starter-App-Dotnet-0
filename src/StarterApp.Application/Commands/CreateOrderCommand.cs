@@ -26,9 +26,11 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
     private readonly IOwnerOnlyPolicy _ownerOnlyPolicy;
     private readonly ILogger<CreateOrderCommandHandler> _logger;
     private readonly TimeProvider _timeProvider;
+    private readonly DoneBefore _doneBefore;
 
-    public CreateOrderCommandHandler(ApplicationDbContext dbContext, ICacheInvalidator cacheInvalidator, IOwnerOnlyPolicy ownerOnlyPolicy, ILogger<CreateOrderCommandHandler> logger, TimeProvider timeProvider)
+    public CreateOrderCommandHandler(ApplicationDbContext dbContext, ICacheInvalidator cacheInvalidator, IOwnerOnlyPolicy ownerOnlyPolicy, ILogger<CreateOrderCommandHandler> logger, TimeProvider timeProvider, DoneBefore doneBefore)
     {
+        _doneBefore = doneBefore;
         _timeProvider = timeProvider;
         _dbContext = dbContext;
         _cacheInvalidator = cacheInvalidator;
@@ -120,6 +122,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
 
         if (replayed)
         {
+            _doneBefore.On(savedOrder!.OrderDate);
             _logger.LogInformation("Replayed order {OrderId} for a repeated idempotency key", savedOrder!.Id);
             return OrderMapper.ToDto(savedOrder);
         }

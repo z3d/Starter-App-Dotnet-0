@@ -107,13 +107,21 @@ export function SamplePage() {
       customerId: Number(customer!.id),
       items: [{ productId: Number(product!.id), quantity: Number(quantity) }],
     }
-    setOrder(
-      await once(body, (key, body) =>
-        send('POST', '/api/v1/orders', setOrderOutcome, () =>
-          call(client.POST('/api/v1/orders', { params: { header: { 'Idempotency-Key': key } }, body })),
-        ),
-      ),
-    )
+    try {
+      await once(
+        body,
+        async (key, body) =>
+          setOrder(
+            await send('POST', '/api/v1/orders', setOrderOutcome, () =>
+              call(client.POST('/api/v1/orders', { params: { header: { 'Idempotency-Key': key } }, body })),
+            ),
+          ),
+        products.data?.find((p) => String(p.id) === product!.id)?.stock,
+      )
+    } finally {
+      // Done or lost, the stock may have moved.
+      void queryClient.invalidateQueries({ queryKey: ['products'] })
+    }
   }
 
   const readOrder = async (id: string) =>

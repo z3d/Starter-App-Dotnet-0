@@ -111,7 +111,7 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    internal static readonly string[] ExposedResponseHeaders = ["WWW-Authenticate", "X-Correlation-ID", "Retry-After", "X-Client-Reload", "X-Service-Notice"];
+    internal static readonly string[] ExposedResponseHeaders = ["WWW-Authenticate", "X-Correlation-ID", "Retry-After", "X-Client-Reload", "X-Service-Notice", DoneBefore.HeaderName];
 
     public static IServiceCollection AddApiCors(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {

@@ -12,6 +12,7 @@ import { FormErrors } from './form-errors'
 interface Refused {
   boxes: Record<string, string>
   rest: string[]
+  before: boolean
   asked: Record<string, unknown>
 }
 
@@ -147,7 +148,7 @@ export function Form({
         else rest.push(message)
       }
       if (errors.length === 0) rest.push(refusalText(error))
-      setRefused({ boxes, rest, asked })
+      setRefused({ boxes, rest, asked, before: error instanceof SentBefore })
       setLook((n) => n + 1)
       if (!(error instanceof ApiError || error instanceof NetworkError || error instanceof SentBefore)) throw error
     } finally {
@@ -158,6 +159,7 @@ export function Form({
 
   const wrong = [...new Set([...Object.keys(problems), ...Object.keys(refused?.boxes ?? {})])].filter(errorOf).length
   const standing = refused && same(refused.asked, values) ? refused.rest : []
+  const doneBefore = refused?.before && same(refused.asked, values)
   const already = pressedAgain && sent && !typed && same(sent, values)
   const said = blocked
     ? blocked
@@ -218,7 +220,7 @@ export function Form({
             onMouseDown={(event) => event.preventDefault()}
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
-            {action}
+            {doneBefore ? 'Send another' : action}
           </Button>
         </div>
       </div>

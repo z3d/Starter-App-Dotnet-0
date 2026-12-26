@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ApiError } from './api'
+import { noteDoneBefore, SentBefore } from './sent-before'
 import { useSentOnce } from './sent-once'
 
 afterEach(() => vi.useRealTimers())
@@ -80,4 +81,41 @@ it('ends the key of a change that was refused, since nothing was done', async ()
     return Promise.reject(new ApiError(409, { detail: 'No' }, null))
   }).catch(() => undefined)
   expect(await done({ record: '7' })).not.toBe(refused)
+})
+
+it('keeps the key of a lost answer while what it moves is loading, before and after', async () => {
+  const { done, lost } = panel()
+  const never = await lost({ record: '9' }, 15000)
+  expect(await lost({ record: '9' }, undefined)).toBe(never)
+  expect(await lost({ record: '9' }, 15000)).toBe(never)
+
+  const unknown = await lost({ record: '10' }, undefined)
+  expect(await done({ record: '10' }, 15000)).toBe(unknown)
+})
+
+it('keeps the key of a press that is still out when another of the same is refused', async () => {
+  const { once, done } = panel()
+  const asked = { record: '11' }
+  let lose = () => {}
+  let key = ''
+  const first = once(asked, (given) => {
+    key = given
+    return new Promise((_, reject) => (lose = () => reject(new Error('lost'))))
+  }).catch(() => undefined)
+  await once(asked, () => Promise.reject(new ApiError(429, undefined, null))).catch(() => undefined)
+  lose()
+  await first
+  expect(await done(asked)).toBe(key)
+})
+
+it('says the day and time it was done when the API had already done it, and then does another', async () => {
+  const { once, done } = panel()
+  const asked = { record: '8', amount: 400 }
+  const answered = once(asked, (key) => {
+    noteDoneBefore(key, '2026-12-26T03:00:00Z')
+    return Promise.resolve('Placed')
+  })
+  await expect(answered).rejects.toThrow(SentBefore)
+  await expect(answered).rejects.toThrow(/already done, on 2\d Dec 2026, \d+:00/)
+  expect(await done(asked)).toBeTruthy()
 })

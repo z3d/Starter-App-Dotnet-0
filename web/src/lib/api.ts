@@ -15,6 +15,7 @@ import {
 import { build } from './build'
 import { clearOutage, markStale, NetworkError, type Outage, reportOutage, setServiceNotice } from './connection'
 import type { Full } from './types'
+import { doneBeforeHeader, noteDoneBefore } from './sent-before'
 
 export interface ProblemDetails {
   type?: string
@@ -74,6 +75,7 @@ export const identity: Middleware = {
       else signInAgain()
     }
     if (response.status === 403) stepUp(response.headers.get('WWW-Authenticate'))
+    noteDoneBefore(request.headers.get('Idempotency-Key'), response.headers.get(doneBeforeHeader))
     if (response.headers.get('X-Client-Reload') === 'true') markStale()
     const notice = response.headers.get('X-Service-Notice')
     setServiceNotice(notice ? decodeURIComponent(notice) : null)

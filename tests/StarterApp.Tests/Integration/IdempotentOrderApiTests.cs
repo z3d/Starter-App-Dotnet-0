@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
@@ -29,6 +31,8 @@ public class IdempotentOrderApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        Assert.False(first.Headers.Contains(DoneBefore.HeaderName));
+        Assert.True(DateTimeOffset.TryParse(Assert.Single(retry.Headers.GetValues(DoneBefore.HeaderName)), CultureInfo.InvariantCulture, out var done) && DateTimeOffset.UtcNow - done < TimeSpan.FromMinutes(5));
         var firstOrder = await first.Content.ReadFromJsonAsync<OrderDto>();
         var retryOrder = await retry.Content.ReadFromJsonAsync<OrderDto>();
         Assert.Equal(firstOrder!.Id, retryOrder!.Id);

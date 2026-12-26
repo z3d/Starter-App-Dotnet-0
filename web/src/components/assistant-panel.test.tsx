@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Proposal } from '@/lib/assistant'
@@ -59,6 +59,29 @@ const request: Extract<Proposal, { kind: 'request' }> = {
     { name: 'email', required: true, kind: 'text', options: [] },
   ],
 }
+
+describe('a card after one whose answer was lost', () => {
+  const orders = { ...request, title: 'Order two widgets', body: { quantity: 2 }, fields: [] }
+
+  it('asks for the same thing when it is the same card, and asks first when the assistant proposes it again', async () => {
+    state.keys = []
+    state.lost = 1
+    renderCard(orders)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/may or may not have been saved/)).toBeVisible()
+    cleanup()
+
+    const again = { ...orders }
+    const { onConfirmed } = renderCard(again)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/no answer came/)).toBeVisible()
+    expect(state.keys).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send another' }))
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalled())
+    expect(state.keys[1]).not.toBe(state.keys[0])
+  })
+})
 
 describe('the request card', () => {
   beforeEach(() => {

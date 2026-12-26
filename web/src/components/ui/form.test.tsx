@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type ProblemDetails } from '@/lib/api'
 import { NetworkError } from '@/lib/connection'
+import { SentBefore } from '@/lib/sent-before'
 import { hasUnsaved } from '@/lib/unsaved'
 import { ConfirmButton } from './confirm'
 import { Field, Input } from './field'
@@ -381,4 +382,28 @@ it('is sent by Enter, which presses no other button in it', async () => {
   await userEvent.type(screen.getByLabelText('Name'), 'Sam{Enter}')
   await waitFor(() => expect(save).toHaveBeenCalledOnce())
   expect(other).not.toHaveBeenCalled()
+})
+
+it('says when it was already done and offers to send another, until something else is typed', async () => {
+  const save = vi.fn().mockRejectedValueOnce(new SentBefore('This was already done, on 26 Dec 2026, 3:14 pm. Nothing was done now.'))
+  save.mockResolvedValue(undefined)
+  const Repeat = () => {
+    const [amount, setAmount] = useState('10')
+    return (
+      <Form values={{ amount }} onSubmit={save} action="Pay it">
+        <Field label="Amount" name="amount">
+          <Input value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </Field>
+      </Form>
+    )
+  }
+  render(<Repeat />)
+  await userEvent.click(screen.getByRole('button', { name: 'Pay it' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('already done, on 26 Dec 2026, 3:14 pm')
+  await userEvent.type(screen.getByLabelText('Amount'), '0')
+  expect(screen.getByRole('button', { name: 'Pay it' })).toBeVisible()
+  await userEvent.type(screen.getByLabelText('Amount'), '{Backspace}')
+  await userEvent.click(screen.getByRole('button', { name: 'Send another' }))
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
 })

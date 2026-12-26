@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Callout } from '@/components/ui/primitives'
 import { refusalText, unclear } from '@/lib/refusal'
+import { SentBefore } from '@/lib/sent-before'
 import { useSentOnce } from '@/lib/sent-once'
 import { ApiError, call, client } from '@/lib/api'
 import { type AssistantArea, pageFor, type Proposal, send } from '@/lib/assistant'
@@ -70,7 +71,16 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // A lost answer says nothing about whether it was done.
-const notDone = (error: Error) => (unclear(error) ? refusalText(error) : `${error.message} Nothing was changed.`)
+const notDone = (error: Error) =>
+  unclear(error) || error instanceof SentBefore ? refusalText(error) : `${error.message} Nothing was changed.`
+
+// The card shown again is the same thing asked. A later card that says the same is another, which may be meant.
+const cards = new WeakMap<Proposal, string>()
+const cardOf = (proposal: Proposal) => {
+  const known = cards.get(proposal) ?? crypto.randomUUID()
+  cards.set(proposal, known)
+  return known
+}
 
 const CANCEL_SCOPE = 'orders:write'
 
@@ -176,7 +186,7 @@ function RequestCard({
   const fields = proposal.fields
   const once = useSentOnce('assistant-proposal')
   const request = useMutation({
-    mutationFn: () => once({ ...proposal, body: body() }, (key, asked) => send(asked, { 'Idempotency-Key': key })),
+    mutationFn: () => once({ ...proposal, body: body() }, (key, asked) => send(asked, { 'Idempotency-Key': key }), cardOf(proposal)),
     onSuccess: (made) => {
       void queryClient.invalidateQueries()
       if (!onConfirmed) toast.success(`${proposal.title}: done`)
@@ -230,7 +240,7 @@ function RequestCard({
           disabled={!allowed || request.isPending || waiting.length > 0}
           onClick={() => request.mutate()}
         >
-          Confirm
+          {request.error instanceof SentBefore ? 'Send another' : 'Confirm'}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
