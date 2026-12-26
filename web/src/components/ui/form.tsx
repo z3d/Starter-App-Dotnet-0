@@ -63,7 +63,7 @@ export function Form({
   blocked?: ReactNode
   onCancel?: () => void
   cancel?: string
-  tone?: 'primary' | 'accent' | 'danger'
+  tone?: 'primary' | 'accent' | 'secondary' | 'danger'
   // Off for a form that is there when the page opens, beside other things.
   focusFirst?: boolean
   aside?: ReactNode

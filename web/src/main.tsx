@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 import { RouteError } from '@/components/route-error'
+import { drawnAfreshForEachRecord } from '@/lib/router'
 import { SessionProvider, useSession } from '@/lib/session'
 import { installErrorReporting } from '@/lib/client-events'
 import { routeTree } from './routeTree.gen'
@@ -25,6 +26,7 @@ const router = createRouter({
   defaultPreload: 'intent',
   defaultErrorComponent: RouteError,
   scrollRestoration: true,
+  ...drawnAfreshForEachRecord,
 })
 
 installErrorReporting()
