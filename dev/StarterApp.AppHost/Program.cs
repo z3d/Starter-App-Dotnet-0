@@ -192,7 +192,12 @@ if (builder.ExecutionContext.IsRunMode)
 else
 {
     // The realm's users have well-known passwords and a fixed amr=mfa attribute. A derived project must never deploy it as its real identity provider.
-    if (builder.Configuration["DEPLOY_ACK_DEV_IDP"] != "true")
+    // Only the environment variable or a command-line argument acknowledges it: a settings file or a user secret must not, and the argument wins when both are given.
+    const string acknowledgement = "DEPLOY_ACK_DEV_IDP";
+    var acknowledged = args.LastOrDefault(argument => argument.StartsWith($"--{acknowledgement}=", StringComparison.Ordinal)) is { } argument
+        ? argument[(acknowledgement.Length + 3)..]
+        : Environment.GetEnvironmentVariable(acknowledgement);
+    if (acknowledged != "true")
         throw new InvalidOperationException(
             "Refusing to publish: the deployed Keycloak carries the dev realms (starterapp and starterapp-customers), whose well-known users mint valid tokens and whose " +
             "static amr attribute satisfies every MFA requirement. Set DEPLOY_ACK_DEV_IDP=true to acknowledge this is a test " +

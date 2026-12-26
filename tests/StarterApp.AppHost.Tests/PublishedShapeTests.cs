@@ -23,10 +23,27 @@ public class PublishedShapeTests
         Assert.Contains("DEPLOY_ACK_DEV_IDP=true", refusal.Message);
     }
 
-    [Fact]
-    public async Task Publishing_WithAnAcknowledgementOtherThanTrue_IsRefused()
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("True")]
+    [InlineData("TRUE")]
+    [InlineData("1")]
+    [InlineData(" true")]
+    public async Task Publishing_WithAnAcknowledgementOtherThanTrue_IsRefused(string acknowledged)
     {
-        var exception = await Assert.ThrowsAnyAsync<Exception>(() => CreatePublishedAsync(acknowledged: "yes"));
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => CreatePublishedAsync(acknowledged));
+
+        Assert.StartsWith("Refusing to publish", Assert.IsType<InvalidOperationException>(exception.GetBaseException()).Message);
+    }
+
+    // Configuration reads a key in any case and from any source, so each of these was once taken for the acknowledgement.
+    [Theory]
+    [InlineData("--deploy_ack_dev_idp=true")]
+    [InlineData("/DEPLOY_ACK_DEV_IDP=true")]
+    [InlineData("--Deploy_Ack_Dev_Idp", "true")]
+    public async Task Publishing_AcknowledgedOnlyThroughConfiguration_IsRefused(params string[] settings)
+    {
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => CreatePublishedAsync(acknowledged: null, settings));
 
         Assert.StartsWith("Refusing to publish", Assert.IsType<InvalidOperationException>(exception.GetBaseException()).Message);
     }
