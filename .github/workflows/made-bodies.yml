@@ -1,0 +1,31 @@
+name: Made bodies
+
+# The payload masker reads up to 1 MiB that anybody sends, before sign-in. The gate reads a fixed set of made bodies
+# (PayloadCostTests); this makes new ones each night and fails on one that costs too much, naming its seed. Put that seed in
+# PayloadCostTests.Found with the mend, and the gate keeps it.
+on:
+  schedule:
+    - cron: '30 4 * * *'   # 04:30 UTC daily, after the nightly perf and DAST runs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  made-bodies:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 60
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/dotnet-build
+
+    - name: Make and read new bodies
+      run: dotnet test tests/StarterApp.Tests --no-build --configuration Release --filter "FullyQualifiedName~PayloadCostTests"
+      env:
+        PAYLOAD_COST_NEW_SEEDS: '3000'

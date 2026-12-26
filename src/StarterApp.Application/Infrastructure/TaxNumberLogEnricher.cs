@@ -1,9 +1,14 @@
 using Serilog.Core;
 using Serilog.Events;
 using Serilog.Parsing;
+
+#if DBMIGRATOR
+namespace StarterApp.DbMigrator.Masks;
+#else
 using StarterApp.ServiceDefaults.Payloads;
 
 namespace StarterApp.Application.Infrastructure;
+#endif
 
 // What the mask over a line's text cannot see: a tax number logged as a number, one of another country known only by the name of its property or the words before it. MaskedExceptionSink has the text of an exception.
 public sealed class TaxNumberLogEnricher : ILogEventEnricher
@@ -39,7 +44,7 @@ public sealed class TaxNumberLogEnricher : ILogEventEnricher
 
             if (token is PropertyToken property && before.Length > 0 && logEvent.Properties.TryGetValue(property.PropertyName, out var value) && value is ScalarValue { Value: not (null or bool) } scalar)
             {
-                var number = Convert.ToString(scalar.Value, CultureInfo.InvariantCulture) ?? string.Empty;
+                var number = Convert.ToString(scalar.Value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
                 if (number.Length is > 0 and <= WordsBefore && PayloadSecretMasker.MaskTaxNumbers(before + number, tryCheckDigits: false) == before + PayloadSecretMasker.TaxNumberMask)
                     logEvent.AddOrUpdateProperty(new LogEventProperty(property.PropertyName, Masked));
             }
@@ -60,7 +65,7 @@ public sealed class TaxNumberLogEnricher : ILogEventEnricher
                 var masked = PayloadSecretMasker.MaskTaxNumbers(text);
                 return masked == text ? value : new ScalarValue(masked);
             case ScalarValue { Value: long or int or uint or ulong or decimal } number:
-                return PayloadSecretMasker.IsATaxNumber(name, Convert.ToString(number.Value, CultureInfo.InvariantCulture)!) ? Masked : value;
+                return PayloadSecretMasker.IsATaxNumber(name, Convert.ToString(number.Value, System.Globalization.CultureInfo.InvariantCulture)!) ? Masked : value;
             case StructureValue structure:
                 var members = structure.Properties.Select(member => new LogEventProperty(member.Name, Mask(member.Name, member.Value))).ToList();
                 return members.Zip(structure.Properties).All(pair => ReferenceEquals(pair.First.Value, pair.Second.Value)) ? value : new StructureValue(members, structure.TypeTag);

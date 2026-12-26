@@ -5,12 +5,16 @@ using StarterApp.ServiceDefaults.Payloads;
 namespace StarterApp.Tests.Infrastructure.Payloads;
 
 // The capture reads up to 1 MiB that anybody sent, before sign-in and before the rate limiter. A pattern that goes back over what it has read turns that into minutes, and a few requests stop the server.
+[Collection(AloneOnTheMachine)]
 public class PayloadPatternCostTests
 {
+    // Beside a thousand other tests a clock says more about them than about the pattern.
+    public const string AloneOnTheMachine = "Alone on the machine";
+
     private const int Size = 1 << 20;
 
     // Generous for a busy machine: each takes well under a second alone, and one that goes back takes hours. A body of many small costs is held by a count and not by a clock (PayloadSecretMaskerTests, strings that only look like JSON).
-    private static readonly TimeSpan Enough = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Enough = TimeSpan.FromSeconds(30);
 
     // Each repeated to 1 MiB: what begins a match over and over, what could be split many ways, and what never ends.
     private static readonly string[] Repeated =

@@ -222,10 +222,10 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
         if (request.Metadata.TryGetValue("encoding", out var encoding) && encoding == "base64")
             return request;
 
-        var isRead = PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked);
+        PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked, out var leftOut, request.PayloadTruncated);
         var operation = PayloadSecretMasker.MaskAddress(request.Operation);
         var metadata = request.Metadata.ToDictionary(pair => pair.Key, pair => pair.Key is "path" or "queryString" ? PayloadSecretMasker.MaskAddress(pair.Value) : pair.Value);
-        if (masked == request.Payload && operation == request.Operation && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))
+        if (leftOut is null && masked == request.Payload && operation == request.Operation && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))
             return request;
 
         return new PayloadCaptureRequest
@@ -240,7 +240,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             PayloadTruncated = request.PayloadTruncated,
             PayloadSizeBytes = request.PayloadSizeBytes ?? (request.CapturedPayloadBytes == 0 ? Encoding.UTF8.GetByteCount(request.Payload) : request.CapturedPayloadBytes),
             CapturedPayloadBytes = request.CapturedPayloadBytes == 0 ? Encoding.UTF8.GetByteCount(masked) : request.CapturedPayloadBytes,
-            PayloadSkipReason = isRead ? request.PayloadSkipReason : PayloadSecretMasker.LeftOut,
+            PayloadSkipReason = string.Join("; ", new[] { request.PayloadSkipReason, leftOut }.OfType<string>()) is { Length: > 0 } reason ? reason : null,
             StatusCode = request.StatusCode,
             Metadata = metadata,
             EntityReferences = request.EntityReferences,

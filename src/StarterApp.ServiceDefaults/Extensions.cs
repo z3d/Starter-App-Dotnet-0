@@ -81,6 +81,18 @@ public static class Extensions
         return builder;
     }
 
+    // For a host that logs without Serilog. Whatever logs, its lines reach no provider with a tax number in them.
+    public static IHostApplicationBuilder AddMaskedLogging(this IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<ILoggerFactory>(provider => new MaskedLoggerFactory(new LoggerFactory(
+            provider.GetServices<ILoggerProvider>(),
+            provider.GetRequiredService<IOptionsMonitor<LoggerFilterOptions>>(),
+            provider.GetService<IOptions<LoggerFactoryOptions>>(),
+            provider.GetService<IExternalScopeProvider>()))));
+        return builder;
+    }
+
     public static IHostApplicationBuilder AddPayloadCapture(this IHostApplicationBuilder builder)
     {
         builder.Services.AddOptions<PayloadCaptureOptions>()

@@ -121,7 +121,8 @@ public class PayloadRedactionRegressionTests
         var archive = store.Lines.Single(pair => pair.Key.EndsWith("/truncated-json.jsonl", StringComparison.Ordinal));
         using var row = JsonDocument.Parse(archive.Value[0]);
         Assert.True(row.RootElement.GetProperty("payloadTruncated").GetBoolean());
-        Assert.Equal("{\"password\":\"***SECRET***\",", row.RootElement.GetProperty("payload").GetString());
+        Assert.Equal("{\"password\":\"***SECRET***\"", row.RootElement.GetProperty("payload").GetString());
+        Assert.Contains(PayloadSecretMasker.RestLeftOut, row.RootElement.GetProperty("payloadSkipReason").GetString(), StringComparison.Ordinal);
         Assert.NotEmpty(logger.Messages);
         Assert.DoesNotContain(logger.Messages, message => message.Contains("sentinel-password", StringComparison.Ordinal));
     }

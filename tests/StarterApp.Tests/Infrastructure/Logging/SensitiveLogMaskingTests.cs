@@ -94,6 +94,39 @@ public class SensitiveLogMaskingTests
         Assert.IsType<InvalidOperationException>(events[1].Exception);
     }
 
+    // The host adds what is registered as a sink, and changes a level when appsettings.json does.
+    [Fact]
+    public void ASinkRegisteredAsAService_IsBehindTheMasks_AndAChangedLevelCountsWithoutARestart()
+    {
+        var events = new List<LogEvent>();
+        var settings = new Dictionary<string, string?> { ["Serilog:MinimumLevel:Default"] = "Information" };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        using var services = new ServiceCollection().AddSingleton<ILogEventSink>(new CollectingSink(events)).BuildServiceProvider();
+        var loggerConfiguration = new LoggerConfiguration();
+        SerilogConfiguration.Apply(loggerConfiguration, configuration, services);
+        using var logger = loggerConfiguration.CreateLogger();
+
+        logger.Error(new InvalidOperationException("Refused TFN 123 456 782"), "Failed");
+        logger.Debug("Not yet");
+        configuration["Serilog:MinimumLevel:Default"] = "Debug";
+        configuration.Reload();
+        logger.Debug("Now");
+
+        Assert.Equal(["Failed", "Now"], events.Select(entry => entry.RenderMessage(CultureInfo.InvariantCulture)));
+        Assert.DoesNotContain("123 456 782", events[0].Exception!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMigratorsLogger_MasksTheRowPostgresQuotes()
+    {
+        var events = new List<LogEvent>();
+        using (var logger = StarterApp.DbMigrator.MigratorLog.Masked(sinks => sinks.WriteTo.Sink(new CollectingSink(events))))
+            logger.Fatal(new InvalidOperationException("Failing row contains (7, Ada, 123456782)."), "Failed with {TaxFileNumber}", 123456782);
+
+        var entry = Assert.Single(events);
+        Assert.DoesNotContain("123456782", entry.RenderMessage(CultureInfo.InvariantCulture) + entry.Exception, StringComparison.Ordinal);
+    }
+
     private static string Rendered(Action<Logger> log)
     {
         var events = new List<LogEvent>();

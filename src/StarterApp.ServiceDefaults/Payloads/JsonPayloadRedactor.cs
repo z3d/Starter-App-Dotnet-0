@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
@@ -31,21 +30,8 @@ public sealed partial class JsonPayloadRedactor : IPayloadRedactor
 
         if (IsJsonContent(contentType) || LooksLikeJson(payload))
         {
-            try
-            {
-                var node = JsonNode.Parse(payload);
-                if (node != null)
-                {
-                    RedactNode(node);
-                    return node.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
-                }
-            }
-            // Duplicate property names throw ArgumentException, not JsonException.
-            catch (Exception ex) when (ex is JsonException or ArgumentException)
-            {
-                // JSON that cannot be screened is kept in the archive, but in logs it is never passed through with only the emails masked.
-                return "[invalid JSON payload suppressed]";
-            }
+            // JSON that cannot be screened is kept in the archive, but in logs it is never passed through with only the emails masked.
+            return RedactJson(payload) ?? "[invalid JSON payload suppressed]";
         }
 
         // Free text has no property names to screen, so a password or token in it would reach the log with only the emails masked.
@@ -60,34 +46,70 @@ public sealed partial class JsonPayloadRedactor : IPayloadRedactor
         return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[{mediaType} payload suppressed, {bytes.Length} bytes, sha256={hash}]");
     }
 
-    private void RedactNode(JsonNode node)
+    // One pass and no tree: a tree of a body of small values is a hundred times the body. Null when it is no JSON, or names a property twice, so that what was screened may not be what another reader finds.
+    private string? RedactJson(string payload)
     {
-        if (node is JsonObject jsonObject)
+        var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+        try
         {
-            foreach (var property in jsonObject.ToList())
+            using (JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false }))
             {
-                if (!IsKept(property.Key))
-                {
-                    jsonObject[property.Key] = Mask;
-                    continue;
-                }
+            }
 
-                if (property.Value is JsonValue jsonValue && jsonValue.TryGetValue<string>(out var value))
-                    jsonObject[property.Key] = RedactText(value);
-                else if (property.Value != null)
-                    RedactNode(property.Value);
-            }
-        }
-        else if (node is JsonArray jsonArray)
-        {
-            for (var index = 0; index < jsonArray.Count; index++)
+            var written = new System.Buffers.ArrayBufferWriter<byte>(bytes.Length);
+            using (var writer = new Utf8JsonWriter(written))
             {
-                var item = jsonArray[index];
-                if (item is JsonValue jsonValue && jsonValue.TryGetValue<string>(out var value))
-                    jsonArray[index] = RedactText(value);
-                else if (item != null)
-                    RedactNode(item);
+                var json = new Utf8JsonReader(bytes);
+                while (json.Read())
+                {
+                    if (json.TokenType == JsonTokenType.PropertyName)
+                    {
+                        var name = json.GetString()!;
+                        writer.WritePropertyName(name);
+                        if (IsKept(name))
+                            continue;
+                        json.Read();
+                        json.Skip();
+                        writer.WriteStringValue(Mask);
+                    }
+                    else
+                    {
+                        Copy(json, writer);
+                    }
+                }
             }
+
+            return System.Text.Encoding.UTF8.GetString(written.WrittenSpan);
+        }
+        // Half a surrogate pair cannot be written as text.
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static void Copy(in Utf8JsonReader json, Utf8JsonWriter writer)
+    {
+        switch (json.TokenType)
+        {
+            case JsonTokenType.StartObject:
+                writer.WriteStartObject();
+                break;
+            case JsonTokenType.EndObject:
+                writer.WriteEndObject();
+                break;
+            case JsonTokenType.StartArray:
+                writer.WriteStartArray();
+                break;
+            case JsonTokenType.EndArray:
+                writer.WriteEndArray();
+                break;
+            case JsonTokenType.String:
+                writer.WriteStringValue(RedactText(json.GetString()!));
+                break;
+            default:
+                writer.WriteRawValue(json.ValueSpan, skipInputValidation: true);
+                break;
         }
     }
 

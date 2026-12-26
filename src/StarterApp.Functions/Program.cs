@@ -7,6 +7,7 @@ using StarterApp.Functions;
 var builder = FunctionsApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+builder.AddMaskedLogging();
 builder.AddPayloadCapture();
 builder.AddJobRunRecording();
 builder.AddMessageInbox();
