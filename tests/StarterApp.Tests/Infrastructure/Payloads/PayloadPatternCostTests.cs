@@ -9,10 +9,8 @@ public class PayloadPatternCostTests
 {
     private const int Size = 1 << 20;
 
-    // Generous for a busy machine: each takes well under a second alone, and one that goes back takes hours.
+    // Generous for a busy machine: each takes well under a second alone, and one that goes back takes hours. A body of many small costs is held by a count and not by a clock (PayloadSecretMaskerTests, strings that only look like JSON).
     private static readonly TimeSpan Enough = TimeSpan.FromSeconds(10);
-
-    private static readonly TimeSpan Quick = TimeSpan.FromSeconds(3);
 
     // Each repeated to 1 MiB: what begins a match over and over, what could be split many ways, and what never ends.
     private static readonly string[] Repeated =
@@ -48,9 +46,9 @@ public class PayloadPatternCostTests
         {
             // One slow turn of a busy machine is not a slow body.
             var elapsed = await CaptureAsync();
-            if (elapsed > Quick)
+            if (elapsed > Enough)
                 elapsed = await CaptureAsync();
-            Assert.True(elapsed < Quick, $"The capture of 1 MiB of '{repeated}' took {elapsed.TotalSeconds:0.0} s.");
+            Assert.True(elapsed < Enough, $"The capture of 1 MiB of '{repeated}' took {elapsed.TotalSeconds:0.0} s.");
 
             async Task<TimeSpan> CaptureAsync()
             {
