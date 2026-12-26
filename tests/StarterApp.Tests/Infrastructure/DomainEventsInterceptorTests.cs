@@ -171,6 +171,69 @@ public class DomainEventsInterceptorTests
         }
     }
 
+    [Fact]
+    public async Task AChildRowMovedToAnotherAggregate_WritesTheOneItLeftAndTheOneItJoined_AndNoOther()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var clock = new SettableTimeProvider(First);
+        Guid leftId, joinedId, untouchedId;
+        await using (var context = new BasketContext(dbName, clock))
+        {
+            var left = new Basket();
+            var joined = new Basket();
+            var untouched = new Basket();
+            left.Add("moves", 1m);
+            left.Add("stays", 2m);
+            untouched.Add("first", 1m);
+            context.AddRange(left, joined, untouched);
+            await context.SaveChangesAsync();
+            (leftId, joinedId, untouchedId) = (left.Id, joined.Id, untouched.Id);
+        }
+
+        clock.UtcNow = Second;
+        await using (var context = new BasketContext(dbName, clock))
+        {
+            var baskets = await context.Baskets.Include(basket => basket.Lines).ToListAsync();
+            baskets.Single(basket => basket.Id == leftId).Lines.Single(line => line.Name == "moves").MoveTo(joinedId);
+
+            await context.SaveChangesAsync();
+
+            Assert.Equal(Second, baskets.Single(basket => basket.Id == joinedId).LastUpdated);
+            Assert.Equal(Second, baskets.Single(basket => basket.Id == leftId).LastUpdated);
+            Assert.Equal(First, baskets.Single(basket => basket.Id == untouchedId).LastUpdated);
+        }
+    }
+
+    [Fact]
+    public async Task AChildAddedToARowThatIsNoAggregateButHasItsOwnConcurrencyToken_WritesThatRow_AndTheAggregateAboveIt()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var clock = new SettableTimeProvider(First);
+        await using (var context = new ArchiveContext(dbName, clock, new SaveRecorder()))
+        {
+            var cabinet = new Cabinet();
+            cabinet.Fit("changed").File("first");
+            cabinet.Fit("untouched").File("first");
+            context.Cabinets.Add(cabinet);
+            context.Cabinets.Add(new Cabinet());
+            await context.SaveChangesAsync();
+        }
+
+        var recorder = new SaveRecorder();
+        await using (var context = new ArchiveContext(dbName, clock, recorder))
+        {
+            var cabinets = await context.Cabinets.Include(c => c.Drawers).ThenInclude(drawer => drawer.Cards).ToListAsync();
+            var drawers = cabinets.SelectMany(cabinet => cabinet.Drawers).ToList();
+            drawers.Single(drawer => drawer.Label == "changed").File("second");
+            await context.SaveChangesAsync();
+
+            Assert.Equal(3, recorder.Writes.Count);
+            Assert.Contains((typeof(DrawerCard), EntityState.Added), recorder.Writes);
+            Assert.Contains((typeof(Drawer), EntityState.Modified), recorder.Writes);
+            Assert.Contains((typeof(Cabinet), EntityState.Modified), recorder.Writes);
+        }
+    }
+
     private sealed class Basket : AggregateRoot
     {
         private readonly List<BasketLine> _lines = [];
@@ -209,6 +272,8 @@ public class DomainEventsInterceptorTests
         public void Rename(string name) => Name = name;
 
         public void Reprice(decimal price) => Price = Money.Create(price, Price.Currency);
+
+        public void MoveTo(Guid basketId) => BasketId = basketId;
     }
 
     private sealed class BasketContext(string databaseName, TimeProvider clock) : DbContext
@@ -274,6 +339,51 @@ public class DomainEventsInterceptorTests
         public string Title { get; private set; } = title;
     }
 
+    // An aggregate whose child row has a concurrency token and child rows of its own.
+    private sealed class Cabinet : AggregateRoot
+    {
+        private readonly List<Drawer> _drawers = [];
+
+        public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+        public Guid Stamp { get; private set; } = Guid.CreateVersion7();
+
+        public IReadOnlyList<Drawer> Drawers => _drawers;
+
+        public Drawer Fit(string label)
+        {
+            var drawer = new Drawer(label);
+            _drawers.Add(drawer);
+            return drawer;
+        }
+    }
+
+    private sealed class Drawer(string label)
+    {
+        private readonly List<DrawerCard> _cards = [];
+
+        public int Id { get; private set; }
+
+        public Guid CabinetId { get; private set; }
+
+        public Guid Stamp { get; private set; } = Guid.CreateVersion7();
+
+        public string Label { get; private set; } = label;
+
+        public IReadOnlyList<DrawerCard> Cards => _cards;
+
+        public void File(string text) => _cards.Add(new DrawerCard(text));
+    }
+
+    private sealed class DrawerCard(string text)
+    {
+        public int Id { get; private set; }
+
+        public int DrawerId { get; private set; }
+
+        public string Text { get; private set; } = text;
+    }
+
     // Registered after DomainEventsInterceptor, so it sees each entry in the state the save will write it.
     private sealed class SaveRecorder : SaveChangesInterceptor
     {
@@ -303,6 +413,8 @@ public class DomainEventsInterceptorTests
 
         public DbSet<Shelf> Shelves => Set<Shelf>();
 
+        public DbSet<Cabinet> Cabinets => Set<Cabinet>();
+
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
             optionsBuilder.UseInMemoryDatabase(databaseName).AddInterceptors(new DomainEventsInterceptor(clock), recorder);
 
@@ -318,6 +430,18 @@ public class DomainEventsInterceptorTests
                 shelf.Property(s => s.Stamp).IsConcurrencyToken();
                 shelf.HasMany(s => s.Books).WithOne().HasForeignKey(book => book.ShelfId);
                 shelf.Navigation(s => s.Books).UsePropertyAccessMode(PropertyAccessMode.Field);
+            });
+            modelBuilder.Entity<Cabinet>(cabinet =>
+            {
+                cabinet.Property(c => c.Stamp).IsConcurrencyToken();
+                cabinet.HasMany(c => c.Drawers).WithOne().HasForeignKey(drawer => drawer.CabinetId);
+                cabinet.Navigation(c => c.Drawers).UsePropertyAccessMode(PropertyAccessMode.Field);
+            });
+            modelBuilder.Entity<Drawer>(drawer =>
+            {
+                drawer.Property(d => d.Stamp).IsConcurrencyToken();
+                drawer.HasMany(d => d.Cards).WithOne().HasForeignKey(card => card.DrawerId);
+                drawer.Navigation(d => d.Cards).UsePropertyAccessMode(PropertyAccessMode.Field);
             });
             modelBuilder.Entity<OutboxMessage>();
         }

@@ -62,51 +62,95 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
     }
 
     // A change to a child row alone leaves the aggregate's own row, and so its xmin, as it was, and two such changes would both pass.
+    // The same holds for a row that is no aggregate but has a concurrency token of its own and child rows.
     private static void MarkAggregatesWhoseChildRowsChange(DbContext context)
     {
         var tracked = context.ChangeTracker.Entries().ToList();
+        var owners = new OwnerLookup(tracked);
         var changed = tracked
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
-            .SelectMany(entry => WithOwners(entry, tracked))
+            .SelectMany(owners.WithOwners)
             .Where(entry => entry.Entity is not AggregateRoot)
-            .Distinct()
-            .ToList();
-        if (changed.Count == 0)
-            return;
+            .ToHashSet();
 
-        foreach (var aggregate in tracked.Where(entry => entry is { Entity: AggregateRoot, State: EntityState.Unchanged }))
+        // A row marked here is itself a changed child of the row above it, so the pass runs again until nothing new is marked.
+        while (changed.Count > 0)
         {
-            var childRowChanges = aggregate.Collections
-                .Select(collection => collection.Metadata)
-                .OfType<INavigation>()
-                .Any(navigation => changed.Any(child => navigation.ForeignKey.DeclaringEntityType.IsAssignableFrom(child.Metadata) && PointsAt(child, navigation.ForeignKey, aggregate)));
-            if (!childRowChanges)
-                continue;
+            var marked = new HashSet<EntityEntry>();
+            foreach (var parent in tracked.Where(entry => entry.State == EntityState.Unchanged && (entry.Entity is AggregateRoot || HasConcurrencyToken(entry))))
+            {
+                var childRowChanges = parent.Collections
+                    .Select(collection => collection.Metadata)
+                    .OfType<INavigation>()
+                    .Any(navigation => changed.Any(child => navigation.ForeignKey.DeclaringEntityType.IsAssignableFrom(child.Metadata) && PointsAt(child, navigation.ForeignKey, parent)));
+                if (!childRowChanges)
+                    continue;
 
-            if (aggregate.Metadata.FindProperty("LastUpdated") is not null)
-                aggregate.Property("LastUpdated").IsModified = true;
-            // An insert-only aggregate has neither, nothing to move, and its table may refuse any UPDATE.
-            else if (aggregate.Metadata.GetProperties().Any(property => property.IsConcurrencyToken))
-                aggregate.State = EntityState.Modified;
+                if (parent.Metadata.FindProperty("LastUpdated") is not null)
+                    parent.Property("LastUpdated").IsModified = true;
+                // An insert-only aggregate has neither, nothing to move, and its table may refuse any UPDATE.
+                else if (HasConcurrencyToken(parent))
+                    parent.State = EntityState.Modified;
+                else
+                    continue;
+
+                if (parent.Entity is not AggregateRoot)
+                    marked.Add(parent);
+            }
+
+            changed = marked;
         }
     }
 
-    // A value object a child owns is an entry of its own: replacing it can leave the child's entry unchanged.
-    private static IEnumerable<EntityEntry> WithOwners(EntityEntry entry, List<EntityEntry> tracked)
-    {
-        yield return entry;
-        while (entry.Metadata.FindOwnership() is { } ownership
-               && tracked.FirstOrDefault(candidate => ownership.PrincipalEntityType.IsAssignableFrom(candidate.Metadata) && PointsAt(entry, ownership, candidate)) is { } owner)
-        {
-            yield return owner;
-            entry = owner;
-        }
-    }
+    private static bool HasConcurrencyToken(EntityEntry entry) => entry.Metadata.GetProperties().Any(property => property.IsConcurrencyToken);
 
-    private static bool PointsAt(EntityEntry child, IForeignKey foreignKey, EntityEntry aggregate) =>
+    // A row that left one parent for another points at the first by its original value and at the second by its current one.
+    private static bool PointsAt(EntityEntry child, IForeignKey foreignKey, EntityEntry parent) =>
+        (child.State != EntityState.Deleted && PointsAt(child, foreignKey, parent, original: false))
+        || (child.State is EntityState.Deleted or EntityState.Modified && PointsAt(child, foreignKey, parent, original: true));
+
+    private static bool PointsAt(EntityEntry child, IForeignKey foreignKey, EntityEntry parent, bool original) =>
         foreignKey.Properties.Zip(foreignKey.PrincipalKey.Properties).All(pair => Equals(
-            child.State == EntityState.Deleted ? child.Property(pair.First.Name).OriginalValue : child.Property(pair.First.Name).CurrentValue,
-            aggregate.Property(pair.Second.Name).CurrentValue));
+            original ? child.Property(pair.First.Name).OriginalValue : child.Property(pair.First.Name).CurrentValue,
+            parent.Property(pair.Second.Name).CurrentValue));
+
+    // A value object a child owns is an entry of its own: replacing it can leave the child's entry unchanged. Owners are found by key, since a save may track thousands of rows.
+    private sealed class OwnerLookup(List<EntityEntry> tracked)
+    {
+        private readonly Dictionary<IKey, Dictionary<object, EntityEntry>> _byKey = [];
+
+        public IEnumerable<EntityEntry> WithOwners(EntityEntry entry)
+        {
+            yield return entry;
+            while (entry.Metadata.FindOwnership() is { } ownership && Owner(entry, ownership) is { } owner)
+            {
+                yield return owner;
+                entry = owner;
+            }
+        }
+
+        private EntityEntry? Owner(EntityEntry owned, IForeignKey ownership)
+        {
+            if (ownership.Properties.Count != 1)
+                return tracked.FirstOrDefault(candidate => ownership.PrincipalEntityType.IsAssignableFrom(candidate.Metadata) && PointsAt(owned, ownership, candidate));
+
+            var key = ownership.PrincipalKey;
+            if (!_byKey.TryGetValue(key, out var entries))
+            {
+                entries = [];
+                foreach (var candidate in tracked.Where(candidate => key.DeclaringEntityType.IsAssignableFrom(candidate.Metadata)))
+                {
+                    if (candidate.Property(key.Properties[0].Name).CurrentValue is { } value)
+                        entries.TryAdd(value, candidate);
+                }
+
+                _byKey[key] = entries;
+            }
+
+            var points = owned.State == EntityState.Deleted ? owned.Property(ownership.Properties[0].Name).OriginalValue : owned.Property(ownership.Properties[0].Name).CurrentValue;
+            return points is not null && entries.TryGetValue(points, out var owner) && ownership.PrincipalEntityType.IsAssignableFrom(owner.Metadata) ? owner : null;
+        }
+    }
 
     private static void StampAuditColumns(DbContext context, DateTimeOffset now)
     {
