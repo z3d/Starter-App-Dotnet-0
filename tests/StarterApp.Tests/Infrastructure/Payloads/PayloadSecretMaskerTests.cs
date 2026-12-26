@@ -74,6 +74,15 @@ public class PayloadSecretMaskerTests
     [InlineData("account 123456782 is his tax file number")]
     [InlineData("for his account, TFN 123456782")]
     [InlineData("reads 123456782.")]
+    [InlineData("Customer gave 123 456 782")]
+    [InlineData("the account holder gave 123 456 782")]
+    [InlineData("123.456.782")]
+    [InlineData("[123456782]")]
+    [InlineData("""{"seen":[123456782,"123 456 782"]}""")]
+    [InlineData("""["TFN",123456789]""")]
+    [InlineData("""{"label":"Customer's TFN","reference":"123456782"}""")]
+    [InlineData("gave １２３ ４５６ ７８２")]
+    [InlineData("ＴＦＮ：１２３４５６７８２")]
     public void MaskPayload_MasksATaxNumber_ByItsNameItsWordsOrItsCheckDigit(string payload)
     {
         var masked = PayloadSecretMasker.MaskPayload(payload);
@@ -94,6 +103,11 @@ public class PayloadSecretMaskerTests
     [InlineData("receipt 123456783 and 1234567820 posted, $123456782.50")]
     [InlineData("account 123456782, receipt no. 123456782, ref: 123456782")]
     [InlineData("Transfer to 123456782 RENT")]
+    [InlineData("Account: 062000 123456782")]
+    [InlineData("""{"accounts":[123456782,"123456782"]}""")]
+    [InlineData("""{"label":"no TFN","accountNumber":"123456782"}""")]
+    [InlineData("Ｒｅｆ １２３４５６７８２ paid")]
+    [InlineData("10.123.456.782 answered")]
     [InlineData("123456782 (her account)")]
     [InlineData("""{"accountId":123456782,"count":123456782,"total":123456782}""")]
     [InlineData("sums of 123,456,782 and $123456782")]
