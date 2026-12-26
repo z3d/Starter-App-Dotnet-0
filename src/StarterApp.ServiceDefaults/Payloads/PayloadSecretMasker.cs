@@ -57,6 +57,9 @@ public static partial class PayloadSecretMasker
     public static bool IsTaxNumberName(string name)
     {
         var normalized = Normalize(name);
+        // What says that it is masked already, and the id of a business for the tax on sales, which is printed on its invoices.
+        if (normalized.StartsWith("masked", StringComparison.Ordinal) || normalized.EndsWith("masked", StringComparison.Ordinal) || normalized.EndsWith("salestaxid", StringComparison.Ordinal))
+            return false;
         return TaxNumberNames.Contains(normalized)
             || TaxNumberNameParts.Any(part => normalized.EndsWith(part, StringComparison.Ordinal) || normalized.EndsWith(part + "field", StringComparison.Ordinal))
             || TaxNumberNameEndings.Any(ending => normalized.EndsWith(ending, StringComparison.Ordinal));
@@ -178,6 +181,14 @@ public static partial class PayloadSecretMasker
     };
 
     private static bool IsATaxWord(JsonNode? value) => value is JsonValue word && word.TryGetValue<string>(out var said) && said.Length <= LongestLabel && TaxWordAlone.IsMatch(said) && !Denied.IsMatch(said);
+
+    // A number that stands alone under a name, as in a log's property.
+    public static bool IsATaxNumber(string name, string number)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(number);
+        return IsTaxNumberName(name) || IsABareTaxNumber(number, name, isAboutATaxNumber: false);
+    }
 
     private static bool IsABareTaxNumber(string number, string name, bool isAboutATaxNumber)
     {
@@ -347,7 +358,7 @@ public static partial class PayloadSecretMasker
     private const string OtherNumberWords = @"(?:accounts?|acct|a/c|acc|BSB|receipts?|rcpt|ref(?:erence)?s?|invoices?|inv|orders?|payments?|paid|pay|transfers?|tfr|trf|deposits?|withdrawals?|transactions?|txn|direct\s+(?:debit|credit)|BPAY|billers?|CRN|PayIDs?|journals?|batch|cheques?|phone|telephone|tel|mobile|mob|fax|ABN|ACN|policy|claim|case|complaint|licen[cs]e|passport|serial|tracking|parcel|ticket|booking|loan|agreement|contract|quote)";
 
     private const string Joining = @"[\s.,:;#=/\-(]+";
-    private const string JoiningWord = "(?:nos?|num|numbers?|id|is|was|to|from|into|of|for|via|ending)";
+    private const string JoiningWord = "(?:nos?|num|numbers?|id|is|was|to|from|into|via|ending)";
 
     // Right beside the number, with only what joins a name to its number between: "account no. ", "Transfer to ", "Account: 062000 ". "The account holder gave" is not beside it. Or as the name of a value in a query string: accountNumber=.
     private static readonly Regex OtherNumberBefore = new("(?:^|[^A-Za-z])" + OtherNumberWords + "(?:(?:" + Joining + "(?:" + JoiningWord + Joining + ")*" + JoiningWord + @"?)?(?:[0-9]{3}-?[0-9]{3}[ ,/]+)?|[A-Za-z_]{0,20}""?[=:][\s""]{0,2})$", Linear);

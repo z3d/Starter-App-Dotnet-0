@@ -1,3 +1,4 @@
+using System.Globalization;
 using Serilog.Core;
 
 namespace StarterApp.Tests.Infrastructure.Logging;
@@ -50,6 +51,55 @@ public class SensitiveLogMaskingTests
         var rendered = Assert.Single(events).RenderMessage();
         Assert.Contains("12345", rendered);
         Assert.Contains("Shipped", rendered);
+    }
+
+    [Fact]
+    public void ATaxNumberLoggedAsANumber_OrKnownOnlyByItsName_IsMasked()
+    {
+        var rendered = Rendered(logger =>
+        {
+            logger.Information("Kept {TaxFileNumber}", 123456782);
+            logger.Information("Kept {TaxFileNumber}", 87654321L);
+            logger.Information("Kept {Reading}", 123456782);
+            logger.Information("Kept {SocialSecurityNumber} and {Nino}", "078-05-1120", "QQ123456C");
+            logger.Information("Refused SSN {Number}", 78051120);
+            logger.Information("Kept {@Holder}", new { Name = "Ada", TaxIdentificationNumber = "078-05-1120", Others = new[] { new { Tfn = 123456782 } } });
+        });
+
+        Assert.DoesNotMatch("123456782|87654321|078-05-1120|QQ123456C|78051120", rendered);
+        Assert.Contains("Ada", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANumberThatIsNoTaxNumber_IsLeft()
+    {
+        var rendered = Rendered(logger => logger.Information("{TaxFileNumberGiven} {CustomerId} {AccountNumber} {Count} {MaskedTaxFileNumber}", true, 123456782, 123456782, 123456782, "ends 782"));
+
+        Assert.Equal("True 123456782 123456782 123456782 \"ends 782\"", rendered.Trim());
+    }
+
+    [Fact]
+    public void ATaxNumberInTheTextOfAnException_IsMasked_AndTheRestIsKept()
+    {
+        var events = new List<LogEvent>();
+        using (var logger = BuildApiLogger(events))
+        {
+            logger.Error(new InvalidOperationException("Refused TFN 123 456 782", new ArgumentException("social security number 078-05-1120 is not theirs")), "Failed");
+            logger.Error(new InvalidOperationException("Nothing in this one"), "Failed");
+        }
+
+        var masked = events[0].Exception!;
+        Assert.DoesNotMatch("123 ?456 ?782|078-05-1120", masked + masked.Message);
+        Assert.Matches("InvalidOperationException.*ArgumentException.*is not theirs", masked.ToString().ReplaceLineEndings(" "));
+        Assert.IsType<InvalidOperationException>(events[1].Exception);
+    }
+
+    private static string Rendered(Action<Logger> log)
+    {
+        var events = new List<LogEvent>();
+        using (var logger = BuildApiLogger(events))
+            log(logger);
+        return string.Join('\n', events.Select(entry => entry.RenderMessage(CultureInfo.InvariantCulture)));
     }
 
     internal static Logger BuildApiLogger(List<LogEvent> events)

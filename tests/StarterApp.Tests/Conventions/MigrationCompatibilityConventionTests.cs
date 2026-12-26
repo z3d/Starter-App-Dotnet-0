@@ -19,7 +19,7 @@ public class MigrationCompatibilityConventionTests
     private static readonly Regex RowSecurityOn = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s[^;]*?\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
     private static readonly Regex AddedColumn = new(@"\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?!CONSTRAINT\b)(?<definition>[^,;]+)", RegexOptions.IgnoreCase);
     // A function's body runs when something calls it, not when the migration creates it; a DO block's runs now and is still checked.
-    private static readonly Regex FunctionBody = new(@"(?<=\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\b[^$]*?)\bAS\s+(?<tag>\$\w*\$)[\s\S]*?\k<tag>", RegexOptions.IgnoreCase);
+    private static readonly Regex FunctionBody = new(@"(?<=\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\b[^$]*?)\bAS\s+(?<tag>\$\w*\$)[\s\S]*?\k<tag>", RegexOptions.IgnoreCase);
 
     private static readonly (Regex Pattern, string Statement)[] Forbidden =
     [
@@ -410,11 +410,11 @@ public class MigrationCompatibilityConventionTests
         FunctionBody.Replace(WithoutComments(sql).Replace("\"", ""), "AS '' ");
 
     // A semicolon inside a string literal is text too: split on it and what follows the literal loses its ALTER TABLE.
-    private static IEnumerable<string> Statements(string sql) =>
+    internal static IEnumerable<string> Statements(string sql) =>
         Regex.Matches(sql, @"(?:'(?:[^']|'')*'|[^;'])+|'").Select(match => match.Value);
 
     // A comment marker inside a string literal is text, so literals are matched first and kept.
-    private static string WithoutComments(string sql) =>
+    internal static string WithoutComments(string sql) =>
         Regex.Replace(sql, @"'(?:[^']|'')*'|--[^\r\n]*|/\*[\s\S]*?\*/", match => match.Value[0] == '\'' ? match.Value : "");
 
     private static bool ReferencesAnotherTable(string action) =>

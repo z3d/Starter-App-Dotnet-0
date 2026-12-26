@@ -91,7 +91,7 @@ public sealed class EnumNamesMiddleware(RequestDelegate next)
     }
 
     // The binder transcodes a body that is not UTF-8, so the check reads it the same way.
-    private static async Task<JsonDocument> ParseAsync(HttpRequest request, CancellationToken cancellationToken)
+    internal static async Task<JsonDocument> ParseAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         var charset = request.GetTypedHeaders().ContentType?.Charset.Value?.Trim('"');
         if (string.IsNullOrEmpty(charset) || Encoding.GetEncoding(charset) is not { CodePage: not 65001 } encoding)

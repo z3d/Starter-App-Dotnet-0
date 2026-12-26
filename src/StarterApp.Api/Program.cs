@@ -57,6 +57,7 @@ try
     app.UseExceptionHandling();
     app.UseSecurityHeaders();
     app.UseMiddleware<ClientBuildMiddleware>();
+    app.UseMiddleware<DoneBeforeMiddleware>();
     app.UseHttpsRedirection();
     app.UseWebApp();
     app.UseCors();
@@ -65,6 +66,7 @@ try
     app.UseJwtIdentity();
     app.UseRateLimiter();
     app.UseMiddleware<EnumNamesMiddleware>();
+    app.UseMiddleware<MaskedValuesMiddleware>();
 
     app.MapApiEndpoints();
 

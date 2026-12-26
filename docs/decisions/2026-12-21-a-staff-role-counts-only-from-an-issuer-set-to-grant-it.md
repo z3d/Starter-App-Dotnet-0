@@ -1,7 +1,7 @@
 # A staff role counts only from an issuer set to grant it
 
 - **Date:** 2026-12-21
-- **Decided by:** the owner, 19 and 21 December 2026 (flock-status `docs/DECISIONS.md`): "Staff roles from a second issuer are filtered the same way as scopes: a role counts only from an issuer set to grant it", and that the starter carries roles so products take them by merge; which roles the template counts as staff roles was chosen by the agent that built it and is the owner's to confirm
+- **Decided by:** the owner, 19 and 21 December 2026: "Staff roles from a second issuer are filtered the same way as scopes: a role counts only from an issuer set to grant it", and that the starter carries roles so products take them by merge; which roles the template counts as staff roles was chosen by the agent that built it and is the owner's to confirm
 - **Status:** Accepted
 
 The template now reads roles. Each issuer names the claims its roles are in, `Identity:Issuers:<name>:RoleClaims` (`roles` unless set; space-separated, repeated or a JSON array, as scopes are). `JwtIdentityMiddleware` puts them on `ICurrentUser.Roles`, `GET /api/auth/session` returns them as `roles`, and a route requires one with `RequireRole(...)`: any one of the roles named in a call admits the caller, every call must be met, and a caller with none gets 403 `insufficient_scope`.
