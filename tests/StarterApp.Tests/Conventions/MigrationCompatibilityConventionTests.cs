@@ -11,6 +11,8 @@ public class MigrationCompatibilityConventionTests
     private static readonly Regex Completes = new(@"^\s*--\s*completes:\s*(?<script>\d{4}_Expand_[A-Za-z0-9]+\.sql)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
     private static readonly Regex CreatedTable = new(@"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex AddedConstraint = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s+ADD\s+CONSTRAINT\s+\w+\s+(?<kind>UNIQUE|CHECK|PRIMARY\s+KEY)", RegexOptions.IgnoreCase);
+    // The previous build writes only an enum's names, so a column held to a list of names, its old rows not read, is the one check it survives.
+    private static readonly Regex NamesCheck = new(@"\GALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?[\w.]+\s+ADD\s+CONSTRAINT\s+\w+\s+CHECK\s*\(\s*\w+\s+IN\s*\(\s*'\w+'(?:\s*,\s*'\w+')*\s*\)\s*\)\s*NOT\s+VALID\s*(?:;|$)", RegexOptions.IgnoreCase);
     private static readonly Regex UniqueIndex = new(@"\bCREATE\s+UNIQUE\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?\w+\s+ON\s+(?<table>[\w.]+)", RegexOptions.IgnoreCase);
     private static readonly Regex RowSecurityOn = new(@"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?<table>[\w.]+)\s[^;]*?\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY", RegexOptions.IgnoreCase);
     private static readonly Regex AddedColumn = new(@"\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?!CONSTRAINT\b)(?<definition>[^,;]+)", RegexOptions.IgnoreCase);
@@ -95,6 +97,9 @@ public class MigrationCompatibilityConventionTests
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE customers ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;", "row-level security")]
     [InlineData("ALTER TABLE ONLY customers FORCE ROW LEVEL SECURITY;", "row-level security")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company'));", "CHECK")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person') AND phone <> '') NOT VALID;", "CHECK")]
+    [InlineData("ALTER TABLE customers ADD CONSTRAINT ck_customers_phone CHECK (phone <> '') NOT VALID;", "CHECK")]
     public void AnExpandScript_RefusesWhatThePreviousBuildCannotSurvive(string sql, string expected)
     {
         var failures = Check("Expand", sql, _ => true);
@@ -118,6 +123,7 @@ public class MigrationCompatibilityConventionTests
     [InlineData("CREATE OR REPLACE FUNCTION s.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM s.t; RETURN NULL; END $$;")]
     [InlineData("CREATE TABLE invoices (tenant_id varchar(100) NOT NULL);\nALTER TABLE invoices ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;")]
     [InlineData("CREATE POLICY tenant_isolation_customers ON customers USING (tenant_id = 'a') WITH CHECK (tenant_id = 'a');")]
+    [InlineData("ALTER TABLE customers DROP CONSTRAINT ck_customers_kind;\nALTER TABLE customers ADD CONSTRAINT ck_customers_kind CHECK (kind IN ('Person', 'Company')) NOT VALID;")]
     public void AnExpandScript_AllowsWhatThePreviousBuildSurvives(string sql)
     {
         Assert.Empty(Check("Expand", sql, _ => true));
@@ -467,7 +473,7 @@ public class MigrationCompatibilityConventionTests
             .Select(definition => $"ADD COLUMN {definition} is NOT NULL without DEFAULT, so the previous build's inserts fail."));
 
         failures.AddRange(AddedConstraint.Matches(body)
-            .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()))
+            .Where(match => !created.Contains(match.Groups["table"].Value.ToLowerInvariant()) && !NamesCheck.IsMatch(body, match.Index))
             .Select(match => $"a new {match.Groups["kind"].Value.ToUpperInvariant()} constraint on {match.Groups["table"].Value}, which the previous build still writes."));
 
         failures.AddRange(RowSecurityOn.Matches(body)
