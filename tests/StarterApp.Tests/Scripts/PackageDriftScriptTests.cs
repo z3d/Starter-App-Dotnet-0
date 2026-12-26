@@ -98,6 +98,21 @@ public sealed class PackageDriftScriptTests : IDisposable
         Assert.True(result.ExitCode == 0, result.Output + result.Error);
     }
 
+    [Fact]
+    public void APackageNuGetGivesNoVersionFor_IsNamedOnce_AndTheRestAreStillChecked()
+    {
+        const string none = """{"id":"Pinned.Behind","resolvedVersion":"1.0.0","latestVersion":"Not found at the sources"}""";
+        WriteAnswer("minor", none);
+        WriteAnswer("major", none + "," + """{"id":"Pinned.OldMajor","resolvedVersion":"2.0.0","latestVersion":"4.0.0"}""");
+
+        var result = Run();
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(2, result.Output.Split("Pinned.Behind: NuGet gave no version for it").Length);
+        Assert.DoesNotContain("is behind", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Pinned.OldMajor: 2.0.0 has a new major out, 4.0.0", result.Output, StringComparison.Ordinal);
+    }
+
     private string Answer(string name) => Path.Combine(_root, $"{name}.json");
 
     private void WriteAnswer(string name, string transitivePackages) =>
