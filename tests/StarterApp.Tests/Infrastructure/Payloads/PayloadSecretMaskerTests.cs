@@ -315,6 +315,20 @@ public class PayloadSecretMaskerTests
         Assert.True(PayloadSecretMasker.TryMaskPayload($"[{string.Join(',', Enumerable.Repeat("\"{name}\"", 5000))}]", out _));
     }
 
+    // The capture stops at a number of characters, and may stop between the two halves of one.
+    [Theory]
+    [InlineData("{\"orderId\":7,\"note\":\"cut in a face \uD83D")]
+    [InlineData("\uDE00")]
+    public async Task HalfACharacter_CostsNoRecord(string body)
+    {
+        var store = new InMemoryPayloadArchiveStore();
+        var options = Microsoft.Extensions.Options.Options.Create(new PayloadCaptureOptions());
+        var sink = new PayloadCaptureSink(store, new JsonPayloadRedactor(options), TimeProvider.System, options, NullLogger<PayloadCaptureSink>.Instance);
+
+        foreach (var isCut in new[] { false, true })
+            Assert.NotNull(await sink.CaptureAsync(new PayloadCaptureRequest { Channel = "http", Operation = "POST /api/v1/orders", ContentType = "application/json", Payload = body, PayloadTruncated = isCut }, CancellationToken.None));
+    }
+
     [Fact]
     public async Task ABodyThatCannotBeRead_IsArchivedAsLeftOut_AndTheRequestGoesOn()
     {

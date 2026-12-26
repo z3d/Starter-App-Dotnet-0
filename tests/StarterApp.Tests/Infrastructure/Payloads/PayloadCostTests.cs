@@ -10,9 +10,12 @@ namespace StarterApp.Tests.Infrastructure.Payloads;
 public class PayloadCostTests
 {
     private const string InAProcessOfItsOwn = "PAYLOAD_COST_SEED";
+
+    // Set, every unit, pair and mixture is read in all eight shapes: some ten minutes. All passed on 26 December 2026.
+    private const string EveryShape = "PAYLOAD_COST_EVERY_SHAPE";
     private const int Megabyte = 1 << 20;
 
-    // Of a pair this much, so that all of them are tried in half a minute; as many as the seed picks are tried at a megabyte.
+    // Of a pair this much, so that all of them are tried; as many as the seed picks are tried at a megabyte.
     private const int OfAPair = 1 << 15;
     private const int PairsAtAMegabyte = 60;
     private const int Mixtures = 40;
@@ -71,37 +74,43 @@ public class PayloadCostTests
     {
         var dear = new List<string>();
         foreach (var unit in Units)
-            foreach (var body in Shapes([unit], Megabyte))
-            {
+        {
+            var shapes = Some(Shapes([unit], Megabyte), 3);
+            foreach (var body in shapes)
                 Read(body, unit, dear);
+            foreach (var body in Some(shapes, 1))
                 await CaptureAsync(body, unit, dear);
-            }
+        }
 
         foreach (var one in Units)
             foreach (var other in Units)
-                foreach (var body in Shapes([one, other], OfAPair))
+                foreach (var body in Some(Shapes([one, other], OfAPair), 1))
                     Read(body, one + other, dear);
 
         for (var pair = 0; pair < PairsAtAMegabyte; pair++)
         {
             string[] units = [random.GetItems(Units, 1)[0], random.GetItems(Units, 1)[0]];
-            foreach (var body in Shapes(units, Megabyte))
+            foreach (var body in Some(Shapes(units, Megabyte), 1))
                 Read(body, string.Concat(units), dear);
         }
 
         for (var mixture = 0; mixture < Mixtures; mixture++)
         {
             var units = random.GetItems(random.GetItems(Units, random.Next(3, 12)), 4096);
-            foreach (var body in Shapes(units, Megabyte))
+            foreach (var body in Some(Shapes(units, Megabyte), 1))
                 Read(body, $"mixture {mixture}: {string.Join('|', units.Distinct())}", dear);
         }
+
+        // The first shape is the body as it is, and is always among them; the seed picks the others.
+        List<string> Some(IReadOnlyList<string> bodies, int others) =>
+            Environment.GetEnvironmentVariable(EveryShape) is not null ? [.. bodies] : [bodies[0], .. random.GetItems([.. bodies.Skip(1).DefaultIfEmpty(bodies[0])], others)];
 
         Assert.True(dear.Count == 0, $"{dear.Count} cost too much:\n{string.Join('\n', dear.Take(20))}");
     }
 #pragma warning restore CA5394
 
     // Alone; as a list and as an object, where the units make one; in a string of a body; behind a secret with no end; in as many strings of strings as fit; and after marks and nesting.
-    private static IEnumerable<string> Shapes(string[] units, int size)
+    private static List<string> Shapes(string[] units, int size)
     {
         var text = new System.Text.StringBuilder(size);
         for (var index = 0; text.Length < size; index++)
@@ -109,17 +118,20 @@ public class PayloadCostTests
         var whole = text.ToString();
         // The serialiser refuses half a surrogate pair.
         var writable = System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(whole));
-        yield return whole;
-        yield return $"[{whole}0]";
-        yield return $"{{{whole}\"z\":0}}";
-        yield return JsonSerializer.Serialize(new { note = writable }, Plainly)[..size];
-        yield return JsonSerializer.Serialize(new { note = writable[..(size / 8)] });
-        yield return "{\"token\":{" + whole;
         var nested = writable[..(size / 64)];
         for (var strings = 0; strings < 12 && nested.Length < size / 2; strings++)
             nested = JsonSerializer.Serialize(new { note = nested }, Plainly);
-        yield return nested;
-        yield return new string('[', 60) + whole;
+        return
+        [
+            whole,
+            $"[{whole}0]",
+            $"{{{whole}\"z\":0}}",
+            JsonSerializer.Serialize(new { note = writable }, Plainly)[..size],
+            JsonSerializer.Serialize(new { note = writable[..(size / 8)] }),
+            "{\"token\":{" + whole,
+            nested,
+            new string('[', 60) + whole,
+        ];
     }
 
     private static readonly JsonSerializerOptions Plainly = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

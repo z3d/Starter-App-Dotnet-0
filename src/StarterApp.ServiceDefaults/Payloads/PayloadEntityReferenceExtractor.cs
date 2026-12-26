@@ -77,7 +77,8 @@ public static partial class PayloadEntityReferenceExtractor
 
         try
         {
-            using var document = JsonDocument.Parse(payload);
+            // As bytes: a text with half a surrogate pair, where the capture cut one, is refused as text and the whole record with it.
+            using var document = JsonDocument.Parse(System.Text.Encoding.UTF8.GetBytes(payload));
             AddJsonElementReferences(document.RootElement, contextEntityType, sensitiveTokens, references);
         }
         catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
