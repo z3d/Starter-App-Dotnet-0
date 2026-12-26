@@ -162,16 +162,45 @@ public class PayloadSecretMaskerTests
         Assert.DoesNotContain(store.Lines.Values.SelectMany(lines => lines), line => line.Contains("S3CRET-VALUE", StringComparison.Ordinal));
     }
 
-    // What cannot be read cannot be masked: half a surrogate pair, a name given twice, and one nested deeper than anything here is read.
+    // Half a surrogate pair and a name given twice are read past: only what is private goes, and the rest keeps its bytes.
     [Theory]
-    [InlineData("{\"note\":\"\\ud800\",\"password\":\"hunter2\"}")]
-    [InlineData("{\"\\ud800\":1,\"password\":\"hunter2\"}")]
-    [InlineData("{\"a\":1,\"a\":2,\"password\":{\"value\":\"hunter2\"}}")]
-    public void ABodyThatCannotBeRead_IsLeftOutWhole_AndNeverThrows(string payload)
+    [InlineData("{\"note\":\"\\ud800\",\"password\":\"hunter2\"}", "{\"note\":\"\\ud800\",\"password\":\"***SECRET***\"}")]
+    [InlineData("{\"\\ud800\":1,\"password\":\"hunter2\"}", "{\"\\ud800\":1,\"password\":\"***SECRET***\"}")]
+    [InlineData("{\"a\":1,\"a\":2,\"password\":{\"value\":\"hunter2\"}}", "{\"a\":1,\"a\":2,\"password\":\"***SECRET***\"}")]
+    [InlineData("{ \"n\" : 1.0,\n\t\"password\" : \"hunter2\" }", "{ \"n\" : 1.0,\n\t\"password\" : \"***SECRET***\" }")]
+    public void ABodyWithOddJson_LosesOnlyWhatIsPrivate(string payload, string kept)
     {
-        Assert.False(PayloadSecretMasker.TryMaskPayload(payload, out var masked));
-        Assert.Equal(PayloadSecretMasker.LeftOut, masked);
-        Assert.Equal(PayloadSecretMasker.LeftOut, PayloadSecretMasker.MaskPayload(payload));
+        Assert.True(PayloadSecretMasker.TryMaskPayload(payload, out var masked, out var leftOut));
+        Assert.Equal(kept, masked);
+        Assert.Null(leftOut);
+    }
+
+    // A secret's name before a list or an object with no end takes the rest with it, and the record says so.
+    [Theory]
+    [InlineData("{\"token\": {\"a\":1, \"note\":\"kept?\"", "{\"token\": \"***SECRET***\"")]
+    [InlineData("\"token\": { and then a page of words", "\"token\": \"***SECRET***\"")]
+    [InlineData("data: {\"tfns\":[\"123456782\", \"note\"", "data: {\"tfns\":\"***TAXNUM***\"")]
+    public void ASecretWithNoEnd_MasksTheRest_AndSaysSo(string payload, string kept)
+    {
+        Assert.True(PayloadSecretMasker.TryMaskPayload(payload, out var masked, out var leftOut));
+        Assert.Equal((kept, PayloadSecretMasker.RestMasked), (masked, leftOut));
+    }
+
+    // Each was let through by the reading before this one: the serialiser's own escapes, in a string of a string.
+    [Theory]
+    [InlineData("password=S3CRET-VALUE")]
+    [InlineData("{\"pin\":\"S3CRET-VALUE\"}")]
+    [InlineData("4111111111111111")]
+    [InlineData("876543210")]
+    public void AStringInAStringInAString_IsRead(string text)
+    {
+        var body = text;
+        for (var strings = 1; strings <= 3; strings++)
+        {
+            body = JsonSerializer.Serialize(body);
+            Assert.DoesNotMatch("S3CRET-V|41111111|87654", PayloadSecretMasker.MaskPayload(body));
+            Assert.DoesNotMatch("S3CRET-V|41111111|87654", PayloadSecretMasker.MaskPayload(JsonSerializer.Serialize(new { body })));
+        }
     }
 
     // JSON the capture cut at its size limit is read as far as a reader gets, and the value it was in is dropped whole.
@@ -179,7 +208,7 @@ public class PayloadSecretMaskerTests
     [InlineData("{\"note\":\"kept\",\"password\":\"hunt", "{\"note\":\"kept\"")]
     [InlineData("{\"note\":\"kept\",\"taxFileNumber\":\"QQ 12 34", "{\"note\":\"kept\"")]
     [InlineData("{\"note\":\"kept\",\"taxFileNumber\":12345678", "{\"note\":\"kept\"")]
-    [InlineData("{\"pass\\u0077ord\":\"hunter2\",\"note\":\"cut sho", "{\"password\":\"***SECRET***\"")]
+    [InlineData("{\"pass\\u0077ord\":\"hunter2\",\"note\":\"cut sho", "{\"pass\\u0077ord\":\"***SECRET***\"")]
     [InlineData("{\"password\":{\"value\":\"hunter2\"},\"rest\":\"cut sho", "{\"password\":\"***SECRET***\"")]
     [InlineData("{\"list\":[{\"password\":\"hunter2\",\"a\":1},{\"password\":\"hun", "{\"list\":[{\"password\":\"***SECRET***\",\"a\":1},{")]
     [InlineData("{\"tfns\":[\"078-05-1120\",\"078-05", "{\"tfns\":\"***TAXNUM***\"")]
@@ -247,12 +276,14 @@ public class PayloadSecretMaskerTests
     [InlineData("event: made\ndata:")]
     [InlineData("root string")]
     [InlineData("root string in a root string")]
+    [InlineData("root string as the serialiser writes it")]
+    [InlineData("root string as the serialiser writes it, in a root string")]
     public void ABodyCutAnywhere_ShowsNoPartOfASecret(string before)
     {
         const string json = "{\"note\":\"a\",\"password\":\"hunter2\",\"in\":\"{\\\"secret\\\":\\\"hun\\\\\\\"ter2\\\"}\",\"taxFileNumber\":\"QQ123456C\",\"people\":[{\"pass\\u0077ord\":[\"hunter2\"],\"ssn\":78051120}],\"api_key\": {\"v\":\"hunter2\"}}";
-        var body = before.StartsWith("root", StringComparison.Ordinal) ? JsonSerializer.Serialize(json, Plainly) : before + json;
+        var body = before.StartsWith("root", StringComparison.Ordinal) ? JsonSerializer.Serialize(json, before.Contains("serialiser", StringComparison.Ordinal) ? null : Plainly) : before + json;
         if (before.EndsWith("in a root string", StringComparison.Ordinal))
-            body = JsonSerializer.Serialize(body, Plainly);
+            body = JsonSerializer.Serialize(body, before.Contains("serialiser", StringComparison.Ordinal) ? null : Plainly);
 
         for (var length = 1; length <= body.Length; length++)
             foreach (var isCut in new[] { true, false })
@@ -291,7 +322,7 @@ public class PayloadSecretMaskerTests
         var options = Microsoft.Extensions.Options.Options.Create(new PayloadCaptureOptions());
         var sink = new PayloadCaptureSink(store, new JsonPayloadRedactor(options), TimeProvider.System, options, NullLogger<PayloadCaptureSink>.Instance);
 
-        var record = await sink.CaptureAsync(new PayloadCaptureRequest { Channel = "http", Operation = "POST /api/v1/orders", ContentType = "application/json", Payload = "{\"note\":\"\\ud800\",\"password\":\"hunter2\"}" }, CancellationToken.None);
+        var record = await sink.CaptureAsync(new PayloadCaptureRequest { Channel = "http", Operation = "POST /api/v1/orders", ContentType = "application/json", Payload = new string('[', 65) + "{\"password\":\"hunter2\"}" }, CancellationToken.None);
 
         Assert.Equal((PayloadSecretMasker.LeftOut, PayloadSecretMasker.LeftOut), (record!.Payload, record.PayloadSkipReason));
         Assert.DoesNotContain(store.Lines.Values.SelectMany(lines => lines), line => line.Contains("hunter2", StringComparison.Ordinal));
