@@ -12,19 +12,22 @@ public sealed class PayloadCaptureMiddleware
     private readonly TimeProvider _timeProvider;
     private readonly PayloadCaptureOptions _options;
     private readonly ILogger<PayloadCaptureMiddleware> _logger;
+    private readonly PayloadMemoryBudget _budget;
 
     public PayloadCaptureMiddleware(
         RequestDelegate next,
         IPayloadCaptureSink payloadCaptureSink,
         TimeProvider timeProvider,
         IOptions<PayloadCaptureOptions> options,
-        ILogger<PayloadCaptureMiddleware> logger)
+        ILogger<PayloadCaptureMiddleware> logger,
+        PayloadMemoryBudget? budget = null)
     {
         _next = next;
         _payloadCaptureSink = payloadCaptureSink;
         _timeProvider = timeProvider;
         _options = options.Value;
         _logger = logger;
+        _budget = budget ?? PayloadMemoryBudget.Shared;
     }
 
     // Hardcoded on purpose. Only the probes and the web app's pages and files are skipped, and a setting would let a business route opt out of the audit trail.
@@ -142,7 +145,8 @@ public sealed class PayloadCaptureMiddleware
 
         context.Request.EnableBuffering();
 
-        var payload = await ReadStreamAsync(context.Request.Body, _options.MaxPayloadBytes, context.Request.ContentLength, context.RequestAborted);
+        using var reading = new Reading();
+        var payload = await ReadStreamAsync(context.Request.Body, _options.MaxPayloadBytes, context.Request.ContentLength, reading, context.RequestAborted);
         context.Request.Body.Position = 0;
 
         return await _payloadCaptureSink.CaptureAsync(new PayloadCaptureRequest
@@ -293,7 +297,15 @@ public sealed class PayloadCaptureMiddleware
             : $"Content type '{contentType}' is not configured for payload capture";
     }
 
-    private static async Task<LimitedPayload> ReadStreamAsync(Stream stream, int maxBytes, long? knownLengthBytes, CancellationToken cancellationToken)
+    // What a large body holds while it is read and while it waits.
+    private sealed class Reading : IDisposable
+    {
+        public IDisposable? Share { get; set; }
+
+        public void Dispose() => Share?.Dispose();
+    }
+
+    private async Task<LimitedPayload> ReadStreamAsync(Stream stream, int maxBytes, long? knownLengthBytes, Reading reading, CancellationToken cancellationToken)
     {
         if (!stream.CanRead)
             return new LimitedPayload(string.Empty, false, knownLengthBytes, 0);
@@ -311,6 +323,8 @@ public sealed class PayloadCaptureMiddleware
                 break;
 
             bytesRead += read;
+            if (bytesRead > PayloadMemoryBudget.Large)
+                reading.Share ??= _budget.TryRead((int)Math.Min(knownLengthBytes ?? maxBytes, maxBytes)) ?? throw new PayloadArchiveBusyException();
             var captureRemaining = maxBytes - captured.Length;
             if (captureRemaining > 0)
             {

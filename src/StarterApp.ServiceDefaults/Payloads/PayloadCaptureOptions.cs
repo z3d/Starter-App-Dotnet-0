@@ -49,9 +49,13 @@ public class PayloadCaptureOptions
     [Range(1, 104_857_600)]
     public int MaxPayloadBytes { get; set; } = 1_048_576;
 
-    // How long a large body waits for its turn to be masked. It is spent before the request starts, so keep it well under what a client waits for.
+    // The memory that all captures of a process may hold together, the background queue's beside it. Left out, it is a quarter of what the process may use.
+    [Range(16L << 20, 1L << 40)]
+    public long? MemoryBudgetBytes { get; set; }
+
+    // How long a request with a large body waits for room in that budget before it is refused. It is spent before the request starts, so keep it well under what a client waits for.
     [Range(1, 60)]
-    public int MaskingWaitSeconds { get; set; } = 10;
+    public int LargeBodyWaitSeconds { get; set; } = 10;
 
     // Without a cap, a body stuffed with different *Id properties would fan out without limit.
     [Range(1, 4096)]

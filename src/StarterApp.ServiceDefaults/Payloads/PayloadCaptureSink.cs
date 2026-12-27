@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,6 +12,11 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
 {
     private const string RedactedValue = "[REDACTED]";
 
+    private static readonly Meter Meter = new(PayloadCaptureBackgroundQueue.MeterName);
+    private static readonly Counter<long> Lost = Meter.CreateCounter<long>(
+        "starterapp.payload_capture.records_lost",
+        description: "Archive records that could not be written while what they are about went on (FailOpen), by channel and direction.");
+
     // A wait that somebody may ask about.
     private static readonly TimeSpan Noticed = TimeSpan.FromMilliseconds(100);
 
@@ -22,6 +28,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
     private readonly PayloadCaptureOptions _options;
     private readonly ILogger<PayloadCaptureSink> _logger;
     private readonly PayloadCaptureBackgroundQueue? _backgroundQueue;
+    private readonly PayloadMemoryBudget _budget;
 
     public PayloadCaptureSink(
         IPayloadArchiveStore store,
@@ -29,7 +36,8 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
         TimeProvider timeProvider,
         IOptions<PayloadCaptureOptions> options,
         ILogger<PayloadCaptureSink> logger,
-        PayloadCaptureBackgroundQueue? backgroundQueue = null)
+        PayloadCaptureBackgroundQueue? backgroundQueue = null,
+        PayloadMemoryBudget? budget = null)
     {
         _store = store;
         _redactor = redactor;
@@ -37,6 +45,7 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
         _options = options.Value;
         _logger = logger;
         _backgroundQueue = backgroundQueue;
+        _budget = budget ?? PayloadMemoryBudget.Shared;
     }
 
     public async Task<PayloadCaptureRecord?> CaptureAsync(PayloadCaptureRequest request, CancellationToken cancellationToken)
@@ -63,7 +72,35 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             return null;
         }
 
-        request = await MaskSecretsAsync(request, cancellationToken);
+        // Held until the line is in the archive: what masking a body takes is less than what writing it takes.
+        var (room, waited) = await RoomForAsync(request, cancellationToken);
+        using (room)
+            return await CaptureInItsRoomAsync(request, waited, cancellationToken);
+    }
+
+    // A store that is down, or anything else that goes wrong here: the channel's setting decides (FailureModeFor), and a record that is lost is counted and said in words that an alert looks for (docs/runbooks/scheduled-jobs.md, Alert rules).
+    private async Task<PayloadCaptureRecord?> CaptureInItsRoomAsync(PayloadCaptureRequest request, TimeSpan waited, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await CaptureAsync(request, waited, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && _options.FailureModeFor(request.Channel) == PayloadCaptureFailureMode.FailOpen)
+        {
+            Lost.Add(1, new KeyValuePair<string, object?>("channel", request.Channel), new KeyValuePair<string, object?>("direction", request.Direction));
+            _logger.LogError(ex,
+                "Payload record lost: capture failed for {Direction} {Channel} {Operation} with correlation {CorrelationId}; continuing because FailureMode is FailOpen",
+                request.Direction,
+                request.Channel,
+                OneLine(PayloadSecretMasker.MaskAddress(request.Operation)),
+                CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate()));
+            return null;
+        }
+    }
+
+    private async Task<PayloadCaptureRecord> CaptureAsync(PayloadCaptureRequest request, TimeSpan waited, CancellationToken cancellationToken)
+    {
+        request = MaskSecrets(request, waited);
         var timestampUtc = (request.TimestampUtc ?? _timeProvider.GetUtcNow()).ToUniversalTime();
         var correlationId = CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate());
         var archiveBlobName = PayloadBlobNaming.BuildArchiveBlobName(timestampUtc, correlationId, _options.ArchivePrefix);
@@ -100,46 +137,33 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             EntityReferences = entityReferences.ToList()
         };
 
-        try
-        {
-            // The durable record. This is the one write the channel's fail-open or fail-closed setting applies to.
-            var line = JsonSerializer.Serialize(record, SerializerOptions);
-            await _store.AppendLineAsync(archiveBlobName, line, cancellationToken);
+        // The durable record. This is the one write the channel's fail-open or fail-closed setting applies to.
+        var line = JsonSerializer.Serialize(record, SerializerOptions);
+        await _store.AppendLineAsync(archiveBlobName, line, cancellationToken);
 
-            // Best effort. This is the busiest write in the system, and it must never fail a request or pause the outbox, even when the channel is FailClosed.
-            if (_backgroundQueue is null)
-                await AppendAuditBestEffortAsync(auditBlobName, line, request, cancellationToken);
-            else
-                _backgroundQueue.TryEnqueue(auditBlobName, line);
+        // Best effort. This is the busiest write in the system, and it must never fail a request or pause the outbox, even when the channel is FailClosed.
+        if (_backgroundQueue is null)
+            await AppendAuditBestEffortAsync(auditBlobName, line, request, cancellationToken);
+        else
+            _backgroundQueue.TryEnqueue(auditBlobName, line);
 
-            var entityIndexBlobNames = request.DeferEntityIndex
-                ? []
-                : await WriteEntityIndexAsync(record, cancellationToken);
+        var entityIndexBlobNames = request.DeferEntityIndex
+            ? []
+            : await WriteEntityIndexAsync(record, cancellationToken);
 
-            var redactedPayload = RedactForLog(request);
-            _logger.LogInformation(
-                "Captured {Direction} {Channel} payload for {Operation} with correlation {CorrelationId}. ArchiveBlob: {ArchiveBlobName}. AuditBlob: {AuditBlobName}. EntityIndexBlobs: {EntityIndexBlobNames}. Truncated: {PayloadTruncated}. SkipReason: {PayloadSkipReason}. Payload: {RedactedPayload}",
-                request.Direction,
-                request.Channel,
-                OneLine(request.Operation),
-                correlationId,
-                archiveBlobName,
-                auditBlobName,
-                entityIndexBlobNames.Count == 0 ? "(none)" : string.Join(",", entityIndexBlobNames),
-                request.PayloadTruncated,
-                OneLine(request.PayloadSkipReason ?? "(none)"),
-                redactedPayload);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException && _options.FailureModeFor(request.Channel) == PayloadCaptureFailureMode.FailOpen)
-        {
-            _logger.LogError(ex,
-                "Payload capture failed for {Direction} {Channel} {Operation} with correlation {CorrelationId}; continuing because FailureMode is FailOpen",
-                request.Direction,
-                request.Channel,
-                OneLine(request.Operation),
-                correlationId);
-            return null;
-        }
+        var redactedPayload = RedactForLog(request);
+        _logger.LogInformation(
+            "Captured {Direction} {Channel} payload for {Operation} with correlation {CorrelationId}. ArchiveBlob: {ArchiveBlobName}. AuditBlob: {AuditBlobName}. EntityIndexBlobs: {EntityIndexBlobNames}. Truncated: {PayloadTruncated}. SkipReason: {PayloadSkipReason}. Payload: {RedactedPayload}",
+            request.Direction,
+            request.Channel,
+            OneLine(request.Operation),
+            correlationId,
+            archiveBlobName,
+            auditBlobName,
+            entityIndexBlobNames.Count == 0 ? "(none)" : string.Join(",", entityIndexBlobNames),
+            request.PayloadTruncated,
+            OneLine(request.PayloadSkipReason ?? "(none)"),
+            redactedPayload);
 
         return record;
     }
@@ -221,16 +245,16 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
     }
 
     // A base64 artifact is not text, and a run of its characters could pass for a card number.
-    private async Task<PayloadCaptureRequest> MaskSecretsAsync(PayloadCaptureRequest request, CancellationToken cancellationToken)
+    private static PayloadCaptureRequest MaskSecrets(PayloadCaptureRequest request, TimeSpan waited)
     {
         if (request.Metadata.TryGetValue("encoding", out var encoding) && encoding == "base64")
             return request;
 
-        var (masked, leftOut, waited) = await MaskPayloadAsync(request, cancellationToken);
+        PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked, out var leftOut, request.PayloadTruncated);
         var operation = PayloadSecretMasker.MaskAddress(request.Operation);
         var metadata = request.Metadata.ToDictionary(pair => pair.Key, pair => pair.Key is "path" or "queryString" ? PayloadSecretMasker.MaskAddress(pair.Value) : pair.Value);
         if (waited > TimeSpan.Zero)
-            metadata["waitedToBeMaskedMs"] = ((long)waited.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+            metadata["waitedForRoomMs"] = ((long)waited.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
         if (leftOut is null && masked == request.Payload && operation == request.Operation && waited == TimeSpan.Zero && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))
             return request;
 
@@ -254,34 +278,17 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
         };
     }
 
-    private async Task<(string Masked, string? LeftOut, TimeSpan Waited)> MaskPayloadAsync(PayloadCaptureRequest request, CancellationToken cancellationToken)
+    private async Task<(IDisposable Room, TimeSpan Waited)> RoomForAsync(PayloadCaptureRequest request, CancellationToken cancellationToken)
     {
-        if (request.Payload.Length < MaskingPlaces.Large)
-            return (Mask(out var why), why, TimeSpan.Zero);
-
         var started = _timeProvider.GetTimestamp();
-        var hasPlace = await MaskingPlaces.TakeAsync(request.MayBeRefused, TimeSpan.FromSeconds(_options.MaskingWaitSeconds), cancellationToken);
-        try
-        {
-            var waited = _timeProvider.GetElapsedTime(started);
-            if (waited >= Noticed || !hasPlace)
-                _logger.LogWarning("A large {Direction} {Channel} payload waited {WaitedMs} ms to be masked, with {Waiting} more waiting; it had a place: {HasPlace}. Correlation {CorrelationId}",
-                    request.Direction, request.Channel, (long)waited.TotalMilliseconds, MaskingPlaces.Waiting, hasPlace, CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate()));
-            if (!hasPlace && request.MayBeRefused)
-                throw new PayloadArchiveBusyException();
-            return (Mask(out var reason), reason, waited >= Noticed ? waited : TimeSpan.Zero);
-        }
-        finally
-        {
-            if (hasPlace)
-                MaskingPlaces.GiveBack();
-        }
+        var room = await _budget.TakeAsync(request.Payload.Length, request.MayBeRefused ? TimeSpan.FromSeconds(_options.LargeBodyWaitSeconds) : null, cancellationToken);
+        var waited = _timeProvider.GetElapsedTime(started);
+        if (room is not null && waited < Noticed)
+            return (room, TimeSpan.Zero);
 
-        string Mask(out string? leftOut)
-        {
-            PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked, out leftOut, request.PayloadTruncated);
-            return masked;
-        }
+        _logger.LogWarning("A large {Direction} {Channel} payload waited {WaitedMs} ms for room in the capture's memory, and had it: {HadRoom}. Correlation {CorrelationId}",
+            request.Direction, request.Channel, (long)waited.TotalMilliseconds, room is not null, CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate()));
+        return room is not null ? (room, waited) : throw new PayloadArchiveBusyException();
     }
 
     private string RedactForLog(PayloadCaptureRequest request)

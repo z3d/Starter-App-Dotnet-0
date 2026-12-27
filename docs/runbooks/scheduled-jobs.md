@@ -37,7 +37,7 @@ The queries below use the first; swap the names for the second. The worker also 
 
 The alert rules belong to the hosting environment's repository, not here. They are log queries over the lines
 above, matched on their fixed words with the job's name read from the text, since a console line carries no
-structured properties. These are the three to declare:
+structured properties. These are the four to declare, three for the jobs and one for the payload archive:
 
 ```kusto
 // A scheduled job failed: fire per job, every 15 minutes over the last 15 minutes
@@ -56,7 +56,16 @@ ContainerAppConsoleLogs_CL
 ContainerAppConsoleLogs_CL
 | where Log_s has "Job watch: "
 | count
+
+// A payload record was lost: something was done and the archive does not have it. Fire on any, every 5 minutes over the last 5 minutes
+ContainerAppConsoleLogs_CL
+| where Log_s has "Payload record lost: "
+| summarize count() by ContainerAppName_s
 ```
+
+A lost payload record is no job. The API or the worker went on while the archive could not be written, because the channel is `FailOpen`
+(`docs/decisions/2026-12-27-load-never-costs-a-record.md`). See whether the storage account answers and whether the role assignment
+stands; the correlation id in the line finds the request in the logs, which is all that is left of it.
 
 Check one real line in the workspace before declaring the rules: the console format (and whether the Functions
 host prefixes the line) decides what `Log_s` holds around the fixed words. Change the wording of the lines only
