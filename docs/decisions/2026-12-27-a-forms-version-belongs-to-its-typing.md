@@ -4,17 +4,19 @@
 - **Decided by:** delegated to Claude Code
 - **Status:** Accepted
 
-A form that corrects a record saves what is in its boxes over whatever is there. So it sends the version of the record it was filled in from (`SeenVersion`), and the API answers 409 to one that has been overtaken. That holds only while the version sent is the one the boxes were drawn from. A page that reads the record again, after another of its own saves for example, and sends the version it read last tells the API that somebody has seen a change they have not.
+A form that corrects a record saves what is in its boxes over whatever is there. So it sends the version of the record it was filled in from (`SeenVersion`), and the API answers 409 to one that has been overtaken. That holds only while the version sent is the one the boxes stand on.
 
-- **One helper holds the two together.** `Drawn` (`web/src/components/ui/drawn.tsx`) keeps the record as it was when the boxes were filled in, gives the form that and its version, and is the only place a `seenVersion` comes from.
-- **Something newer is read:** a form nobody has typed in is drawn again, boxes and version at once. Beside one that somebody has, the page says so, shows what changed and leaves the boxes alone. What it compares is everything the save writes, whether or not it has a box.
-- **The page's own save of another part of the record** moves the version only when it was the only change. The API says so: each save answers with `Record-Versions: id:from:to`, where `from` is what the save replaced (`RecordVersionsInterceptor`). The save is refused unless `from` still stood, so nobody else's change lies between the two, and a form goes on only along a chain of these from its own version. Only an answer that the change was made is told or believed: a save that was rolled back names a version that never was. What is typed while the form's own save is on its way stands on the version that save made.
-- **`versioned-forms.test.tsx` tries every form that sends a version**: a colleague's change under what is typed and before it, and an own save before and after one. It changes each value of the record in turn and fails when the save would write over one the page does not name. It reads from the generated client which routes take a version, and fails on a form that is not tried. The forms are listed in `versioned-forms.tsx`, which is the project's.
+**It comes from two places only:** the record the boxes were filled in from, and the answer to the form's own save, which gives the version that save made. Nothing else on the page moves it, the person's own other acts included. `Drawn` (`web/src/components/ui/drawn.tsx`) holds the record, the boxes and the version together, and is the only place a `seenVersion` comes from.
+
+- **The page reads a newer record:** a form nobody has typed in is filled in again. Beside one that somebody has, the page says so and leaves the boxes alone. It gives what is on file now and what is in the boxes, for everything the save writes, whether or not it has a box.
+- **The person chooses.** One press takes what is new into the boxes and keeps the rest of what was typed. Where both changed the same box, a second button keeps what was typed there.
+- **It says who, when it can be told.** The record says when it was last changed and whether by whoever is reading it (`last_updated_by`), and a project that knows names gives the name. After a lost answer the change may be the form's own, so nobody is named.
+- **`versioned-forms.test.tsx` tries every form that sends a version**, changes each value of its record in turn, and fails when the save would write over one the page does not name. It reads from the generated client which routes take a version, and fails on a form that is not tried. The forms are listed in `versioned-forms.tsx`, which is the project's.
 
 A request with no version is taken only while the record has not been changed since it was made.
 
-Against: comparing each box on the server, which needs every record's fields twice; and moving the version after an own save without asking, which a derived project did, and old details went back over newer ones.
+Against: moving the version on after another save of the page's own, so that the person is not asked about their own doing. It was built three ways, on what was read last, on when it was read, and on what each save said it had replaced, and a reader found a way through each by which an old value went back over a new one.
 
-What it costs: somebody typing is stopped when a colleague changes another part of the record. The page says that, and lets them go on with one press.
+What it costs: somebody who changes one part of a record while typing in another is asked about it, with one press to go on.
 
 **Re-add trigger:** None.

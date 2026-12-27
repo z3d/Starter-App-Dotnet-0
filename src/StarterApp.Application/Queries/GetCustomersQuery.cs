@@ -31,6 +31,8 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, IEnum
             SELECT
                 id AS ""Id"",
                 xmin::text AS ""Version"",
+                last_updated AS ""ChangedAt"",
+                COALESCE(last_updated_by = @OwnerSubject, false) AS ""ChangedByMe"",
                 name AS ""Name"",
                 email AS ""Email"",
                 date_created AS ""DateCreated"",

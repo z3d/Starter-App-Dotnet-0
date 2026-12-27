@@ -40,6 +40,10 @@ public class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.LastUpdated)
             .HasColumnName("last_updated");
 
+        builder.Property(c => c.LastUpdatedBy)
+            .HasColumnName("last_updated_by")
+            .HasMaxLength(200);
+
         builder.Property(c => c.IsActive)
             .HasColumnName("is_active");
 

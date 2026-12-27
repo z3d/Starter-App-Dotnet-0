@@ -71,7 +71,7 @@ Base path: `/api/v1/customers`
 | `GET` | `/api/v1/customers?page=1&pageSize=50&search=demo` | `customers:read` | No | `200 OK` with `PagedResponse<CustomerReadModel>` |
 | `GET` | `/api/v1/customers/{id}` | `customers:read` | No | `200 OK` or `404 Not Found` |
 | `POST` | `/api/v1/customers` | `customers:write` | Yes | `201 Created` |
-| `PUT` | `/api/v1/customers/{id}` | `customers:write` | Yes | `204 No Content` |
+| `PUT` | `/api/v1/customers/{id}` | `customers:write` | Yes | `200 OK` |
 | `DELETE` | `/api/v1/customers/{id}` | `customers:write` | Yes | `204 No Content`, `404`, or `409` |
 
 Create/update body:

@@ -16,9 +16,8 @@ export interface VersionedForm {
   // As it is written in the page.
   route: string
   page: () => ReactNode
-  // What the page reads the record from, and the record's id as the API names it.
+  // What the page reads the record from.
   read: string
-  id: string | null
   // Two things the box may hold.
   held: [string, string]
   record: (now: OnFile) => unknown
@@ -32,8 +31,9 @@ export interface VersionedForm {
   sent: (body: Record<string, any>) => unknown
   // What is sent for the second of the two, where it is not the same words.
   theirs?: string
-  // Its version is not the row version that a save answers with, so another save never moves it.
-  ownVersion?: true
+  // What is typed and what is new cannot be sent together, such as two shares that no longer come to 100.
+  cannotStandTogether?: true
+  closesOnceSaved?: true
 }
 
 export const forms: VersionedForm[] = [
@@ -41,7 +41,6 @@ export const forms: VersionedForm[] = [
     route: "client.PUT('/api/v1/customers/{id}'",
     page: () => <OneCustomer key={7} id={7} onClose={() => undefined} />,
     read: '/api/v1/customers/7',
-    id: '7',
     held: ['Riverbend Pty Ltd', 'Riverbend Holdings'],
     record: (now) => ({
       id: 7,

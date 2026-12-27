@@ -130,7 +130,7 @@ public class OnePooledConnectionPerRequestTests : IAsyncLifetime
         new("GET", "/api/v1/customers", HttpStatusCode.OK, caller => Ready(caller.Request(HttpMethod.Get, "/api/v1/customers"))),
         new("GET", "/api/v1/customers/{id}", HttpStatusCode.OK, async caller => caller.Request(HttpMethod.Get, $"/api/v1/customers/{await caller.CreateCustomerAsync()}")),
         new("POST", "/api/v1/customers", HttpStatusCode.Created, caller => Ready(caller.Request(HttpMethod.Post, "/api/v1/customers", ACustomer()))),
-        new("PUT", "/api/v1/customers/{id}", HttpStatusCode.NoContent, async caller =>
+        new("PUT", "/api/v1/customers/{id}", HttpStatusCode.OK, async caller =>
         {
             var id = await caller.CreateCustomerAsync();
             return caller.Request(HttpMethod.Put, $"/api/v1/customers/{id}", new UpdateCustomerCommand { Id = id, Name = "Renamed", Email = $"renamed-{Guid.NewGuid():N}@example.com" });

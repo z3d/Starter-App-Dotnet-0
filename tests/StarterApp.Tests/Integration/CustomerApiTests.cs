@@ -34,7 +34,7 @@ public class CustomerApiTests : IAsyncLifetime
 
         var response = await _fixture.Client.PutAsJsonAsync($"/api/v1/customers/{customer.Id}", command);
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var getResponse = await _fixture.Client.GetAsync($"/api/v1/customers/{customer.Id}");
         getResponse.EnsureSuccessStatusCode();

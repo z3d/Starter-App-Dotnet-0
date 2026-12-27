@@ -1,9 +1,7 @@
-import { act, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
 import { expect, it } from 'vitest'
 import { ApiError } from '@/lib/api'
-import { noteVersions } from '@/lib/record-versions'
 import { Drawn, type Drawing } from './drawn'
 import { Field, Input } from './field'
 import { Form } from './form'
@@ -15,22 +13,23 @@ interface Customer {
 let onFile: { version: string } & Customer
 let version = 9000
 
-function Details({ drawn }: { drawn: Drawing<Customer> }) {
-  const [email, setEmail] = useState(drawn.record.email)
-  const { name } = drawn.record
+function Details({ drawn }: { drawn: Drawing<typeof onFile, Customer> }) {
+  const { name, email } = drawn.values
   return (
     <Form
       values={{ name, email }}
       action="Save the details"
-      onSubmit={() => {
-        if (drawn.version !== onFile.version)
-          return Promise.reject(new ApiError(409, { detail: 'Changed since.' }, null))
-        onFile = { ...onFile, name, email }
-        return Promise.resolve()
-      }}
+      onSubmit={() =>
+        drawn.save(() => {
+          if (drawn.version !== onFile.version)
+            return Promise.reject(new ApiError(409, { detail: 'Changed since.' }, null))
+          onFile = { ...onFile, name, email }
+          return Promise.resolve({ version: String(++version) })
+        })
+      }
     >
       <Field label="Email" name="email">
-        <Input value={email} onChange={(event) => setEmail(event.target.value)} />
+        <Input value={email} onChange={(event) => drawn.set({ email: event.target.value })} />
       </Field>
     </Form>
   )
@@ -45,7 +44,12 @@ it.each([
   const [first, second] = [String(++version), String(++version)]
   onFile = { version: first, name: 'Riverbend', email: 'old@example.test' }
   const page = (read: typeof onFile) => (
-    <Drawn id="7" record={read} version={read.version} readAt={1} boxes={(of) => ({ Name: of.name, Email: of.email })}>
+    <Drawn
+      record={read}
+      fill={(of) => ({ name: of.name, email: of.email })}
+      words={(of) => ({ Name: of.name, Email: of.email })}
+      readAgain={() => Promise.resolve()}
+    >
       {(drawn) => <Details drawn={drawn} />}
     </Drawn>
   )
@@ -54,7 +58,6 @@ it.each([
   await user.type(screen.getByLabelText('Email'), 'x')
 
   onFile = { ...onFile, version: second, name: 'Riverbend Holdings' }
-  act(() => noteVersions(`7:${first}:${second}`))
   if (isReadAgain) rerender(page(onFile))
   await user.click(screen.getByRole('button', { name: 'Save the details' }))
 

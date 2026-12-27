@@ -115,11 +115,10 @@ export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }
           {correcting ? (
             <Drawn
               key={c.id}
-              id={String(c.id)}
               record={c}
-              version={c.version}
-              readAt={customer.dataUpdatedAt}
-              boxes={(of) => ({ Name: of.name, Email: of.email })}
+              fill={(of) => ({ name: of.name, email: of.email })}
+              words={(of) => ({ Name: of.name, Email: of.email })}
+              readAgain={customer.refetch}
             >
               {(drawn) => <CorrectCustomer drawn={drawn} close={() => setCorrecting(false)} />}
             </Drawn>
@@ -131,11 +130,16 @@ export function OneCustomer({ id, onClose }: { id: number; onClose: () => void }
 }
 
 // Filled in from the record as it was drawn, and sent with that version and no other.
-function CorrectCustomer({ drawn, close }: { drawn: Drawing<Customer>; close: () => void }) {
+function CorrectCustomer({
+  drawn,
+  close,
+}: {
+  drawn: Drawing<Customer, { name: string; email: string }>
+  close: () => void
+}) {
   const queryClient = useQueryClient()
   const { id } = drawn.record
-  const [name, setName] = useState(drawn.record.name)
-  const [email, setEmail] = useState(drawn.record.email)
+  const { name, email } = drawn.values
   return (
     <Form
       className="mt-5 border-t border-line pt-5"
@@ -143,11 +147,13 @@ function CorrectCustomer({ drawn, close }: { drawn: Drawing<Customer>; close: ()
       values={{ name, email }}
       problems={{ name: !name.trim() && 'Give the name.', email: !email.trim() && 'Give the email address.' }}
       onSubmit={async () => {
-        await call(
-          client.PUT('/api/v1/customers/{id}', {
-            params: { path: { id } },
-            body: { id, name, email, seenVersion: drawn.version },
-          }),
+        await drawn.save(() =>
+          call(
+            client.PUT('/api/v1/customers/{id}', {
+              params: { path: { id } },
+              body: { id, name, email, seenVersion: drawn.version },
+            }),
+          ),
         )
         toast.success('Customer saved')
         await queryClient.invalidateQueries({ queryKey: ['customers'] })
@@ -157,10 +163,15 @@ function CorrectCustomer({ drawn, close }: { drawn: Drawing<Customer>; close: ()
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Name" name="name">
-          <Input autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input autoComplete="off" value={name} onChange={(e) => drawn.set({ name: e.target.value })} />
         </Field>
         <Field label="Email" name="email">
-          <Input autoComplete="off" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input
+            autoComplete="off"
+            inputMode="email"
+            value={email}
+            onChange={(e) => drawn.set({ email: e.target.value })}
+          />
         </Field>
       </div>
     </Form>
