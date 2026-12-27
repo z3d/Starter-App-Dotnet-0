@@ -63,7 +63,16 @@ public sealed class PayloadCaptureMiddleware
         using var logScope = LogContext.PushProperty("CorrelationId", correlationId);
 
         var startedUtc = _timeProvider.GetUtcNow();
-        var requestRecord = await CaptureRequestAsync(context, correlationId, startedUtc);
+        PayloadCaptureRecord? requestRecord;
+        try
+        {
+            requestRecord = await CaptureRequestAsync(context, correlationId, startedUtc);
+        }
+        catch (PayloadArchiveBusyException busy)
+        {
+            await RefuseAsync(context, correlationId, startedUtc, busy);
+            return;
+        }
 
         var originalResponseBody = context.Response.Body;
         await using var responseBody = new BoundedCaptureStream(originalResponseBody, _options.MaxPayloadBytes);
@@ -150,8 +159,30 @@ public sealed class PayloadCaptureMiddleware
             PayloadSizeBytes = payload.PayloadSizeBytes,
             CapturedPayloadBytes = payload.CapturedPayloadBytes,
             PayloadSkipReason = payload.Truncated ? $"Payload exceeded configured limit of {_options.MaxPayloadBytes} bytes" : null,
-            Metadata = metadata
+            Metadata = metadata,
+            MayBeRefused = true
         }, context.RequestAborted);
+    }
+
+    // Nothing was done, and the archive says that it was asked.
+    private async Task RefuseAsync(HttpContext context, string correlationId, DateTimeOffset startedUtc, PayloadArchiveBusyException busy)
+    {
+        await _payloadCaptureSink.CaptureAsync(new PayloadCaptureRequest
+        {
+            CorrelationId = correlationId,
+            TimestampUtc = startedUtc,
+            Direction = "inbound",
+            Channel = PayloadCaptureChannels.Http,
+            Operation = $"{context.Request.Method} {context.Request.Path}",
+            ContentType = context.Request.ContentType,
+            StatusCode = StatusCodes.Status503ServiceUnavailable,
+            PayloadSkipReason = busy.Message,
+            PayloadSizeBytes = context.Request.ContentLength,
+            DeferEntityIndex = true,
+            Metadata = new Dictionary<string, string> { ["method"] = context.Request.Method, ["path"] = context.Request.Path.Value ?? string.Empty }
+        }, context.RequestAborted);
+        context.Response.Headers.RetryAfter = "5";
+        await Results.Problem(busy.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
     }
 
     private async Task<PayloadCaptureRecord?> CaptureResponseAsync(HttpContext context, string correlationId, DateTimeOffset startedUtc, BoundedCaptureStream responseBody)

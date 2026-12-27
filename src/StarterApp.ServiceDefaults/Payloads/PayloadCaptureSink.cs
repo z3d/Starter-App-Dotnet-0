@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +10,9 @@ namespace StarterApp.ServiceDefaults.Payloads;
 public sealed class PayloadCaptureSink : IPayloadCaptureSink
 {
     private const string RedactedValue = "[REDACTED]";
+
+    // A wait that somebody may ask about.
+    private static readonly TimeSpan Noticed = TimeSpan.FromMilliseconds(100);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -222,26 +226,12 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
         if (request.Metadata.TryGetValue("encoding", out var encoding) && encoding == "base64")
             return request;
 
-        var (masked, leftOut) = (MaskingPlaces.TooMany, (string?)MaskingPlaces.TooMany);
-        if (await MaskingPlaces.TakeAsync(untilThereIsOne: _options.FailureModeFor(request.Channel) == PayloadCaptureFailureMode.FailClosed, cancellationToken))
-        {
-            try
-            {
-                PayloadSecretMasker.TryMaskPayload(request.Payload, out masked, out leftOut, request.PayloadTruncated);
-            }
-            finally
-            {
-                MaskingPlaces.GiveBack();
-            }
-        }
-        else
-        {
-            _logger.LogWarning("{Count} payloads were being masked at once; the {Direction} {Channel} payload of correlation {CorrelationId} is left out of the archive", MaskingPlaces.AtOnce, request.Direction, request.Channel, CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate()));
-        }
-
+        var (masked, leftOut, waited) = await MaskPayloadAsync(request, cancellationToken);
         var operation = PayloadSecretMasker.MaskAddress(request.Operation);
         var metadata = request.Metadata.ToDictionary(pair => pair.Key, pair => pair.Key is "path" or "queryString" ? PayloadSecretMasker.MaskAddress(pair.Value) : pair.Value);
-        if (leftOut is null && masked == request.Payload && operation == request.Operation && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))
+        if (waited > TimeSpan.Zero)
+            metadata["waitedToBeMaskedMs"] = ((long)waited.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+        if (leftOut is null && masked == request.Payload && operation == request.Operation && waited == TimeSpan.Zero && metadata.All(pair => pair.Value == request.Metadata[pair.Key]))
             return request;
 
         return new PayloadCaptureRequest
@@ -262,6 +252,36 @@ public sealed class PayloadCaptureSink : IPayloadCaptureSink
             EntityReferences = request.EntityReferences,
             DeferEntityIndex = request.DeferEntityIndex
         };
+    }
+
+    private async Task<(string Masked, string? LeftOut, TimeSpan Waited)> MaskPayloadAsync(PayloadCaptureRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Payload.Length < MaskingPlaces.Large)
+            return (Mask(out var why), why, TimeSpan.Zero);
+
+        var started = _timeProvider.GetTimestamp();
+        var hasPlace = await MaskingPlaces.TakeAsync(request.MayBeRefused, TimeSpan.FromSeconds(_options.MaskingWaitSeconds), cancellationToken);
+        try
+        {
+            var waited = _timeProvider.GetElapsedTime(started);
+            if (waited >= Noticed || !hasPlace)
+                _logger.LogWarning("A large {Direction} {Channel} payload waited {WaitedMs} ms to be masked, with {Waiting} more waiting; it had a place: {HasPlace}. Correlation {CorrelationId}",
+                    request.Direction, request.Channel, (long)waited.TotalMilliseconds, MaskingPlaces.Waiting, hasPlace, CorrelationContext.Sanitize(request.CorrelationId ?? CorrelationContext.GetOrCreate()));
+            if (!hasPlace && request.MayBeRefused)
+                throw new PayloadArchiveBusyException();
+            return (Mask(out var reason), reason, waited >= Noticed ? waited : TimeSpan.Zero);
+        }
+        finally
+        {
+            if (hasPlace)
+                MaskingPlaces.GiveBack();
+        }
+
+        string Mask(out string? leftOut)
+        {
+            PayloadSecretMasker.TryMaskPayload(request.Payload, out var masked, out leftOut, request.PayloadTruncated);
+            return masked;
+        }
     }
 
     private string RedactForLog(PayloadCaptureRequest request)

@@ -49,6 +49,10 @@ public class PayloadCaptureOptions
     [Range(1, 104_857_600)]
     public int MaxPayloadBytes { get; set; } = 1_048_576;
 
+    // How long a large body waits for its turn to be masked. It is spent before the request starts, so keep it well under what a client waits for.
+    [Range(1, 60)]
+    public int MaskingWaitSeconds { get; set; } = 10;
+
     // Without a cap, a body stuffed with different *Id properties would fan out without limit.
     [Range(1, 4096)]
     public int MaxEntityReferences { get; set; } = PayloadEntityReferenceExtractor.DefaultMaxEntityReferences;
