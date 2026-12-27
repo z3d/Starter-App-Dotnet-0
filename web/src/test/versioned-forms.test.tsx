@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,7 +8,10 @@ import { elsewhere, forms, handsOn, noBoxes, type OnFile, type VersionedForm } f
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 let versions = 100
 
@@ -37,20 +40,30 @@ function changedOneByOne(value: unknown, at = ''): { at: string; record: unknown
     )
 }
 
+// Something more in the box that is being typed in, which that kind of box can hold.
+const typedOn = ({ type, value }: HTMLInputElement) =>
+  type === 'time' ? '15:45' : type === 'date' ? '2026-01-29' : /^[\d.]+$/.test(value) ? `${value}.5` : `${value}, more`
+
 async function show(form: VersionedForm, untouched = false, record: (now: OnFile) => unknown = form.record) {
   versions += 10
   const first = String(versions)
   const second = String(versions + 1)
   let now: OnFile = { version: first, held: form.held[0] }
   const sent: Record<string, any>[] = []
-  const answers: Record<string, string>[] = []
+  const answers: { status?: number; headers: Record<string, string>; lands?: OnFile; after?: Promise<unknown> }[] = []
   vi.stubGlobal('fetch', async (request: Request) => {
     const path = new URL(request.url).pathname
     const json = (body: unknown, headers: Record<string, string> = {}) =>
       new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...headers } })
     if (request.method !== 'GET') {
       sent.push((await request.json()) as Record<string, any>)
-      return json({ id: 'x' }, answers.shift())
+      const { status = 200, headers, lands, after } = answers.shift() ?? { headers: {} }
+      await after
+      if (lands) now = lands
+      return new Response(JSON.stringify({ id: 'x' }), {
+        status,
+        headers: { 'Content-Type': 'application/json', ...headers },
+      })
     }
     return json(path === form.read ? record(now) : (elsewhere(path) ?? { data: [], hasMore: false }))
   })
@@ -78,12 +91,14 @@ async function show(form: VersionedForm, untouched = false, record: (now: OnFile
     // Another part of the same record, saved from this page by the client every page uses.
     ourOwnSave: async (from: string, to: string, held: string) => {
       const { client: api } = await import('@/lib/api')
-      answers.push({ 'Record-Versions': `${form.id}:${from}:${to}` })
+      answers.push({ headers: { 'Record-Versions': `${form.id}:${from}:${to}` } })
       await act(async () => void (await api.POST('/api/v1/any' as never, { body: {} } as never)))
       sent.pop()
       now = { version: to, held }
       await readAgain()
     },
+    // What the API will answer this form's own next save with, and what is on file then.
+    nextSave: (answer: (typeof answers)[number]) => answers.push(answer),
     saved: async () => {
       await form.save(user)
       await waitFor(() => expect(sent).toHaveLength(1))
@@ -136,6 +151,42 @@ describe.each(forms.map((form) => [form.route.replace(/^client\.|'/g, ''), form]
     expect(screen.getByTestId('changed-by-another')).toBeInTheDocument()
     expect((await page.saved()).seenVersion).toBe(page.first)
   })
+
+  it.skipIf(form.id === null || form.ownVersion)(
+    'does not call its own save somebody else’s when somebody types on while it is on its way',
+    async () => {
+      const page = await show(form)
+      await form.type(page.user)
+      const typedIn = document.activeElement as HTMLInputElement
+      // No two readings of the clock are the same, so nothing passes because all of it fell within one millisecond.
+      const began = Date.now()
+      let ticks = 0
+      vi.spyOn(Date, 'now').mockImplementation(() => began + ++ticks)
+      let land = () => {}
+      page.nextSave({
+        headers: { 'Record-Versions': `${form.id}:${page.first}:${page.second}` },
+        lands: { version: page.second, held: form.held[1] },
+        after: new Promise<void>((done) => (land = done)),
+      })
+      await page.saved()
+      if (typedIn.isConnected && 'value' in typedIn) fireEvent.change(typedIn, { target: { value: typedOn(typedIn) } })
+      await act(async () => {
+        land()
+        await new Promise((done) => setTimeout(done, 50))
+      })
+      expect(screen.queryByTestId('changed-by-another')).toBeNull()
+    },
+  )
+
+  it.skipIf(form.id === null)('believes no version that a refused save names', async () => {
+    const page = await show(form)
+    await form.type(page.user)
+    page.nextSave({ status: 409, headers: { 'Record-Versions': `${form.id}:${page.first}:${page.second}9` } })
+    await page.saved()
+    page.sent.length = 0
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    expect((await page.saved()).seenVersion).toBe(page.first)
+  })
 })
 
 // What a save writes over is what somebody has to be told has changed, whether or not it has a box.
@@ -182,23 +233,48 @@ describe.each(forms.map((form) => [form.route.replace(/^client\.|'/g, ''), form]
 
 describe('every form with a version', () => {
   const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.endsWith('api.generated.ts'))
+    .filter(
+      (file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$|^test[\\/]/.test(file) && !file.endsWith('api.generated.ts'),
+    )
     .map((file) => [file.replaceAll('\\', '/'), readFileSync(join('src', file), 'utf8')] as const)
+  // Wherever the formatter breaks a call or a value onto a line of its own.
+  const joined = (text: string) => text.replace(/([(:])\s*\n\s*/g, '$1').replace(/seenVersion:(?=\S)/g, 'seenVersion: ')
+  const callsIn = (text: string, route: string) => joined(text).split(route).length - 1
+  const calls = (route: string) => sources.reduce((sum, [, text]) => sum + callsIn(text, route), 0)
+  const versionsElsewhere = (text: string) =>
+    joined(text)
+      .split('\n')
+      .filter(
+        (line) =>
+          /\bseenVersion\b/.test(line) &&
+          !/seenVersion: (drawn\.version|string \| null)/.test(line) &&
+          !handsOn.some((passes) => passes.test(line)),
+      )
+      .map((line) => line.trim())
+
+  it.each([
+    ['a call on one line', `call(client.PUT('/a/{id}', { body }))`, 1],
+    ['a path on a line of its own', `call(\n  client.PUT(\n    '/a/{id}',\n    { body },\n  ),\n)`, 1],
+    ['two forms on one route', `client.PUT('/a/{id}', one)\nclient.PUT('/a/{id}', two)`, 2],
+    ['another route', `client.PUT('/a/{id}/parts', one)\nclient.POST('/a/{id}', two)`, 0],
+  ])('counts %s', (_, text, times) => {
+    expect(callsIn(text, "client.PUT('/a/{id}'")).toBe(times)
+  })
+
+  it.each([
+    ['what drew the boxes', `body: { seenVersion: drawn.version }`, 0],
+    ['that, on a line of its own', `seenVersion:\n  drawn.version,`, 0],
+    ['what was read last', `body: { seenVersion: customer.version }`, 1],
+    ['that, on a line of its own', `seenVersion:\n  customer.version,`, 1],
+    ['a variable of the same name', `body: { name, seenVersion }`, 1],
+  ])('sees a version from %s', (_, text, wrong) => {
+    expect(versionsElsewhere(text)).toHaveLength(wrong)
+  })
 
   it('takes it from what drew its boxes', () => {
     const wrong = sources
       .filter(([file]) => file !== 'components/assistant-form.tsx')
-      .flatMap(([file, text]) =>
-        text
-          .split('\n')
-          .flatMap((line, index) =>
-            /\bseenVersion\b/.test(line) &&
-            !/seenVersion: (drawn\.version|string \| null)/.test(line) &&
-            !handsOn.some((passes) => passes.test(line))
-              ? [`${file}:${index + 1}: ${line.trim()}`]
-              : [],
-          ),
-      )
+      .flatMap(([file, text]) => versionsElsewhere(text).map((line) => `${file}: ${line}`))
     expect(wrong).toEqual([])
   })
 
@@ -216,9 +292,11 @@ describe('every form with a version', () => {
         })
         .map(([, method]) => `client.${method!.toUpperCase()}('${path}'`),
     )
-    const used = routes.filter((route) => sources.some(([, text]) => text.includes(route)))
+    const called = routes.filter((route) => calls(route) > 0)
     const tried = [...forms.map((form) => form.route), ...noBoxes]
-    expect(used.filter((route) => !tried.includes(route))).toEqual([])
-    expect(tried.filter((route) => !used.includes(route))).toEqual([])
+    expect(called.filter((route) => !tried.includes(route))).toEqual([])
+    expect(tried.filter((route) => !called.includes(route))).toEqual([])
+    // Two forms on one route are two entries.
+    expect(called.filter((route) => calls(route) !== tried.filter((one) => one === route).length)).toEqual([])
   })
 })
