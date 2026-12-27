@@ -76,7 +76,8 @@ export const identity: Middleware = {
       else signInAgain()
     }
     if (response.status === 403) stepUp(response.headers.get('WWW-Authenticate'))
-    noteVersions(response.headers.get('Record-Versions'))
+    // A save that failed may have named a version before it was rolled back.
+    if (response.ok) noteVersions(response.headers.get('Record-Versions'))
     noteDoneBefore(request.headers.get('Idempotency-Key'), response.headers.get(doneBeforeHeader))
     if (response.headers.get('X-Client-Reload') === 'true') markStale()
     const notice = response.headers.get('X-Service-Notice')
