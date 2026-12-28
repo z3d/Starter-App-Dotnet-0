@@ -19,7 +19,8 @@ while [[ $# -gt 0 ]]; do
   fi
   shift
 done
-printf '{"site":[]}' > "$work/reports/dast-report.json"
+empty='{"site":[]}'
+printf '%s' "${REPORT:-$empty}" > "$work/reports/dast-report.json"
 printf 'Job openapi added 10 URLs\nJob spider found 10 URLs\n'
 STUB
 cat > "$TEST_DIR/bin/curl" <<'STUB'
@@ -104,6 +105,13 @@ check gate_case 1 10062 '<p>507186533828</p>'
 check gate_case 1 10062 ''
 check gate_case 1 10094 '{"traceId":"00-3f507186533828ab4c1d2e3f4a5b6c7d-1a2b3c4d5e6f7a8b-00"}'
 check gate_case 0 10062 '{"accountNumber":"507186533828"}' 0
+# The report stays on the machine that ran the scan, so the log says where the finding is.
+finding_case() {
+  if REPORT='{"site":[{"alerts":[{"pluginid":"6","name":"Path Traversal","confidence":"1","riskcode":"3","riskdesc":"High (Low)","instances":[{"method":"POST","uri":"http://api.invalid/api/v1/things","param":"key","attack":"../etc"}]}]}]}' \
+    render_target 'http://localhost:5164'; then return 1; fi
+  grep -Fq 'POST http://api.invalid/api/v1/things "key" attack "../etc"' "$TEST_DIR/runner.log"
+}
+check finding_case
 invalid_target() { if render_target "$1"; then return 1; fi; }
 # A placeholder the renderer does not know must fail the render, never become YAML null.
 unknown_placeholder() {
