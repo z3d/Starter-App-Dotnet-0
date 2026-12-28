@@ -25,6 +25,8 @@ MODULES="${MODULES-}"
 # The files of a module that work out an amount outside its Domain folder, by their paths from Modules/: "Claims/Contracts/ShareOfClaim.cs".
 # They are mutated in the same run, with the tests of their module.
 CALCULATIONS="${CALCULATIONS-}"
+# Every module named in either, whose tests are run whichever of them are mutated: a score is the same in one run or in parts.
+TESTS_OF="${TESTS_OF-}"
 BREAK_AT="${BREAK_AT:-80}"
 
 dotnet tool restore >/dev/null
@@ -78,7 +80,7 @@ if [ -n "$MODULES$CALCULATIONS" ]; then
   for file in $CALCULATIONS; do
     mutate+=(--mutate "**/Modules/$file")
   done
-  for module in $(printf '%s\n' $MODULES $CALCULATIONS | sed 's|/.*||' | sort -u); do
+  for module in $(printf '%s\n' $TESTS_OF $MODULES $CALCULATIONS | sed 's|/.*||' | sort -u); do
     filter+="|FullyQualifiedName~StarterApp.Tests.Modules.$module"
   done
   rm -rf "$root/tests/mutation/reports/Modules"

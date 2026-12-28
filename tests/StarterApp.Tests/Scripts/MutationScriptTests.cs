@@ -84,6 +84,16 @@ public sealed class MutationScriptTests : IDisposable
     }
 
     [Fact]
+    public void ARunOverOneModule_IsScoredByTheTestsOfThemAll()
+    {
+        var result = Run("", "Claims", 0, 0, 8, 2, testsOf: "Claims Payments");
+
+        Assert.Equal((0, ""), (result.ExitCode, result.Error));
+        Assert.DoesNotContain("mutates **/Modules/Payments", result.Output, StringComparison.Ordinal);
+        Assert.Matches(@"tests .*Tests\.Modules\.Claims\|.*Tests\.Modules\.Payments", result.Output);
+    }
+
+    [Fact]
     public void ARunNamingNothing_Fails()
     {
         var result = Run("", "", 0, 0, 0, 0);
@@ -92,7 +102,7 @@ public sealed class MutationScriptTests : IDisposable
         Assert.Contains("PROJECTS, MODULES and CALCULATIONS are all empty", result.Output, StringComparison.Ordinal);
     }
 
-    private (int ExitCode, string Output, string Error) Run(string projects, string modules, int projectKilled, int projectSurvived, int modulesKilled, int modulesSurvived, string calculations = "")
+    private (int ExitCode, string Output, string Error) Run(string projects, string modules, int projectKilled, int projectSurvived, int modulesKilled, int modulesSurvived, string calculations = "", string testsOf = "")
     {
         var start = new ProcessStartInfo("bash") { WorkingDirectory = _root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         start.ArgumentList.Add(Script);
@@ -100,6 +110,7 @@ public sealed class MutationScriptTests : IDisposable
         start.Environment["PROJECTS"] = projects;
         start.Environment["MODULES"] = modules;
         start.Environment["CALCULATIONS"] = calculations;
+        start.Environment["TESTS_OF"] = testsOf;
         start.Environment["BREAK_AT"] = "80";
         foreach (var (name, count) in new[] { ("KILLED_PROJECT", projectKilled), ("SURVIVED_PROJECT", projectSurvived), ("KILLED_MODULES", modulesKilled), ("SURVIVED_MODULES", modulesSurvived) })
             start.Environment[name] = count.ToString(CultureInfo.InvariantCulture);

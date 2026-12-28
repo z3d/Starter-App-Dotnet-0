@@ -28,6 +28,26 @@ public class MutationScopeConventionTests
     }
 
     [Fact]
+    public void TheWorkflowsParts_AreEveryNameTheScriptHas_EachOnce()
+    {
+        var workflow = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "workflows", "mutation.yml"));
+        var parts = Regex.Matches(workflow, """^\s+(?:projects|modules|calculations): "?(?<names>[^"\r\n]*)"?\s*$""", RegexOptions.Multiline)
+            .SelectMany(match => match.Groups["names"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Equal(Named(TestPaths.RepoRoot).Order(StringComparer.Ordinal), parts.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void EveryPartOfTheRun_IsScoredByTheTestsOfEveryModule()
+    {
+        var script = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "tests", "mutation", "run-mutation.sh"));
+
+        Assert.Equal(
+            Names(script, "MODULES").Concat(Names(script, "CALCULATIONS").Select(file => file.Split('/')[0])).Distinct().Order(StringComparer.Ordinal),
+            Names(script, "TESTS_OF").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void AModulesFileThatRoundsAnAmount_OutsideItsDomainFolder_IsAPlaceOfItsOwn()
     {
         var root = Directory.CreateTempSubdirectory("mutation-scope-tests-").FullName;
@@ -94,10 +114,11 @@ public class MutationScopeConventionTests
     private static List<string> Named(string root)
     {
         var script = File.ReadAllText(Path.Combine(root, "tests", "mutation", "run-mutation.sh"));
-        return new[] { "PROJECTS", "MODULES", "CALCULATIONS" }
-            .SelectMany(name => Regex.Match(script, $@"^{name}=""\$\{{{name}-(?<names>[^}}]*)\}}""", RegexOptions.Multiline) is { Success: true } match
-                ? match.Groups["names"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                : throw new InvalidOperationException($"run-mutation.sh no longer sets {name} the way this test reads it."))
-            .ToList();
+        return [.. Names(script, "PROJECTS"), .. Names(script, "MODULES"), .. Names(script, "CALCULATIONS")];
     }
+
+    private static string[] Names(string script, string variable) =>
+        Regex.Match(script, $@"^{variable}=""\$\{{{variable}-(?<names>[^}}]*)\}}""", RegexOptions.Multiline) is { Success: true } match
+            ? match.Groups["names"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            : throw new InvalidOperationException($"run-mutation.sh no longer sets {variable} the way this test reads it.");
 }
