@@ -3,11 +3,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { RouteField } from '@/lib/assistant'
+import { readAgain } from '@/test/read-again'
 import { RouteFields, applies, missing, plain, sendable, words } from './assistant-form'
+
+const lost = vi.hoisted(() => ({ customers: false }))
 
 vi.mock('@/lib/assistant-routes', () => ({
   list: (path: string) =>
-    path === '/api/v1/products'
+    path === '/api/v1/products' || lost.customers
       ? Promise.reject(new Error('Request failed with 500'))
       : Promise.resolve(
           path === '/api/v1/customers'
@@ -92,6 +95,26 @@ describe('the form a change is asked for with', () => {
 
     expect(await screen.findByText('The list to choose from could not be loaded.')).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Choose…' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the list, and the record picked from it, when the list cannot be read again', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouteFields
+          fields={[{ name: 'customerId', required: true, kind: 'integer', options: [] }]}
+          values={{ customerId: 7 }}
+          onChange={() => {}}
+        />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('option', { name: 'Ada Lovelace' })
+
+    lost.customers = true
+    await readAgain(queryClient)
+    lost.customers = false
+
+    expect(screen.getByLabelText('Customer')).toHaveValue('7')
   })
 
   it('reads field names and values the way a person does', () => {

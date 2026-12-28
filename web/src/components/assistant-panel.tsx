@@ -9,9 +9,10 @@ import { refusalText, unclear } from '@/lib/refusal'
 import { AskAgain } from '@/components/ui/ask-again'
 import { SentBefore } from '@/lib/sent-before'
 import { useSentOnce } from '@/lib/sent-once'
-import { ApiError, call, client } from '@/lib/api'
+import { call, client } from '@/lib/api'
 import { type AssistantArea, pageFor, type Proposal, send } from '@/lib/assistant'
 import { day, money } from '@/lib/format'
+import { heldIn, isGone } from '@/lib/held'
 import { useSession } from '@/lib/session'
 
 export interface Confirmed {
@@ -99,7 +100,8 @@ function CancelOrderCard({
     queryKey: ['orders', proposal.orderId],
     queryFn: () => call(client.GET('/api/v1/orders/{id}', { params: { path: { id: proposal.orderId } } })),
   })
-  const customerId = Number(order.data?.customerId ?? 0)
+  const held = heldIn(order)
+  const customerId = Number(held?.customerId ?? 0)
   const customer = useQuery({
     queryKey: ['customers', customerId],
     queryFn: () => call(client.GET('/api/v1/customers/{id}', { params: { path: { id: customerId } } })),
@@ -119,26 +121,26 @@ function CancelOrderCard({
     },
   })
 
-  if (order.isError)
+  if (!held && order.isError)
     return (
       <Callout tone="negative">
-        {order.error instanceof ApiError && order.error.status === 404
+        {isGone(order.error)
           ? 'The assistant named an order that could not be found. Nothing was changed.'
           : 'The order the assistant named could not be read. Nothing was changed.'}
       </Callout>
     )
-  if (!order.data) return <p className="text-ink-tertiary">Loading the order…</p>
+  if (!held) return <p className="text-ink-tertiary">Loading the order…</p>
 
   return (
     <Card title="Cancel an order">
       <dl className="space-y-1.5">
         <Row label="Customer">{customer.data?.name ?? (customer.isError ? 'Could not be read' : '…')}</Row>
-        <Row label="Placed">{day(order.data.orderDate)}</Row>
-        <Row label="Status">{words(order.data.status ?? '')}</Row>
+        <Row label="Placed">{day(held.orderDate)}</Row>
+        <Row label="Status">{words(held.status ?? '')}</Row>
         <Row label="Items">
-          {(order.data.items ?? []).map((item) => `${item.quantity} × ${item.productName}`).join(', ') || '—'}
+          {(held.items ?? []).map((item) => `${item.quantity} × ${item.productName}`).join(', ') || '—'}
         </Row>
-        <Row label="Total">{money(order.data.totalIncludingGst, { cents: true })}</Row>
+        <Row label="Total">{money(held.totalIncludingGst, { cents: true })}</Row>
       </dl>
       <p className="text-ink-secondary">The order is cancelled and its stock is put back.</p>
       {cancel.isError ? <Callout tone="negative">{notDone(cancel.error)}</Callout> : null}

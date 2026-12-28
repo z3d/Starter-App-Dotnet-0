@@ -44,7 +44,8 @@ function RecordPicker({
     queryFn: () => list(from.path, from.params),
     staleTime: 15_000,
   })
-  if (records.isError) return <Callout tone="negative">The list to choose from could not be loaded.</Callout>
+  if (!records.data && records.isError)
+    return <Callout tone="negative">The list to choose from could not be loaded.</Callout>
   return (
     <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={picker}>
       <option value="">{records.isPending ? 'Loading…' : 'Choose…'}</option>
