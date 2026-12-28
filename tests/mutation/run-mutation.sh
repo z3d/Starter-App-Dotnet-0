@@ -29,10 +29,12 @@ summary=""
 below=""
 nothing=""
 
+# A fault in a value set once, when its class loads, is seen only if nothing had loaded the class before, which differs from
+# run to run: not scored. The report still lists it.
 record() {
   local name=$1 report score percent
   report=$(find "$root/tests/mutation/reports/$name" -name 'mutation-report.json' | head -1)
-  score=$(jq -r '[.files[].mutants[]] as $m
+  score=$(jq -r '[.files[].mutants[] | select(.static != true)] as $m
     | ($m | map(select(.status == "Killed" or .status == "Timeout")) | length) as $killed
     | ($m | map(select(.status == "Survived" or .status == "NoCoverage")) | length) as $alive
     | if ($killed + $alive) == 0 then "n/a" else (100 * $killed / ($killed + $alive) | floor | tostring) + "%" end

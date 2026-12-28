@@ -33,7 +33,9 @@ public sealed class MutationScriptTests : IDisposable
             count() { local v="$1_$( [ "$name" = Modules ] && echo MODULES || echo PROJECT )"; echo "${!v:-0}"; }
             each() { local i; for ((i = 0; i < $1; i++)); do echo "{\"status\":\"$2\"}"; done; }
             mutants=$(each "$(count KILLED)" Killed; each "$(count SURVIVED)" Survived)
-            echo "{\"files\":{\"a.cs\":{\"mutants\":[$(paste -sd, - <<< "$mutants")]}}}" > "$out/mutation-report.json"
+            # A fault in a value set once, when its class loads: whether a test sees it is chance, so no score below counts it.
+            mutants+=$'\n{"status":"Survived","static":true}'
+            echo "{\"files\":{\"a.cs\":{\"mutants\":[$(grep . <<< "$mutants" | paste -sd, -)]}}}" > "$out/mutation-report.json"
             echo "ran $name"
             """.Replace("\r\n", "\n", StringComparison.Ordinal));
         if (!OperatingSystem.IsWindows())
