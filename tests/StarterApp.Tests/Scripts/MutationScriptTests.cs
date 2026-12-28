@@ -93,6 +93,23 @@ public sealed class MutationScriptTests : IDisposable
         Assert.Matches(@"tests .*Tests\.Modules\.Claims\|.*Tests\.Modules\.Payments", result.Output);
     }
 
+    [Theory]
+    [InlineData("Claims", "")]
+    [InlineData("Payments", "")]
+    [InlineData("", "Quotes/Contracts/Shares.cs")]
+    public void APart_IsScoredByExactlyTheTestsOfTheWholeRun(string modules, string calculations)
+    {
+        const string all = "Claims Payments Quotes";
+        static string Tests(string output) => Assert.Single(output.Split('\n'), line => line.StartsWith("tests ", StringComparison.Ordinal));
+
+        var whole = Run("", "Claims Payments", 0, 0, 8, 2, "Quotes/Contracts/Shares.cs", all);
+        var part = Run("", modules, 0, 0, 8, 2, calculations, all);
+
+        Assert.Equal((0, 0), (whole.ExitCode, part.ExitCode));
+        Assert.Equal(Tests(whole.Output), Tests(part.Output));
+        Assert.Single(part.Output.Split('\n'), line => line.StartsWith("mutates ", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ARunNamingNothing_Fails()
     {

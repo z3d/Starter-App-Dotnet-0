@@ -38,6 +38,20 @@ public class MutationScopeConventionTests
     }
 
     [Fact]
+    public void EachPart_HasANameOfItsOwn_AndHandsTheScriptAllThreeOfItsLists()
+    {
+        var workflow = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, ".github", "workflows", "mutation.yml"));
+        var parts = Regex.Matches(workflow, """^ +- name: (?<name>[\w-]+)\s+projects: (?<projects>.*)\s+modules: (?<modules>.*)\s+calculations: (?<calculations>.*)$""", RegexOptions.Multiline);
+
+        Assert.NotEmpty(parts);
+        Assert.Equal(Regex.Count(workflow, @"^\s+projects:", RegexOptions.Multiline), parts.Count);
+        Assert.Equal(parts.Count, parts.Select(part => part.Groups["name"].Value).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(parts, part => Assert.NotEqual("", string.Concat(new[] { "projects", "modules", "calculations" }.Select(list => part.Groups[list].Value.Trim().Trim('"')))));
+        Assert.All(new[] { "PROJECTS", "MODULES", "CALCULATIONS" }, list => Assert.Single(Regex.Matches(workflow, $$"""^ +{{list}}: \$\{\{ matrix\.{{list.ToLowerInvariant()}} \}\}\r?$""", RegexOptions.Multiline)));
+        Assert.DoesNotMatch(new Regex(@"^\s+exclude:", RegexOptions.Multiline), workflow);
+    }
+
+    [Fact]
     public void EveryPartOfTheRun_IsScoredByTheTestsOfEveryModule()
     {
         var script = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "tests", "mutation", "run-mutation.sh"));
