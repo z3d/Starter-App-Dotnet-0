@@ -6,7 +6,7 @@ namespace StarterApp.Application.Infrastructure.Identity;
 internal sealed partial class IdentityIssuersValidation : IValidateOptions<IdentityIssuersOptions>
 {
     // Lower case only: configuration keys ignore case, so "Staff" from one source and "staff" from another would silently merge.
-    [GeneratedRegex("^[a-z][a-z0-9-]{0,31}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}\z", RegexOptions.CultureInvariant)]
     private static partial Regex IssuerName();
 
     internal static readonly string[] SingleIssuerSettings =

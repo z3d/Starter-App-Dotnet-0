@@ -110,6 +110,16 @@ public class IdentityIssuersOptionsTests
     }
 
     [Fact]
+    public void AnIssuerName_EndingInALineBreak_FailsValidation()
+    {
+        var settings = TwoIssuers();
+        settings["Identity:Issuers:other\n:Authority"] = "https://other.example.test/realms/other";
+        settings["Identity:Issuers:other\n:Audience"] = "other-api";
+
+        Assert.Contains("an issuer name is lower-case", Fails("Production", settings), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnIssuer_WithNoAudience_FailsValidation_NamingIt()
     {
         var settings = TwoIssuers();
