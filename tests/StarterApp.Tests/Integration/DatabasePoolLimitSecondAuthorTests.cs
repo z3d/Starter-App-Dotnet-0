@@ -7,39 +7,31 @@ namespace StarterApp.Tests.Integration;
 
 [Collection("Integration Tests")]
 [Trait("Category", "Integration")]
-public class DatabasePoolLimitSecondAuthorTests : IAsyncLifetime
+public class DatabasePoolLimitSecondAuthorTests : IClassFixture<DatabasePoolLimitSecondAuthorTests.OwnServer>, IAsyncLifetime
 {
     private const int Limit = 40;
     private const int Callers = 150;
-    private const int RoomForTheSuitesOwnSessions = 10;
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PollEvery = TimeSpan.FromMilliseconds(5);
 
-    private readonly ApiTestFixture _fixture;
+    private readonly OwnServer _server;
     private readonly ITestOutputHelper _output;
     private readonly string _run = $"pool-limit-{Guid.NewGuid():N}";
     private readonly List<NpgsqlDataSource> _dataSources = [];
     private NpgsqlConnection _observer = null!;
 
-    public DatabasePoolLimitSecondAuthorTests(ApiTestFixture fixture, ITestOutputHelper output)
+    public DatabasePoolLimitSecondAuthorTests(OwnServer server, ITestOutputHelper output)
     {
-        _fixture = fixture;
+        _server = server;
         _output = output;
     }
 
     // The observer is the superuser, so the server's reserved places keep it connected when every other place is taken.
     public async ValueTask InitializeAsync()
     {
-        _observer = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(_fixture.ConnectionString) { Pooling = false }.ConnectionString);
+        _observer = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(_server.SuperuserConnectionString) { Pooling = false }.ConnectionString);
         await _observer.OpenAsync();
         Assert.Equal("100", await ScalarAsync<string>("SHOW max_connections"));
-
-        // Idle sessions that earlier tests left in the suite's own pools would count against the two processes measured here.
-        _fixture.Services.GetRequiredService<NpgsqlDataSource>().Clear();
-        NpgsqlConnection.ClearAllPools();
-        await UntilAsync(
-            async () => await ScalarAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()") <= RoomForTheSuitesOwnSessions,
-            "the suite's own idle sessions to close");
     }
 
     public async ValueTask DisposeAsync()
@@ -154,8 +146,8 @@ public class DatabasePoolLimitSecondAuthorTests : IAsyncLifetime
     private MeasuredProcess Process(string name, string? named = null)
     {
         var applicationName = $"{_run}-{name}"[..Math.Min(63, _run.Length + name.Length + 1)];
-        var settings = new NpgsqlConnectionStringBuilder(_fixture.ApplicationConnectionString) { ApplicationName = applicationName };
-        Assert.False(settings.ShouldSerialize("Maximum Pool Size"), "The fixture's connection string names a pool size, so it cannot show what happens without one.");
+        var settings = new NpgsqlConnectionStringBuilder(_server.OrdinaryConnectionString) { ApplicationName = applicationName };
+        Assert.False(settings.ShouldSerialize("Maximum Pool Size"), "The server's connection string names a pool size, so it cannot show what happens without one.");
 
         var connectionString = named is null ? settings.ConnectionString : $"{settings.ConnectionString};{named}";
         var dataSource = DatabaseAuthentication.CreateDataSource(connectionString);
@@ -264,6 +256,25 @@ public class DatabasePoolLimitSecondAuthorTests : IAsyncLifetime
             Assert.True(clock.Elapsed < Bound, $"Waited {Bound.TotalSeconds:0}s for {what}.");
             await Task.Delay(PollEvery);
         }
+    }
+
+    // A server of its own: the suite's other hosts keep idle pools on theirs, and two processes at the limit need 80 of its 97 places.
+    public sealed class OwnServer : IAsyncLifetime
+    {
+        private readonly Testcontainers.PostgreSql.PostgreSqlContainer _container = new Testcontainers.PostgreSql.PostgreSqlBuilder("postgres:16-alpine").Build();
+
+        public string SuperuserConnectionString => _container.GetConnectionString();
+
+        public string OrdinaryConnectionString => new NpgsqlConnectionStringBuilder(SuperuserConnectionString) { Username = "ordinary", Password = "ordinary-test-password" }.ConnectionString;
+
+        public async ValueTask InitializeAsync()
+        {
+            await _container.StartAsync();
+            await using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(SuperuserConnectionString) { Pooling = false }.ConnectionString);
+            await connection.ExecuteAsync("CREATE ROLE ordinary LOGIN PASSWORD 'ordinary-test-password' NOSUPERUSER");
+        }
+
+        public ValueTask DisposeAsync() => _container.DisposeAsync();
     }
 
     private sealed record MeasuredProcess(string ApplicationName, NpgsqlDataSource DataSource);
