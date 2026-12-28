@@ -23,7 +23,9 @@ public sealed class MutationScriptTests : IDisposable
             shift
             while [ $# -gt 0 ]; do
               case "$1" in
-                --test-runner|--project|--solution|--mutate|--test-case-filter|--reporter|--break-at) shift 2 ;;
+                --mutate) echo "mutates $2"; shift 2 ;;
+                --test-case-filter) echo "tests $2"; shift 2 ;;
+                --test-runner|--project|--solution|--reporter|--break-at) shift 2 ;;
                 --output) out=$2; shift 2 ;;
                 *) echo "Unrecognized command or argument '$1'" >&2; exit 1 ;;
               esac
@@ -71,21 +73,33 @@ public sealed class MutationScriptTests : IDisposable
     }
 
     [Fact]
+    public void ACalculationOutsideADomainFolder_IsMutatedWithTheModules_AndScoredByItsModulesTests()
+    {
+        var result = Run("", "Claims", 0, 0, 8, 2, calculations: "Payments/Contracts/Shares.cs");
+
+        Assert.Equal((0, ""), (result.ExitCode, result.Error));
+        Assert.Contains("mutates **/Modules/Claims/Domain/*.cs", result.Output, StringComparison.Ordinal);
+        Assert.Contains("mutates **/Modules/Payments/Contracts/Shares.cs", result.Output, StringComparison.Ordinal);
+        Assert.Matches(@"tests .*Tests\.Modules\.Claims\|.*Tests\.Modules\.Payments", result.Output);
+    }
+
+    [Fact]
     public void ARunNamingNothing_Fails()
     {
         var result = Run("", "", 0, 0, 0, 0);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("PROJECTS and MODULES are both empty", result.Output, StringComparison.Ordinal);
+        Assert.Contains("PROJECTS, MODULES and CALCULATIONS are all empty", result.Output, StringComparison.Ordinal);
     }
 
-    private (int ExitCode, string Output, string Error) Run(string projects, string modules, int projectKilled, int projectSurvived, int modulesKilled, int modulesSurvived)
+    private (int ExitCode, string Output, string Error) Run(string projects, string modules, int projectKilled, int projectSurvived, int modulesKilled, int modulesSurvived, string calculations = "")
     {
         var start = new ProcessStartInfo("bash") { WorkingDirectory = _root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         start.ArgumentList.Add(Script);
         start.Environment["PATH"] = $"{Path.Combine(_root, "bin")}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}";
         start.Environment["PROJECTS"] = projects;
         start.Environment["MODULES"] = modules;
+        start.Environment["CALCULATIONS"] = calculations;
         start.Environment["BREAK_AT"] = "80";
         foreach (var (name, count) in new[] { ("KILLED_PROJECT", projectKilled), ("SURVIVED_PROJECT", projectSurvived), ("KILLED_MODULES", modulesKilled), ("SURVIVED_MODULES", modulesSurvived) })
             start.Environment[name] = count.ToString(CultureInfo.InvariantCulture);

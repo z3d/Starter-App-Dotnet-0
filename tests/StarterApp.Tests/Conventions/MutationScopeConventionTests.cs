@@ -8,7 +8,7 @@ public class MutationScopeConventionTests
         var problems = Problems(DomainCode(TestPaths.RepoRoot), Named(TestPaths.RepoRoot), ModulesNotMutated.Reasons);
 
         Assert.True(problems.Count == 0,
-            "The weekly mutation run (PROJECTS and MODULES in tests/mutation/run-mutation.sh) covers every project and module that holds domain rules; " +
+            "The weekly mutation run (PROJECTS, MODULES and CALCULATIONS in tests/mutation/run-mutation.sh) covers every project and module that holds domain rules, and every file of a module that rounds an amount outside its Domain folder; " +
             "a score for the shared kernel alone says nothing about them. One that cannot be measured yet is listed in ModulesNotMutated with the reason:\n" +
             string.Join("\n", problems));
     }
@@ -27,6 +27,31 @@ public class MutationScopeConventionTests
         Assert.Equal(["Claims: listed, but the run covers it or it is gone; remove the entry"], Problems(code, code, new Dictionary<string, string> { ["Claims"] = "Open: a tracker entry" }));
     }
 
+    [Fact]
+    public void AModulesFileThatRoundsAnAmount_OutsideItsDomainFolder_IsAPlaceOfItsOwn()
+    {
+        var root = Directory.CreateTempSubdirectory("mutation-scope-tests-").FullName;
+        try
+        {
+            foreach (var (file, code) in new[]
+            {
+                ("Claims/Domain/Claim.cs", "decimal.Round(a, 2)"), ("Claims/Contracts/ShareOfClaim.cs", "return decimal.Round(a / b, 2, MidpointRounding.AwayFromZero);"),
+                ("Claims/Application/Queries/Totals.cs", "Math.Round(total, 2)"), ("Claims/Application/ClaimReads.cs", "Round(a)"), ("Reports/Application/Shares.cs", "decimal.Round(a, 2)"),
+            })
+            {
+                var path = Path.Combine(root, "src", "Any.Application", "Modules", file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, code);
+            }
+
+            Assert.Equal(["Claims", "Claims/Application/Queries/Totals.cs", "Claims/Contracts/ShareOfClaim.cs", "Reports/Application/Shares.cs"], DomainCode(root).Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static List<string> Problems(IReadOnlyCollection<string> code, IReadOnlyCollection<string> named, IReadOnlyDictionary<string, string> listed) =>
         code.Where(name => !named.Contains(name) && !listed.ContainsKey(name)).Select(name => $"{name}: its rules are in no mutation run")
             .Concat(named.Where(name => !code.Contains(name)).Select(name => $"{name}: named in run-mutation.sh, but no domain code has that name"))
@@ -35,12 +60,13 @@ public class MutationScopeConventionTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-    // The shared kernel and a Domain project by their project files, and a module by the folder that holds its Domain folder.
+    // The shared kernel and a Domain project by their project files, a module by the folder that holds its Domain folder, and a calculation elsewhere in a module by its path.
     private static List<string> DomainCode(string root) =>
         Directory.EnumerateDirectories(Path.Combine(root, "src"))
             .SelectMany(project => Directory.EnumerateFiles(project, "*.csproj").Select(Path.GetFileName)
                 .Where(file => file!.EndsWith(".SharedKernel.csproj", StringComparison.Ordinal) || file.EndsWith(".Domain.csproj", StringComparison.Ordinal))
-                .Concat(Modules(project)))
+                .Concat(Modules(project))
+                .Concat(Calculations(project)))
             .OfType<string>()
             .ToList();
 
@@ -54,10 +80,21 @@ public class MutationScopeConventionTests
             : [];
     }
 
+    private static IEnumerable<string?> Calculations(string project)
+    {
+        var modules = Path.Combine(project, "Modules");
+        return Directory.Exists(modules)
+            ? Directory.EnumerateFiles(modules, "*.cs", SearchOption.AllDirectories)
+                .Select(file => (Path: Path.GetRelativePath(modules, file).Replace('\\', '/'), File: file))
+                .Where(entry => entry.Path.Split('/') is [_, not "Domain", _, ..] && Regex.IsMatch(File.ReadAllText(entry.File), @"\b(?:decimal|Math)\.Round\("))
+                .Select(entry => entry.Path)
+            : [];
+    }
+
     private static List<string> Named(string root)
     {
         var script = File.ReadAllText(Path.Combine(root, "tests", "mutation", "run-mutation.sh"));
-        return new[] { "PROJECTS", "MODULES" }
+        return new[] { "PROJECTS", "MODULES", "CALCULATIONS" }
             .SelectMany(name => Regex.Match(script, $@"^{name}=""\$\{{{name}-(?<names>[^}}]*)\}}""", RegexOptions.Multiline) is { Success: true } match
                 ? match.Groups["names"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 : throw new InvalidOperationException($"run-mutation.sh no longer sets {name} the way this test reads it."))
