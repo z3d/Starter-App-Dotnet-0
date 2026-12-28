@@ -14,7 +14,7 @@ export function MoneyInput({ value, onValueChange, onBlur, ...props }: BoxProps)
   const complaint = useId()
   const read = typed === '' ? '' : amountText(typed)
   // The form was cleared or filled from outside.
-  if (amountShown(read ?? '') !== amountShown(value)) {
+  if (amountShown(read ?? '') !== amountShown(value) && typed !== amountShown(value)) {
     setTyped(value === '' ? '' : amountShown(value))
     setLeft(false)
   }
@@ -54,7 +54,7 @@ export function MoneyInput({ value, onValueChange, onBlur, ...props }: BoxProps)
 // browser to offer to the next person who uses the machine.
 export function DigitsInput({ value, onValueChange, ...props }: BoxProps) {
   const [typed, setTyped] = useState(value)
-  if (digitsText(typed) !== value) setTyped(value)
+  if (digitsText(typed) !== value && typed !== value) setTyped(value)
 
   return (
     <Input

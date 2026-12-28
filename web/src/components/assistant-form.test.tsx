@@ -117,6 +117,20 @@ describe('the form a change is asked for with', () => {
     expect(screen.getByLabelText('Customer')).toHaveValue('7')
   })
 
+  it('asks again for a number that cannot be read, though the field may be left empty', () => {
+    const deposit: RouteField = { name: 'deposit', required: false, kind: 'number', options: [] }
+    const onChange = vi.fn()
+    render(<RouteFields fields={[deposit]} values={{}} onChange={onChange} />)
+    const box = screen.getByLabelText('Deposit (optional)')
+    // What a browser says of "1e" in a number box.
+    Object.defineProperty(box, 'validity', { value: { badInput: true } })
+    fireEvent.input(box, { target: { value: '1' } })
+
+    expect(onChange).toHaveBeenCalledWith('deposit', Number.NaN)
+    expect(missing([deposit], { deposit: Number.NaN })).toEqual([deposit])
+    expect(missing([deposit], {})).toEqual([])
+  })
+
   it('reads field names and values the way a person does', () => {
     expect([words('firstName'), words('customerId'), words('isActive'), plain('InProgress'), plain('USD')]).toEqual([
       'First name',

@@ -423,3 +423,30 @@ it('asks before it does again what was done, in a place of its own, and is deaf 
   expect(again).toHaveBeenCalledTimes(1)
   vi.useRealTimers()
 })
+
+it('says in words what is wrong with a box that is not on the screen', async () => {
+  render(
+    <Form values={{}} problems={{ gone: 'Give the days.' }} onSubmit={vi.fn()} action="Save">
+      <Field name="here" label="Here">
+        <Input />
+      </Field>
+    </Form>,
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByTestId('form-note')).toHaveTextContent('Give the days.')
+})
+
+it('opens the folded part an amount that cannot be read is in', async () => {
+  const { container } = render(
+    <Form values={{}} onSubmit={vi.fn()} action="Save">
+      <details>
+        <Field name="price" label="Price">
+          <MoneyInput value="" onValueChange={() => undefined} />
+        </Field>
+      </details>
+    </Form>,
+  )
+  await userEvent.type(container.querySelector('input')!, 'ten')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(container.querySelector('details')).toHaveAttribute('open')
+})
