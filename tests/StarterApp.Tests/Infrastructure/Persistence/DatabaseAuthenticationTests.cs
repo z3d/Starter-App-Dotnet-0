@@ -55,6 +55,19 @@ public class DatabaseAuthenticationTests
         Assert.Equal(GssEncryptionMode.Disable, new NpgsqlConnectionStringBuilder(dataSource.ConnectionString).GssEncryptionMode);
     }
 
+    [Theory]
+    [InlineData("", 40)]
+    [InlineData(";Password=plainzz1", 40)]
+    [InlineData(";Password=plainzz1;Minimum Pool Size=50", 50)]
+    [InlineData(";Password=plainzz1;Maximum Pool Size=100", 100)]
+    [InlineData(";Password=plainzz1;MaxPoolSize=1", 1)]
+    public void CreateDataSource_LeavesRoomForASecondProcessOnAServerOfAHundredConnections_UnlessTheStringSaysHowMany(string more, int expected)
+    {
+        using var dataSource = DatabaseAuthentication.CreateDataSource("Host=db;Database=app;Username=svc" + more, new CountingCredential());
+
+        Assert.Equal(expected, new NpgsqlConnectionStringBuilder(dataSource.ConnectionString).MaxPoolSize);
+    }
+
     [Fact]
     public void WithoutGssEncryption_KeepsAnExplicitRequire()
     {

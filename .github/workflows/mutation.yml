@@ -17,8 +17,22 @@ concurrency:
 
 jobs:
   mutation:
+    name: mutation (${{ matrix.name }})
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 60
+    # One runner cannot finish many modules in its hour. MutationScopeConventionTests holds these parts to every name in the script.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: shared-kernel
+          projects: StarterApp.SharedKernel.csproj
+          modules: ""
+          calculations: ""
+        - name: domain
+          projects: StarterApp.Domain.csproj
+          modules: ""
+          calculations: ""
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,6 +42,10 @@ jobs:
     - name: Mutation testing
       # Named so the step runs with pipefail: without it tee's exit status hides a score under the floor.
       shell: bash
+      env:
+        PROJECTS: ${{ matrix.projects }}
+        MODULES: ${{ matrix.modules }}
+        CALCULATIONS: ${{ matrix.calculations }}
       run: tests/mutation/run-mutation.sh | tee mutation-summary.txt
 
     - name: Summary
@@ -38,6 +56,6 @@ jobs:
       if: always() && !env.ACT
       uses: ./.github/actions/keep-report
       with:
-        name: mutation-reports
+        name: mutation-reports-${{ matrix.name }}
         path: tests/mutation/reports
         retention-days: 30

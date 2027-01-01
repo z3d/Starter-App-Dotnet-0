@@ -4,14 +4,15 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/ui/confirm'
+import { NoRecord } from '@/components/ui/not-read'
 import { Panel } from '@/components/ui/panel'
-import { Callout, Card, DataTable, Skeleton, Td, Th, Tr } from '@/components/ui/primitives'
+import { Card, DataTable, Skeleton, Td, Th, Tr } from '@/components/ui/primitives'
 import { RecordList } from '@/components/ui/record-list'
 import { useAddress } from '@/lib/address'
 import { call, client } from '@/lib/api'
 import { day } from '@/lib/format'
+import { heldIn } from '@/lib/held'
 import { usePaged } from '@/lib/paged'
-import { refusalText } from '@/lib/refusal'
 import { type Customer, readCustomers } from './customer'
 
 export function Customers() {
@@ -71,7 +72,7 @@ function OneCustomer({ id, onClose }: { id: number; onClose: () => void }) {
     queryKey: ['customers', 'one', id],
     queryFn: () => call(client.GET('/api/v1/customers/{id}', { params: { path: { id } } })),
   })
-  const c = customer.data
+  const c = heldIn(customer)
   const remove = async () => {
     await call(client.DELETE('/api/v1/customers/{id}', { params: { path: { id } } }))
     toast.success('Customer deleted')
@@ -80,10 +81,12 @@ function OneCustomer({ id, onClose }: { id: number; onClose: () => void }) {
   }
   return (
     <Panel title={c?.name ?? 'Customer'} onClose={onClose} data-testid="one-customer">
-      {customer.error ? (
-        <Callout tone="negative">{refusalText(customer.error)}</Callout>
-      ) : !c ? (
+      {customer.isPending ? (
         <Skeleton />
+      ) : !c ? (
+        <NoRecord read={customer} title="Customer not found">
+          The customer could not be read.
+        </NoRecord>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <p>

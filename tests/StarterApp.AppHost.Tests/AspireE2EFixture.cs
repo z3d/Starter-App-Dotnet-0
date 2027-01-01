@@ -114,10 +114,12 @@ public class AspireE2EFixture : IAsyncLifetime
     }
 
     // The resource that never became ready is often not the one being waited on, so the timeout names them all.
-    internal string DescribeResources()
+    internal string DescribeResources() => Describe(App, LogOf);
+
+    internal static string Describe(DistributedApplication app, Func<IResource, IEnumerable<string>> logOf)
     {
-        var notifications = App.Services.GetRequiredService<ResourceNotificationService>();
-        var lines = App.Services.GetRequiredService<DistributedApplicationModel>().Resources
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var lines = app.Services.GetRequiredService<DistributedApplicationModel>().Resources
             .OrderBy(resource => resource.Name, StringComparer.Ordinal)
             .Select(resource =>
             {
@@ -128,8 +130,29 @@ public class AspireE2EFixture : IAsyncLifetime
                 var exit = snapshot.ExitCode is { } code ? $", exit code {code}" : string.Empty;
                 return $"  {resource.Name}: {snapshot.State?.Text ?? "unknown"}{health}{exit}";
             });
-        return string.Join("\n", lines);
+        var ended = app.Services.GetRequiredService<DistributedApplicationModel>().Resources
+            .Where(resource => notifications.TryGetCurrentState(resource.Name, out var current)
+                && (current.Snapshot.ExitCode is not (null or 0) || current.Snapshot.State?.Text == KnownResourceStates.FailedToStart));
+        return string.Join("\n", lines) + string.Concat(ended.Select(resource => LastLines(resource, logOf)));
     }
+
+    // A project's output is in no container's log, so on a CI runner this is the only place that says why it ended.
+    private static string LastLines(IResource resource, Func<IResource, IEnumerable<string>> logOf)
+    {
+        try
+        {
+            var logged = logOf(resource).TakeLast(40).ToList();
+            return logged.Count == 0 ? $"\nNothing was logged by {resource.Name}." : $"\nThe last lines of {resource.Name}:\n{string.Join("\n", logged)}";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)
+        {
+            return $"\nThe log of {resource.Name} could not be read: {ex.Message}";
+        }
+    }
+
+    // By the resource and not its name: the log is kept under the name of the running instance, and asked for by the other it is empty.
+    private IEnumerable<string> LogOf(IResource resource) =>
+        App.Services.GetRequiredService<ResourceLoggerService>().GetAllAsync(resource).ToBlockingEnumerable().SelectMany(batch => batch).Select(line => line.Content);
 
     public async ValueTask DisposeAsync()
     {
