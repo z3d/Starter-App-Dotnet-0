@@ -220,7 +220,7 @@ log "OpenAPI document lists $api_routes /api/ route(s), all inside the scan's in
 
 # --- run ZAP ------------------------------------------------------------------
 log "Running OWASP ZAP ($ZAP_IMAGE)"
-rm -f "$SCRIPT_DIR/reports/dast-report.json" "$SCRIPT_DIR/reports/dast-report.html" "$SCRIPT_DIR/reports/zap-autorun.log"
+rm -f "$SCRIPT_DIR/reports/dast-report.json" "$SCRIPT_DIR/reports/dast-report.html" "$SCRIPT_DIR/reports/zap-autorun.log" "$SCRIPT_DIR/reports/zap.log"
 chmod -R a+rwX "$SCRIPT_DIR/reports" 2>/dev/null || true
 
 # Mint the scanned identity's access token. dast-user-01's sub/tid match the
@@ -258,7 +258,7 @@ set +e
   --add-host=host.docker.internal:host-gateway \
   -v "$SCRIPT_DIR:/zap/wrk:rw" \
   "$ZAP_IMAGE" \
-  zap.sh -cmd -autorun /zap/wrk/reports/automation.rendered.yaml 2>&1 | tee "$ZAP_LOG"
+  sh -c 'zap.sh -cmd -autorun /zap/wrk/reports/automation.rendered.yaml; code=$?; cp ~/.ZAP/zap.log /zap/wrk/reports/zap.log; exit $code' 2>&1 | tee "$ZAP_LOG"
 ZAP_EXIT=${PIPESTATUS[0]}
 set -e
 
@@ -294,6 +294,16 @@ if [[ "$SCANNED_URLS" -lt "$DAST_MIN_URLS" ]]; then
   err "DAST FAILED: scan discovered only $SCANNED_URLS URL(s), below the floor of $DAST_MIN_URLS."
   err "The scan likely did not reach the app (boot failure, wrong port, or fully rate-limited). Inspect dast/reports/api.log and dast/reports/zap-autorun.log."
   exit 1
+fi
+
+# A pass says only what the scan had time to try. ZAP's own log, not its stdout, names each
+# attack that automation.yaml's time limits stopped. It warns and does not fail the run.
+warn() { if [[ "${GITHUB_ACTIONS:-}" == true ]]; then echo "::warning title=DAST scan incomplete::$*"; else err "WARNING: $*"; fi; }
+CUT_SHORT=$(dast_cut_short "$SCRIPT_DIR/reports/zap.log") || CUT_SHORT="unknown, because ZAP left no log of its attacks"
+if [[ -n "$CUT_SHORT" ]]; then
+  warn "The scan ran out of time, so it did not try everything. Cut short: $CUT_SHORT. Raise maxRuleDurationInMins or maxScanDurationInMins in dast/automation.yaml."
+else
+  log "Every attack ran to its end within the time limits."
 fi
 
 # --- evaluate the gate --------------------------------------------------------

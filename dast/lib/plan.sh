@@ -43,3 +43,15 @@ dast_render_plan() {
         $values[.placeholder] // error("unknown placeholder " + .placeholder) | tojson)
   ' "$2"
 }
+
+# The attacks ZAP's time limits stopped, comma separated; nothing when all ended by themselves.
+# The limit for one rule logs "skipped plugin [exceeded max rule time] <host> | <rule>". The limit for the
+# whole scan logs "stopped host/plugin <host> | <rule>" and "scanner with ID 0 stopped", and never names what had not started.
+dast_cut_short() {
+  [[ -s "$1" ]] || return 1
+  awk '
+    / (stopped host\/plugin|skipped plugin \[exceeded max [^]]*\]) / { sub(/.* \| /, ""); sub(/ .*/, ""); names = names $0 ", " }
+    /scanner with ID [0-9]+ stopped/ { stopped = 1 }
+    END { if (stopped) print names "every attack due after that"; else { sub(/, $/, "", names); if (names) print names } }
+  ' "$1"
+}

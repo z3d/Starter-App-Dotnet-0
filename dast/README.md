@@ -111,6 +111,12 @@ SKIP_BOOT=1 TARGET_URL=http://localhost:5164 dast/run-dast.sh
 - `dast/reports/api.log` — API stdout/stderr from the scanned run.
 - `dast/reports/zap-autorun.log` — ZAP Automation Framework stdout; the coverage
   gate parses the openapi/spider URL-discovery counts from it.
+- `dast/reports/zap.log` — ZAP's own log, which says how each attack ended. It holds the scan's
+  access token, so CI does not keep it.
+
+A pass says only what the scan had time to try. When a time limit stops an attack, or the whole
+scan, the run still passes and prints "The scan ran out of time" with the attacks it cut short; on
+GitHub that is a warning on the run's page.
 
 The console prints an alert count per risk level and, on failure, the breaching
 alerts.

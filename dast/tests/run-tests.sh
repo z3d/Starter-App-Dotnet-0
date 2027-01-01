@@ -21,6 +21,7 @@ while [[ $# -gt 0 ]]; do
 done
 empty='{"site":[]}'
 printf '%s' "${REPORT:-$empty}" > "$work/reports/dast-report.json"
+[[ -z "${SCANNER_LOG:-}" ]] || printf '%b' "$SCANNER_LOG" > "$work/reports/zap.log"
 printf 'Job openapi added 10 URLs\nJob spider found 10 URLs\n'
 STUB
 cat > "$TEST_DIR/bin/curl" <<'STUB'
@@ -112,6 +113,18 @@ finding_case() {
   grep -Fq 'POST http://api.invalid/api/v1/things "key" attack "../etc"' "$TEST_DIR/runner.log"
 }
 check finding_case
+# A scan the time limits stopped names the attacks; one that ended by itself says so; one with no log is not called complete.
+# The lines are ZAP 2.17's own.
+attack_line() { printf '2027-01-01 10:24:42,711 [ZAP-Scanner-0] INFO  HostProcess - %s http://app:5164 | %s in 42.878s with 0 message(s) sent and 0 alert(s) raised.\\n' "$@"; }
+cut_short_case() {
+  SCANNER_LOG="$1" render_target 'http://localhost:5164' || true
+  grep -Fq -- "$2" "$TEST_DIR/runner.log"
+}
+ended="$(attack_line 'completed host/plugin' ShellShockScanRule)$(attack_line 'skipped plugin [no Active Scan OAST service is selected]' Log4ShellScanRule)"
+check cut_short_case "$ended" 'Every attack ran to its end'
+check cut_short_case "$ended$(attack_line 'skipped plugin [exceeded max rule time]' SqlInjectionScanRule)" 'Cut short: SqlInjectionScanRule. Raise'
+check cut_short_case "$ended$(attack_line 'stopped host/plugin' DomXssScanRule)2027-01-01 10:24:47,898 [main ] INFO  Scanner - scanner with ID 0 stopped\\n" 'Cut short: DomXssScanRule, every attack due after that. Raise'
+check cut_short_case '' 'ZAP left no log'
 invalid_target() { if render_target "$1"; then return 1; fi; }
 # A placeholder the renderer does not know must fail the render, never become YAML null.
 unknown_placeholder() {

@@ -76,6 +76,19 @@ public class SupplyChainConventionTests : ConventionTestBase
         Assert.Contains("\"rollForward\"", content, StringComparison.Ordinal);
     }
 
+    // The action skips GitHub's NuGet cache on a self-hosted runner, which keeps its own packages; a scan that fetched it lost up to 20 of its 45 minutes.
+    [Fact]
+    public void Workflows_SetUpDotNetOnlyThroughTheSharedAction()
+    {
+        var offenders = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot, ".github", "workflows"), "*.yml")
+            .Where(workflow => File.ReadAllText(workflow).Contains("actions/setup-dotnet@", StringComparison.Ordinal))
+            .Select(FormatPath)
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "use ./.github/actions/dotnet-build (build: 'false' to stop after the restore) in place of actions/setup-dotnet in: " + string.Join(", ", offenders));
+    }
+
     [Fact]
     public void CodeQl_AnalysesEveryLanguageTheRepositoryShips()
     {
