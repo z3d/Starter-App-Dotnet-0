@@ -961,7 +961,7 @@
       "starterapp.application": {
         "type": "Project",
         "dependencies": {
-          "Anthropic": "[13.24.0, )",
+          "Anthropic": "[13.25.0, )",
           "Aspire.StackExchange.Redis.DistributedCaching": "[17.0.2, )",
           "Azure.Extensions.AspNetCore.DataProtection.Blobs": "[1.5.5, )",
           "Azure.Extensions.AspNetCore.DataProtection.Keys": "[1.6.5, )",
@@ -1013,9 +1013,9 @@
       },
       "Anthropic": {
         "type": "CentralTransitive",
-        "requested": "[13.24.0, )",
-        "resolved": "13.24.0",
-        "contentHash": "vcfzilBXjGd5WtvYywosX3X/DlJO5kMsyEzxjhCZQKOtuoQKBu+sVLVsP/hYD8XFwyo3RUikXnaVNzJWB1YTlA==",
+        "requested": "[13.25.0, )",
+        "resolved": "13.25.0",
+        "contentHash": "Yev2OyKE2XROXyEjzpJreXgxS4q1rV13nx8lsKVwdPUqdTZyiQsz57qbDxtoc8UA/1bNY0/sIV+6LHu3iEOtMA==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }

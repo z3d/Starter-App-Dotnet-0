@@ -22,6 +22,11 @@ FILTER="${FILTER:-FullyQualifiedName~StarterApp.Tests.Domain}"
 # Domain folders are mutated, each with its own tests (Tests.Modules.<name>) and the fuzz tests. None here. One left out is
 # listed with the reason in ModulesNotMutated, or MutationScopeConventionTests fails.
 MODULES="${MODULES-}"
+# The files of a module that work out an amount outside its Domain folder, by their paths from Modules/: "Claims/Contracts/ShareOfClaim.cs".
+# They are mutated in the same run, with the tests of their module.
+CALCULATIONS="${CALCULATIONS-}"
+# Every module named in either, whose tests are run whichever of them are mutated: a score is the same in one run or in parts.
+TESTS_OF="${TESTS_OF-}"
 BREAK_AT="${BREAK_AT:-80}"
 
 dotnet tool restore >/dev/null
@@ -29,10 +34,12 @@ summary=""
 below=""
 nothing=""
 
+# A fault in a value set once, when its class loads, is seen only if nothing had loaded the class before, which differs from
+# run to run: not scored. The report still lists it.
 record() {
   local name=$1 report score percent
   report=$(find "$root/tests/mutation/reports/$name" -name 'mutation-report.json' | head -1)
-  score=$(jq -r '[.files[].mutants[]] as $m
+  score=$(jq -r '[.files[].mutants[] | select(.static != true)] as $m
     | ($m | map(select(.status == "Killed" or .status == "Timeout")) | length) as $killed
     | ($m | map(select(.status == "Survived" or .status == "NoCoverage")) | length) as $alive
     | if ($killed + $alive) == 0 then "n/a" else (100 * $killed / ($killed + $alive) | floor | tostring) + "%" end
@@ -60,15 +67,20 @@ done
 
 # Such a product's tests may reach StarterApp.Application only through the API project, and Stryker follows direct
 # references only: so this run is from the solution, which finds it. Stryker compiles every file with its mutants and scores
-# only the named modules' Domain folders. It does not read .editorconfig, so a diagnostic silenced only there fails its
+# only the named modules' Domain folders and the named calculations. It does not read .editorconfig, so a diagnostic silenced only there fails its
 # compile: silence it with a NoWarn in the project file, listed with its reason in HousekeepingConventionTests.AllowedNoWarn
 # (a pragma in production code is refused by ProductionCode_MustNotSuppressAnalyzers).
-if [ -n "$MODULES" ]; then
+if [ -n "$MODULES$CALCULATIONS" ]; then
   cd "$root"
   mutate=()
   filter="FullyQualifiedName~StarterApp.Tests.Fuzzing"
   for module in $MODULES; do
     mutate+=(--mutate "**/Modules/$module/Domain/*.cs")
+  done
+  for file in $CALCULATIONS; do
+    mutate+=(--mutate "**/Modules/$file")
+  done
+  for module in $(printf '%s\n' $TESTS_OF $MODULES $CALCULATIONS | sed 's|/.*||' | sort -u); do
     filter+="|FullyQualifiedName~StarterApp.Tests.Modules.$module"
   done
   rm -rf "$root/tests/mutation/reports/Modules"
@@ -86,7 +98,7 @@ fi
 
 printf '\nMutation scores\n%s' "$summary"
 if [ -z "$summary" ] || [ -n "$nothing" ]; then
-  echo "Nothing was measured in: ${nothing:-PROJECTS and MODULES are both empty}"
+  echo "Nothing was measured in: ${nothing:-PROJECTS, MODULES and CALCULATIONS are all empty}"
   exit 1
 fi
 if [ -n "$below" ]; then

@@ -23,6 +23,9 @@ public static class DatabaseAuthentication
 
     internal const string JitOff = "-c jit=off";
 
+    // Npgsql's own is 100. A server with fewer free slots refuses the next connection, and Npgsql then closes every one it has (53300 counts as the server being down).
+    internal const int DefaultMaxPoolSize = 40;
+
     public static bool UsesManagedIdentity(string? connectionString)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -48,6 +51,8 @@ public static class DatabaseAuthentication
         var settings = new NpgsqlConnectionStringBuilder(WithoutGssEncryption(connectionString)) { Timezone = "UTC" };
         // Sent when the session starts, so a pooled connection's reset keeps it, and no login has to be altered for it.
         settings.Options = string.IsNullOrWhiteSpace(settings.Options) ? JitOff : $"{settings.Options} {JitOff}";
+        if (!settings.Keys.Cast<string>().Contains("Maximum Pool Size", StringComparer.OrdinalIgnoreCase))
+            settings.MaxPoolSize = Math.Max(DefaultMaxPoolSize, settings.MinPoolSize);
         if (!UsesManagedIdentity(connectionString))
             return new NpgsqlDataSourceBuilder(settings.ConnectionString).Build();
 

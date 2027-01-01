@@ -94,6 +94,26 @@ public class MessageInboxTests : IAsyncLifetime
         Assert.Equal(0L, (long)(await count.ExecuteScalarAsync())!);
     }
 
+    // Each message's work opens a connection of its own while its claim keeps one, as the worker's operations do.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public async Task ProcessOnce_MoreMessagesAtOnceThanThePoolHasConnections_AreAllProcessed(int poolSize)
+    {
+        var settings = new NpgsqlConnectionStringBuilder(_fixture.WorkerConnectionString) { MaxPoolSize = poolSize, Timeout = 3 }.ConnectionString;
+        await using var pool = NpgsqlDataSource.Create(settings);
+        var inbox = new PostgresMessageInbox(pool, retentionDays: 7, TimeProvider.System, NullLogger<PostgresMessageInbox>.Instance);
+
+        var processed = await Task.WhenAll(Enumerable.Range(0, 4 * poolSize).Select(message =>
+            inbox.ProcessOnceAsync("consumer", $"burst-{poolSize}-{message}", async (_, token) =>
+            {
+                await using var second = pool.CreateCommand("SELECT pg_sleep(0.05)");
+                await second.ExecuteNonQueryAsync(token);
+            }, CancellationToken.None)));
+
+        Assert.All(processed, Assert.True);
+    }
+
     private PostgresMessageInbox CreateInbox() =>
         new(_worker, retentionDays: 7, TimeProvider.System, NullLogger<PostgresMessageInbox>.Instance);
 }

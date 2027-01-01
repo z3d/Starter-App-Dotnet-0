@@ -79,3 +79,13 @@ describe('DigitsInput', () => {
     expect(box).toHaveAttribute('inputmode', 'numeric')
   })
 })
+
+it('shows a held value it cannot read back, and says it cannot be read', () => {
+  const { container, unmount } = render(<MoneyInput value="12.345" onValueChange={() => undefined} />)
+  expect(container.querySelector('input')).toHaveValue('12.345')
+  expect(container.querySelector('[data-unreadable]')).not.toBeNull()
+  unmount()
+
+  render(<DigitsInput value="999 001" onValueChange={() => undefined} />)
+  expect(screen.getByRole('textbox')).toHaveValue('999 001')
+})

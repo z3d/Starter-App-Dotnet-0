@@ -86,6 +86,7 @@ export function Form({
   const [pressedAgain, setPressedAgain] = useState(false)
   const [look, setLook] = useState(0)
   const [unreadable, setUnreadable] = useState(false)
+  const [offScreen, setOffScreen] = useState<string[]>([])
   useUnsaved(form, typed && !sending)
   // What is in the boxes now, for a save that comes back after somebody has typed on.
   const inBoxes = useRef(values)
@@ -120,12 +121,17 @@ export function Form({
     const box = form.current!.querySelector<HTMLElement>('[data-unreadable]')
     setUnreadable(!!box)
     if (box) {
+      box.closest('details')?.setAttribute('open', '')
       box.focus()
       box.blur()
       focusOn(box)
       return
     }
     if (Object.values(problems).some(Boolean)) {
+      const shown = new Set(
+        [...form.current!.querySelectorAll<HTMLElement>('[data-field]')].map((field) => field.dataset.field),
+      )
+      setOffScreen(Object.keys(problems).filter((name) => !shown.has(name)))
       setTried(true)
       setLook((n) => n + 1)
       return
@@ -172,6 +178,8 @@ export function Form({
   }
 
   const wrong = [...new Set([...Object.keys(problems), ...Object.keys(refused?.boxes ?? {})])].filter(errorOf).length
+  // Counted as "above", it would leave the person looking for a box that is not there.
+  const unseen = tried ? offScreen.flatMap((name) => problems[name] || []) : []
   const standing = refused && same(refused.asked, values) ? refused.rest : []
   const already = pressedAgain && sent && !typed && same(sent, values)
   const said = blocked
@@ -180,11 +188,13 @@ export function Form({
       ? 'Not sent. An amount above cannot be read.'
       : standing.length > 0
         ? standing.join(' ')
-        : wrong > 0
-          ? `Not sent. ${wrong === 1 ? 'One thing needs' : `${wrong} things need`} an answer above.`
-          : already
-            ? 'That was saved already. Change something to send another.'
-            : null
+        : unseen.length > 0
+          ? `Not sent. ${unseen.join(' ')}`
+          : wrong > 0
+            ? `Not sent. ${wrong === 1 ? 'One thing needs' : `${wrong} things need`} an answer above.`
+            : already
+              ? 'That was saved already. Change something to send another.'
+              : null
 
   return (
     <form
