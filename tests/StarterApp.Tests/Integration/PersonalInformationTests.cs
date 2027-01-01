@@ -21,7 +21,7 @@ public sealed partial class PersonalInformationTests(ApiTestFixture fixture)
         var stored = (await connection.QueryAsync<string>("""
             SELECT n.nspname || '.' || c.relname || '.' || a.attname
             FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped
+            WHERE c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped
               AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
             """)).ToHashSet(StringComparer.Ordinal);
         Assert.True(stored.Count > 20);
