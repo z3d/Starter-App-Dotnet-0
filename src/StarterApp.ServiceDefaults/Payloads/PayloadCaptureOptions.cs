@@ -57,6 +57,10 @@ public class PayloadCaptureOptions
     [Range(1, 60)]
     public int LargeBodyWaitSeconds { get; set; } = 10;
 
+    // How long the part of a body that is archived may take to arrive. What has come holds room meanwhile, and the server's own limit lets a megabyte take over an hour.
+    [Range(5, 600)]
+    public int BodyArrivalSeconds { get; set; } = 60;
+
     // Without a cap, a body stuffed with different *Id properties would fan out without limit.
     [Range(1, 4096)]
     public int MaxEntityReferences { get; set; } = PayloadEntityReferenceExtractor.DefaultMaxEntityReferences;

@@ -7,4 +7,15 @@ public sealed class PayloadArchiveBusyException : Exception
         : base("Too many large requests are being handled at once, so this one was not started and nothing was done. Send it again in a moment.")
     {
     }
+
+    private PayloadArchiveBusyException(string message)
+        : base(message)
+    {
+    }
+
+    // The body did not arrive in the time it has: 408 and not 503.
+    public bool TookTooLong { get; private init; }
+
+    public static PayloadArchiveBusyException TooSlow() =>
+        new("The request took too long to arrive, so it was not started and nothing was done. Send it again.") { TookTooLong = true };
 }

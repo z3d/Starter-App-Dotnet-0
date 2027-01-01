@@ -145,8 +145,8 @@ public sealed class PayloadCaptureMiddleware
 
         context.Request.EnableBuffering();
 
-        using var reading = new Reading();
-        var payload = await ReadStreamAsync(context.Request.Body, _options.MaxPayloadBytes, context.Request.ContentLength, reading, context.RequestAborted);
+        using var room = _budget.Read();
+        var payload = await ReadInTimeAsync(context, room);
         context.Request.Body.Position = 0;
 
         return await _payloadCaptureSink.CaptureAsync(new PayloadCaptureRequest
@@ -171,6 +171,7 @@ public sealed class PayloadCaptureMiddleware
     // Nothing was done, and the archive says that it was asked.
     private async Task RefuseAsync(HttpContext context, string correlationId, DateTimeOffset startedUtc, PayloadArchiveBusyException busy)
     {
+        var status = busy.TookTooLong ? StatusCodes.Status408RequestTimeout : StatusCodes.Status503ServiceUnavailable;
         await _payloadCaptureSink.CaptureAsync(new PayloadCaptureRequest
         {
             CorrelationId = correlationId,
@@ -179,14 +180,14 @@ public sealed class PayloadCaptureMiddleware
             Channel = PayloadCaptureChannels.Http,
             Operation = $"{context.Request.Method} {context.Request.Path}",
             ContentType = context.Request.ContentType,
-            StatusCode = StatusCodes.Status503ServiceUnavailable,
+            StatusCode = status,
             PayloadSkipReason = busy.Message,
             PayloadSizeBytes = context.Request.ContentLength,
             DeferEntityIndex = true,
             Metadata = new Dictionary<string, string> { ["method"] = context.Request.Method, ["path"] = context.Request.Path.Value ?? string.Empty }
         }, context.RequestAborted);
         context.Response.Headers.RetryAfter = "5";
-        await Results.Problem(busy.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+        await Results.Problem(busy.Message, statusCode: status).ExecuteAsync(context);
     }
 
     private async Task<PayloadCaptureRecord?> CaptureResponseAsync(HttpContext context, string correlationId, DateTimeOffset startedUtc, BoundedCaptureStream responseBody)
@@ -297,15 +298,21 @@ public sealed class PayloadCaptureMiddleware
             : $"Content type '{contentType}' is not configured for payload capture";
     }
 
-    // What a large body holds while it is read and while it waits.
-    private sealed class Reading : IDisposable
+    private async Task<LimitedPayload> ReadInTimeAsync(HttpContext context, PayloadArrival room)
     {
-        public IDisposable? Share { get; set; }
-
-        public void Dispose() => Share?.Dispose();
+        using var tooLong = new CancellationTokenSource(TimeSpan.FromSeconds(_options.BodyArrivalSeconds), _timeProvider);
+        using var ended = CancellationTokenSource.CreateLinkedTokenSource(tooLong.Token, context.RequestAborted);
+        try
+        {
+            return await ReadStreamAsync(context.Request.Body, _options.MaxPayloadBytes, context.Request.ContentLength, room, ended.Token);
+        }
+        catch (OperationCanceledException) when (tooLong.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)
+        {
+            throw PayloadArchiveBusyException.TooSlow();
+        }
     }
 
-    private async Task<LimitedPayload> ReadStreamAsync(Stream stream, int maxBytes, long? knownLengthBytes, Reading reading, CancellationToken cancellationToken)
+    private static async Task<LimitedPayload> ReadStreamAsync(Stream stream, int maxBytes, long? knownLengthBytes, PayloadArrival room, CancellationToken cancellationToken)
     {
         if (!stream.CanRead)
             return new LimitedPayload(string.Empty, false, knownLengthBytes, 0);
@@ -323,8 +330,8 @@ public sealed class PayloadCaptureMiddleware
                 break;
 
             bytesRead += read;
-            if (bytesRead > PayloadMemoryBudget.Large)
-                reading.Share ??= _budget.TryRead((int)Math.Min(knownLengthBytes ?? maxBytes, maxBytes)) ?? throw new PayloadArchiveBusyException();
+            if (bytesRead > PayloadMemoryBudget.Large && !room.Hold(Math.Min(bytesRead, maxBytes)))
+                throw new PayloadArchiveBusyException();
             var captureRemaining = maxBytes - captured.Length;
             if (captureRemaining > 0)
             {

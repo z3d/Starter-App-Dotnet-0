@@ -12,7 +12,7 @@ public class PayloadMemoryBudgetTests
     private const string InAProcessOfItsOwn = "PAYLOAD_MEMORY_FLOOD";
     private const int Megabyte = 1 << 20;
     private const string Small = """{"password":"S3CRET-VALUE","note":"kept"}""";
-    private static readonly string Large = $$"""{"password":"S3CRET-VALUE","note":"{{new string('n', PayloadMemoryBudget.Large)}}"}""";
+    private static readonly string Large = $$"""{"password":"S3CRET-VALUE","note":"{{new string('n', PayloadMemoryBudget.Ordinary)}}"}""";
 
     private readonly InMemoryPayloadArchiveStore _store = new();
     private readonly PayloadMemoryBudget _budget = new(16 * Megabyte);
@@ -75,14 +75,38 @@ public class PayloadMemoryBudgetTests
     [Fact]
     public void WhatIsRead_HasAShareOfItsOwn()
     {
-        var reading = new List<IDisposable>();
-        while (_budget.TryRead(Megabyte / 4) is { } share && reading.Count < 100)
-            reading.Add(share);
+        var arriving = new List<PayloadArrival>();
+        PayloadArrival next;
+        while ((next = _budget.Read()).Hold(Megabyte / 4) && arriving.Count < 100)
+            arriving.Add(next);
 
-        Assert.InRange(reading.Count, 1, 99);
-        reading.ForEach(share => share.Dispose());
-        using var again = _budget.TryRead(Megabyte);
-        Assert.NotNull(again);
+        Assert.InRange(arriving.Count, 1, 99);
+        arriving.ForEach(body => body.Dispose());
+        using var again = _budget.Read();
+        Assert.True(again.Hold(Megabyte));
+    }
+
+    // Each says that a megabyte is coming, sends a little of it, and no more.
+    [Theory]
+    [InlineData(5 * 1024, 9)]
+    [InlineData(5 * 1024, 30)]
+    [InlineData(200 * 1024, 200)]
+    public async Task ThoseWhoSendSlowly_KeepNoOrdinaryChangeOut_AndAreEndedInTime(int sent, int senders)
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        var slow = Enumerable.Range(0, senders).Select(_ => SendAsync(new Stalls(sent), PayloadCaptureFailureMode.FailOpen, clock)).ToList();
+
+        var (ordinary, wasDone) = await SendAsync(Large[..(20 * 1024)], PayloadCaptureFailureMode.FailOpen);
+        Assert.Equal((StatusCodes.Status200OK, true), (ordinary.Response.StatusCode, wasDone));
+
+        clock.Advance(TimeSpan.FromSeconds(61));
+        var ended = await Task.WhenAll(slow).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.All(ended, one => Assert.False(one.WasDone));
+        Assert.Contains(ended, one => one.Context.Response.StatusCode == StatusCodes.Status408RequestTimeout);
+        Assert.All(ended, one => Assert.Contains(one.Context.Response.StatusCode, new[] { StatusCodes.Status408RequestTimeout, StatusCodes.Status503ServiceUnavailable }));
+        Assert.Contains(Lines, line => line.Contains("took too long to arrive", StringComparison.Ordinal) && line.Contains("408", StringComparison.Ordinal));
+        using var whole = _budget.Read();
+        Assert.True(whole.Hold(Megabyte));
     }
 
     // The bound is worth what it holds to: in a process with 768 MiB, 200 bodies of a megabyte at once, the dearest to write, and an archive that takes its time.
@@ -142,15 +166,18 @@ public class PayloadMemoryBudgetTests
 
     private async Task<IDisposable> FillAsync() => (await _budget.TakeAsync(100 * Megabyte, null, CancellationToken.None))!;
 
-    private async Task<(HttpContext Context, bool WasDone)> SendAsync(string body, PayloadCaptureFailureMode mode)
+    private Task<(HttpContext Context, bool WasDone)> SendAsync(string body, PayloadCaptureFailureMode mode) =>
+        SendAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body)), mode, TimeProvider.System);
+
+    private async Task<(HttpContext Context, bool WasDone)> SendAsync(Stream body, PayloadCaptureFailureMode mode, TimeProvider clock)
     {
         var wasDone = false;
         var middleware = new PayloadCaptureMiddleware(_ =>
         {
             wasDone = true;
             return Task.CompletedTask;
-        }, Sink(mode), TimeProvider.System, Asking(mode), NullLogger<PayloadCaptureMiddleware>.Instance, _budget);
-        var context = Context(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body)));
+        }, Sink(mode), clock, Asking(mode), NullLogger<PayloadCaptureMiddleware>.Instance, _budget);
+        var context = Context(body);
         await middleware.InvokeAsync(context);
         return (context, wasDone);
     }
@@ -175,6 +202,18 @@ public class PayloadMemoryBudgetTests
         new(_store, new JsonPayloadRedactor(Asking(mode)), TimeProvider.System, Asking(mode), NullLogger<PayloadCaptureSink>.Instance, budget: _budget);
 
     // Holds the line as a slow upload would, and keeps whose it was.
+    // A body of which some has come, and the rest never does.
+    private sealed class Stalls(int sent) : MemoryStream(new byte[sent])
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position < Length)
+                return await base.ReadAsync(buffer, cancellationToken);
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
     private sealed class SlowStore : IPayloadArchiveStore
     {
         private readonly ConcurrentDictionary<string, bool> _kept = new(StringComparer.Ordinal);
