@@ -1,10 +1,10 @@
 namespace StarterApp.ServiceDefaults.Payloads;
 
 // The memory that all captures of the process may hold together. Anybody may send many large bodies at once, before sign-in, and a capture that runs out of memory loses its record. So a large body has its bytes here before it is read, and until its line is in the archive; one that does not fit is refused before anything is done with it.
-// A small one is counted and never waits: no flood keeps an ordinary change waiting, or out of the archive.
+// A small one is counted and never waits. Small is 4 KB: thousands of those fit beside a slow archive, and at 64 KB fifteen hundred at once did not.
 public sealed class PayloadMemoryBudget
 {
-    public const int Large = 64 * 1024;
+    public const int Large = 4 * 1024;
 
     // For each letter of a body: itself and its masked copy (2 bytes each, and a mask may be twice what it hides), the archive's line, where a quote is six letters (12 as text, 6 as the bytes it is written from and 6 as those sent), and the log's copy.
     public const int HeldForALetter = 40;
