@@ -40,7 +40,10 @@ it('does not call this page’s own save somebody else’s, when somebody types 
   const { user, sent } = await show(async (body, _n, set) => {
     await new Promise((d) => setTimeout(d, 300))
     set({ name: body.name, version: '501' })
-    return new Response(null, { status: 204, headers: { 'Record-Versions': '7:500:501' } })
+    return new Response(JSON.stringify({ id: 7, version: '501' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
   })
   await user.type(box(), ' Pty')
   await user.click(save())
@@ -58,7 +61,10 @@ it('is not stuck when a save was rolled back after it had named its version', as
           status: 409,
           headers: { 'Content-Type': 'application/problem+json', 'Record-Versions': '7:500:601' },
         })
-      : new Response(null, { status: 204 }),
+      : new Response(JSON.stringify({ id: 7, version: '501' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
   )
   void sent
   await user.type(box(), ' Pty')

@@ -1,4 +1,4 @@
-import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '@/lib/api'
 import { NetworkError } from '@/lib/connection'
 import { boxIn, firstEmptyBox, focusOn, reveal } from '@/lib/look'
@@ -39,13 +39,6 @@ function boxFor(key: string, names: string[]): string | undefined {
   }
   return undefined
 }
-
-// A form tells whatever drew it (Drawn) whether somebody has typed in it, and when it has been saved.
-export type FormState = 'untouched' | 'typed' | 'sending'
-export const FormWatch = createContext<{
-  is: (form: string, state: FormState | null) => void
-  saved: (typedSince: boolean) => void
-} | null>(null)
 
 export function Form({
   values,
@@ -93,12 +86,8 @@ export function Form({
   const [pressedAgain, setPressedAgain] = useState(false)
   const [look, setLook] = useState(0)
   const [unreadable, setUnreadable] = useState(false)
+  const [offScreen, setOffScreen] = useState<string[]>([])
   useUnsaved(form, typed && !sending)
-  const watch = useContext(FormWatch)
-  const formId = useId()
-  const state: FormState = sending ? 'sending' : typed ? 'typed' : 'untouched'
-  useEffect(() => watch?.is(formId, state), [watch, formId, state])
-  useEffect(() => () => watch?.is(formId, null), [watch, formId])
   // What is in the boxes now, for a save that comes back after somebody has typed on.
   const inBoxes = useRef(values)
   useEffect(() => {
@@ -132,12 +121,17 @@ export function Form({
     const box = form.current!.querySelector<HTMLElement>('[data-unreadable]')
     setUnreadable(!!box)
     if (box) {
+      box.closest('details')?.setAttribute('open', '')
       box.focus()
       box.blur()
       focusOn(box)
       return
     }
     if (Object.values(problems).some(Boolean)) {
+      const shown = new Set(
+        [...form.current!.querySelectorAll<HTMLElement>('[data-field]')].map((field) => field.dataset.field),
+      )
+      setOffScreen(Object.keys(problems).filter((name) => !shown.has(name)))
       setTried(true)
       setLook((n) => n + 1)
       return
@@ -157,10 +151,8 @@ export function Form({
     try {
       await onSubmit()
       setTried(false)
-      const typedSince = !same(asked, inBoxes.current)
-      setTyped(typedSince)
+      setTyped(!same(asked, inBoxes.current))
       setSent(asked)
-      watch?.saved(typedSince)
     } catch (error) {
       const names = [...form.current!.querySelectorAll<HTMLElement>('[data-field]')].map(
         (field) => field.dataset.field!,
@@ -186,6 +178,8 @@ export function Form({
   }
 
   const wrong = [...new Set([...Object.keys(problems), ...Object.keys(refused?.boxes ?? {})])].filter(errorOf).length
+  // Counted as "above", it would leave the person looking for a box that is not there.
+  const unseen = tried ? offScreen.flatMap((name) => problems[name] || []) : []
   const standing = refused && same(refused.asked, values) ? refused.rest : []
   const already = pressedAgain && sent && !typed && same(sent, values)
   const said = blocked
@@ -194,11 +188,13 @@ export function Form({
       ? 'Not sent. An amount above cannot be read.'
       : standing.length > 0
         ? standing.join(' ')
-        : wrong > 0
-          ? `Not sent. ${wrong === 1 ? 'One thing needs' : `${wrong} things need`} an answer above.`
-          : already
-            ? 'That was saved already. Change something to send another.'
-            : null
+        : unseen.length > 0
+          ? `Not sent. ${unseen.join(' ')}`
+          : wrong > 0
+            ? `Not sent. ${wrong === 1 ? 'One thing needs' : `${wrong} things need`} an answer above.`
+            : already
+              ? 'That was saved already. Change something to send another.'
+              : null
 
   return (
     <form

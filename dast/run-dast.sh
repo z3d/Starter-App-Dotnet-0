@@ -338,7 +338,8 @@ if [[ "$BREACHING" -gt 0 ]]; then
   jq -L "$SCRIPT_DIR/lib" -r --argjson t "$THRESHOLD" '
     include "gate";
     .site[]?.alerts[]? | select((.riskcode | tonumber) >= $t and real)
-    | "  [\(.riskdesc)] \(.name) — \(finding_instances | length) instance(s)"
+    | "  [\(.riskdesc)] \(.name) — \(finding_instances | length) instance(s)",
+      (finding_instances[:10][] | "    \(.method) \(.uri) \(.param | tojson) attack \(.attack // "" | .[:200] | tojson)")
   ' "$REPORT_JSON"
   exit 1
 fi

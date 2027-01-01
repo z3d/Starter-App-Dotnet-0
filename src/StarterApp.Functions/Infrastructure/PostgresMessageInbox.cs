@@ -4,17 +4,20 @@ using Npgsql;
 namespace StarterApp.Functions;
 
 // A redelivery after the commit finds the row and skips the work. One that races an uncommitted claim waits on the row lock, then skips or takes over.
-public sealed class PostgresMessageInbox : IMessageInbox
+public sealed class PostgresMessageInbox : IMessageInbox, IDisposable
 {
     private readonly NpgsqlDataSource _dataSource;
     private readonly int _retentionDays;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PostgresMessageInbox> _logger;
+    private readonly SemaphoreSlim _claims;
     private DateTimeOffset _lastPurgeUtc;
 
     public PostgresMessageInbox(NpgsqlDataSource dataSource, int retentionDays, TimeProvider timeProvider, ILogger<PostgresMessageInbox> logger)
     {
         _dataSource = dataSource;
+        // A claim keeps its connection while the work opens another, so claims on every connection would each wait for one that none gives back.
+        _claims = new SemaphoreSlim(Math.Max(1, new NpgsqlConnectionStringBuilder(dataSource.ConnectionString).MaxPoolSize / 2));
         _retentionDays = retentionDays;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -26,6 +29,19 @@ public sealed class PostgresMessageInbox : IMessageInbox
         ArgumentException.ThrowIfNullOrWhiteSpace(messageId);
         ArgumentNullException.ThrowIfNull(work);
 
+        await _claims.WaitAsync(cancellationToken);
+        try
+        {
+            return await ClaimAndRunAsync(consumer, messageId, work, cancellationToken);
+        }
+        finally
+        {
+            _claims.Release();
+        }
+    }
+
+    private async Task<bool> ClaimAndRunAsync(string consumer, string messageId, Func<InboxTransaction?, CancellationToken, Task> work, CancellationToken cancellationToken)
+    {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await PurgeIfDueAsync(connection, cancellationToken);
 
@@ -49,6 +65,8 @@ public sealed class PostgresMessageInbox : IMessageInbox
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
+
+    public void Dispose() => _claims.Dispose();
 
     // Service Bus stops redelivering at the subscription's TTL, so a row older than that can never match a message again.
     private async Task PurgeIfDueAsync(NpgsqlConnection connection, CancellationToken cancellationToken)

@@ -39,7 +39,7 @@ public class CustomerEndpoints : IEndpointDefinition
             .RequireScope("customers:write")
             .SecuredBy2Fa()
             .Accepts<UpdateCustomerCommand>("application/json")
-            .Produces(204)
+            .Produces<CustomerDto>(200, "application/json")
             .ProducesProblem(400)
             .ProducesProblem(404)
             .ProducesProblem(409)
@@ -89,8 +89,7 @@ public class CustomerEndpoints : IEndpointDefinition
             return Results.Problem(detail: "ID in URL does not match ID in request body", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        await mediator.SendAsync(command, cancellationToken);
-        return Results.NoContent();
+        return Results.Ok(await mediator.SendAsync(command, cancellationToken));
     }
 
     private static async Task<IResult> DeleteCustomer(int id, IMediator mediator, CancellationToken cancellationToken)

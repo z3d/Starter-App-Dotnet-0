@@ -11,6 +11,7 @@ public class Customer
     public string TenantId { get; private set; } = string.Empty;
     public DateTimeOffset DateCreated { get; private set; }
     public DateTimeOffset LastUpdated { get; private set; }
+    public string? LastUpdatedBy { get; private set; }
     public bool IsActive { get; private set; }
     public uint RowVersion { get; private set; }
 

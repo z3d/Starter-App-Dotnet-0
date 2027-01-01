@@ -44,62 +44,55 @@ function changedOneByOne(value: unknown, at = ''): { at: string; record: unknown
 const typedOn = ({ type, value }: HTMLInputElement) =>
   type === 'time' ? '15:45' : type === 'date' ? '2026-01-29' : /^[\d.]+$/.test(value) ? `${value}.5` : `${value}, more`
 
+interface Answer {
+  status?: number
+  // Which version the save made.
+  version?: string
+  lands?: OnFile
+  after?: Promise<unknown>
+}
+
 async function show(form: VersionedForm, untouched = false, record: (now: OnFile) => unknown = form.record) {
   versions += 10
   const first = String(versions)
   const second = String(versions + 1)
   let now: OnFile = { version: first, held: form.held[0] }
   const sent: Record<string, any>[] = []
-  const answers: { status?: number; headers: Record<string, string>; lands?: OnFile; after?: Promise<unknown> }[] = []
+  const answers: Answer[] = []
   vi.stubGlobal('fetch', async (request: Request) => {
     const path = new URL(request.url).pathname
-    const json = (body: unknown, headers: Record<string, string> = {}) =>
-      new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...headers } })
-    if (request.method !== 'GET') {
-      sent.push((await request.json()) as Record<string, any>)
-      const { status = 200, headers, lands, after } = answers.shift() ?? { headers: {} }
-      await after
-      if (lands) now = lands
-      return new Response(JSON.stringify({ id: 'x' }), {
-        status,
-        headers: { 'Content-Type': 'application/json', ...headers },
-      })
-    }
-    return json(path === form.read ? record(now) : (elsewhere(path) ?? { data: [], hasMore: false }))
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+    if (request.method === 'GET')
+      return json(path === form.read ? record(now) : (elsewhere(path) ?? { data: [], hasMore: false }))
+    sent.push((await request.json()) as Record<string, any>)
+    const { status, version, lands, after } = answers.shift() ?? {}
+    await after
+    if (lands) now = lands
+    return json({ id: 'x', version }, status)
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const user = userEvent.setup()
   render(<QueryClientProvider client={client}>{form.page()}</QueryClientProvider>)
   await waitFor(() => expect(client.isFetching()).toBe(0))
   if (form.open && !(untouched && form.openingIsTyping)) await form.open(user)
-  const readAgain = () =>
-    act(async () => {
-      await client.invalidateQueries()
-      await new Promise((done) => setTimeout(done, 5))
-    })
+  const pause = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)))
   return {
     user,
     sent,
     first,
     second,
-    readAgain,
-    // Somebody else's, which only another reading can tell the page of.
-    aColleagueChanges: async () => {
+    pause,
+    // Somebody else's, or this page's own by another act: only another reading can tell the form of either.
+    somethingChanges: async () => {
       now = { version: second, held: form.held[1] }
-      await readAgain()
-    },
-    // Another part of the same record, saved from this page by the client every page uses.
-    ourOwnSave: async (from: string, to: string, held: string) => {
-      const { client: api } = await import('@/lib/api')
-      answers.push({ headers: { 'Record-Versions': `${form.id}:${from}:${to}` } })
-      await act(async () => void (await api.POST('/api/v1/any' as never, { body: {} } as never)))
-      sent.pop()
-      now = { version: to, held }
-      await readAgain()
+      await act(() => client.invalidateQueries())
+      await pause(5)
     },
     // What the API will answer this form's own next save with, and what is on file then.
-    nextSave: (answer: (typeof answers)[number]) => answers.push(answer),
+    nextSave: (answer: Answer) => answers.push(answer),
     saved: async () => {
+      sent.length = 0
       await form.save(user)
       await waitFor(() => expect(sent).toHaveLength(1))
       return sent[0]!
@@ -108,14 +101,12 @@ async function show(form: VersionedForm, untouched = false, record: (now: OnFile
 }
 
 describe.each(forms.map((form) => [form.route.replace(/^client\.|'/g, ''), form] as const))('%s', (_, form) => {
-  it('sends the version its boxes were drawn from, and says so when somebody changes the record under what is typed', async () => {
+  it('sends the version its boxes were drawn from, and says so when the record changes under what is typed', async () => {
     const page = await show(form)
     await form.type(page.user)
-    await page.aColleagueChanges()
+    await page.somethingChanges()
 
-    expect(screen.getByTestId('changed-by-another')).toHaveTextContent('Somebody has changed this since you opened it')
-    await page.user.click(screen.getByRole('button', { name: 'See what changed' }))
-    expect(screen.getByTestId('what-changed')).toHaveTextContent(/, now /)
+    expect(screen.getByTestId('changed-by-another')).toHaveTextContent('This has changed since you opened it')
     const body = await page.saved()
     expect(body.seenVersion).toBe(page.first)
     expect(String(form.sent(body) ?? '')).not.toContain(form.held[1])
@@ -123,7 +114,7 @@ describe.each(forms.map((form) => [form.route.replace(/^client\.|'/g, ''), form]
 
   it('is drawn again, version and boxes together, when nobody has typed in it', async () => {
     const page = await show(form, true)
-    await page.aColleagueChanges()
+    await page.somethingChanges()
     expect(screen.queryByTestId('changed-by-another')).toBeNull()
     if (form.openingIsTyping) await form.open!(page.user)
     await form.type(page.user)
@@ -132,59 +123,44 @@ describe.each(forms.map((form) => [form.route.replace(/^client\.|'/g, ''), form]
     if (form.sent(body) !== undefined) expect(form.sent(body)).toBe(form.theirs ?? form.held[1])
   })
 
-  it.skipIf(form.id === null || form.ownVersion)(
-    'goes on over this page’s own save of another part, and not over a colleague’s that it took in',
-    async () => {
-      const page = await show(form)
-      await form.type(page.user)
-      await page.ourOwnSave(page.first, page.second, form.held[0])
-      expect(screen.queryByTestId('changed-by-another')).toBeNull()
-      expect((await page.saved()).seenVersion).toBe(page.second)
-    },
-  )
-
-  it.skipIf(form.id === null)('is not moved by an own save that came after a colleague’s change', async () => {
+  it('takes what is new into its boxes with one press, keeps what was typed in the others, and goes on from there', async () => {
     const page = await show(form)
     await form.type(page.user)
-    const between = `${page.first}5`
-    await page.ourOwnSave(between, `${page.first}6`, form.held[1])
-    expect(screen.getByTestId('changed-by-another')).toBeInTheDocument()
-    expect((await page.saved()).seenVersion).toBe(page.first)
+    const typedIn = document.activeElement as HTMLInputElement
+    const typed = typedIn.value
+    await page.somethingChanges()
+    await page.user.click(screen.getByRole('button', { name: /^(Take what is new|Go on)/ }))
+    expect(screen.queryByTestId('changed-by-another')).toBeNull()
+    expect(typedIn.value).toBe(typed)
+    if (form.cannotStandTogether) return
+    const body = await page.saved()
+    expect(body.seenVersion).toBe(page.second)
+    if (form.sent(body) !== undefined) expect(form.sent(body)).toBe(form.theirs ?? form.held[1])
   })
 
-  it.skipIf(form.id === null || form.ownVersion)(
-    'does not call its own save somebody else’s when somebody types on while it is on its way',
-    async () => {
-      const page = await show(form)
-      await form.type(page.user)
-      const typedIn = document.activeElement as HTMLInputElement
-      // No two readings of the clock are the same, so nothing passes because all of it fell within one millisecond.
-      const began = Date.now()
-      let ticks = 0
-      vi.spyOn(Date, 'now').mockImplementation(() => began + ++ticks)
-      let land = () => {}
-      page.nextSave({
-        headers: { 'Record-Versions': `${form.id}:${page.first}:${page.second}` },
-        lands: { version: page.second, held: form.held[1] },
-        after: new Promise<void>((done) => (land = done)),
-      })
-      await page.saved()
-      if (typedIn.isConnected && 'value' in typedIn) fireEvent.change(typedIn, { target: { value: typedOn(typedIn) } })
-      await act(async () => {
-        land()
-        await new Promise((done) => setTimeout(done, 50))
-      })
-      expect(screen.queryByTestId('changed-by-another')).toBeNull()
-    },
-  )
-
-  it.skipIf(form.id === null)('believes no version that a refused save names', async () => {
+  it.skipIf(form.closesOnceSaved)('goes on from its own save when somebody types while it is on its way', async () => {
     const page = await show(form)
     await form.type(page.user)
-    page.nextSave({ status: 409, headers: { 'Record-Versions': `${form.id}:${page.first}:${page.second}9` } })
+    const typedIn = document.activeElement as HTMLInputElement
+    let land = () => {}
+    page.nextSave({
+      version: page.second,
+      lands: { version: page.second, held: form.held[1] },
+      after: new Promise<void>((done) => (land = done)),
+    })
     await page.saved()
-    page.sent.length = 0
-    await act(() => new Promise((done) => setTimeout(done, 20)))
+    if (typedIn.isConnected && 'value' in typedIn) fireEvent.change(typedIn, { target: { value: typedOn(typedIn) } })
+    await act(async () => land())
+    await page.pause(50)
+    expect(screen.queryByTestId('changed-by-another')).toBeNull()
+  })
+
+  it('stays where it was when its save is refused', async () => {
+    const page = await show(form)
+    await form.type(page.user)
+    page.nextSave({ status: 409, version: `${page.second}9` })
+    await page.saved()
+    await page.pause(20)
     expect((await page.saved()).seenVersion).toBe(page.first)
   })
 })
@@ -221,10 +197,8 @@ describe.each(forms.map((form) => [form.route.replace(/^client\.|'/g, ''), form]
         ) as unknown
       const page = await show(form, false, (on) => (on.held === form.held[0] ? form.record(on) : as(on.version)))
       await form.type(page.user)
-      await page.aColleagueChanges()
-      const look = screen.queryByRole('button', { name: 'See what changed' })
-      if (look) await page.user.click(look)
-      if (!/, now /.test(screen.queryByTestId('what-changed')?.textContent ?? '')) unsaid.push(at)
+      await page.somethingChanges()
+      if (!/: now /.test(screen.queryByTestId('what-changed')?.textContent ?? '')) unsaid.push(at)
       cleanup()
     }
     expect(unsaid).toEqual([])

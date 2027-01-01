@@ -52,6 +52,40 @@ function calledClient(node: ts.Node): string | undefined {
   return undefined
 }
 
+// Whether a condition is true of any failed read, held record or not. `!x.data && x.error` is not, nor is one particular answer (a 409).
+const anyFailure = (condition: ts.Expression): string | undefined => {
+  if (ts.isParenthesizedExpression(condition)) return anyFailure(condition.expression)
+  if (ts.isBinaryExpression(condition) && condition.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    return anyFailure(condition.left) ?? anyFailure(condition.right)
+  const text = condition.getText()
+  if (/![\w(]|=== undefined|\.status ===/.test(text)) return undefined
+  return /\b(\w+)\??\.(error|isError)\b/.exec(text)?.[1]
+}
+
+const draws = (node: ts.Node): boolean =>
+  ts.isParenthesizedExpression(node)
+    ? draws(node.expression)
+    : ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)
+
+const answers = (node: ts.Statement): boolean =>
+  ts.isBlock(node)
+    ? node.statements.some(answers)
+    : ts.isReturnStatement(node) && !!node.expression && draws(node.expression)
+
+// Under `if (!x)` or on the far side of `x.data ? … :`, where there is nothing held to take away.
+const nothingHeld = (node: ts.Node): boolean => {
+  for (let at = node; at.parent && !ts.isFunctionLike(at); at = at.parent) {
+    const { parent } = at
+    if (ts.isIfStatement(parent) && parent.thenStatement === at && /^!\w/.test(parent.expression.getText())) return true
+    if (ts.isConditionalExpression(parent)) {
+      const asked = parent.condition.getText()
+      if (parent.whenFalse === at && /^\w+(\.data)?$/.test(asked)) return true
+      if (parent.whenTrue === at && /^!\w/.test(asked)) return true
+    }
+  }
+  return false
+}
+
 function labelOf(tag: Jsx): string | undefined {
   const own = words(tag, 'aria-label') ?? words(tag, 'label')
   if (own) return own
@@ -96,6 +130,8 @@ function keepers(...texts: string[]): string[] {
 
 function problems(file: string, text: string, keeping: readonly string[] = keepers(text)): string[] {
   const page = !file.startsWith('src/components/') && !file.startsWith('src/lib/')
+  // A card is read again too; only the shared controls hold nothing of their own.
+  const shown = !file.startsWith('src/components/ui/') && !file.startsWith('src/lib/')
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const found = new Set<string>()
   const mutations = new Set<string>()
@@ -137,6 +173,19 @@ function problems(file: string, text: string, keeping: readonly string[] = keepe
         found.add(`${file} · ${label} · no autoComplete: name what it is, or "off" at a counter`)
       if (numeric.test(label) && !attribute(node, 'inputMode') && type !== 'number' && type !== 'tel')
         found.add(`${file} · ${label} · no number pad: MoneyInput, DigitsInput or inputMode`)
+    }
+
+    if (shown) {
+      const failed =
+        ts.isIfStatement(node) && answers(node.thenStatement)
+          ? anyFailure(node.expression)
+          : ts.isConditionalExpression(node) && draws(node.whenTrue) && draws(node.whenFalse)
+            ? anyFailure(node.condition)
+            : undefined
+      if (failed && !nothingHeld(node))
+        found.add(
+          `${file} · ${failed} · one lost answer takes away what is held, and what is typed: use heldIn and NoRecord`,
+        )
     }
 
     if (page && (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))) {
@@ -392,12 +441,32 @@ describe('forms', () => {
       ],
     ],
     [
+      'a page taken away by a read that failed after it was shown',
+      `const P = () => { if (x.error || !x.data) return <EmptyState title="Not found" />; return <Page /> }
+       const Q = () => { if (y.isError) { return <Oops /> } return <Page /> }
+       const R = () => z.error ? <Oops /> : <Page />
+       const S = () => { if (a.error && !a.data) return <Oops />; if (b.error?.status === 409) return <Two />
+         const held = heldIn(c); if (!held) return <NoRecord read={c} />
+         if (!d) return <div>{e.error ? <Oops /> : <Wait />}</div>
+         return <>{f.error ? <Oops /> : null}{g.data ? <G /> : g.error ? <Oops /> : <Wait />}</> }`,
+      [
+        'page.tsx · x · one lost answer takes away what is held, and what is typed: use heldIn and NoRecord',
+        'page.tsx · y · one lost answer takes away what is held, and what is typed: use heldIn and NoRecord',
+        'page.tsx · z · one lost answer takes away what is held, and what is typed: use heldIn and NoRecord',
+      ],
+    ],
+    [
       'nothing undone by the shared question',
       `const undo = () => call(client.DELETE('/payments/{id}', { params }))
        const P = () => <ConfirmButton who={w} amount={a} onConfirm={undo}>Undo</ConfirmButton>`,
       [],
     ],
   ]
+  it('are caught in a card as well as in a page', () => {
+    const card = `const P = () => x.isError ? <Oops /> : <Card />`
+    expect(problems('src/components/a-card.tsx', card)).toHaveLength(1)
+    expect(problems('src/components/ui/a-control.tsx', card)).toEqual([])
+  })
   it.each(caught)('catch %s', (_, page, expected) => {
     expect(problems('page.tsx', page)).toEqual(expected)
   })

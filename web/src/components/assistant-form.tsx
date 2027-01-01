@@ -44,7 +44,8 @@ function RecordPicker({
     queryFn: () => list(from.path, from.params),
     staleTime: 15_000,
   })
-  if (records.isError) return <Callout tone="negative">The list to choose from could not be loaded.</Callout>
+  if (!records.data && records.isError)
+    return <Callout tone="negative">The list to choose from could not be loaded.</Callout>
   return (
     <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={picker}>
       <option value="">{records.isPending ? 'Loading…' : 'Choose…'}</option>
@@ -74,7 +75,7 @@ export function RouteFields({
           const name = field.name ?? ''
           const id = `field-${name}`
           const value = values[name]
-          const text = value == null ? '' : String(value)
+          const text = value == null || Number.isNaN(value) ? '' : String(value)
           const from = field.kind === 'uuid' || field.kind === 'integer' ? source(name) : null
           return (
             <div key={name} className="space-y-1">
@@ -134,9 +135,11 @@ export function RouteFields({
                     onChange(
                       name,
                       field.kind === 'number' || field.kind === 'integer'
-                        ? event.target.value === ''
-                          ? undefined
-                          : Number(event.target.value)
+                        ? event.target.validity.badInput
+                          ? Number.NaN
+                          : event.target.value === ''
+                            ? undefined
+                            : Number(event.target.value)
                         : event.target.value,
                     )
                   }
@@ -161,6 +164,8 @@ const needed = (field: RouteField) => field.required === true || Boolean(field.w
 export function missing(fields: RouteField[], values: Values) {
   return fields.filter((field) => {
     const value = values[field.name ?? '']
+    // Something was typed that is no number: left out in silence, it would be saved as nothing.
+    if (Number.isNaN(value)) return applies(field, values)
     return (
       needed(field) &&
       applies(field, values) &&

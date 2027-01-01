@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Proposal } from '@/lib/assistant'
+import { readAgain } from '@/test/read-again'
 import { ProposalCard } from './assistant-panel'
 
 const ORDER = '0193a000-0000-7000-8000-0000000000a1'
@@ -37,12 +38,13 @@ function json(body: unknown, status = 200) {
 }
 
 function renderCard(proposal: Proposal, onConfirmed = vi.fn(), onDone = vi.fn()) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <ProposalCard proposal={proposal} onDone={onDone} onConfirmed={onConfirmed} />
     </QueryClientProvider>,
   )
-  return { onConfirmed, onDone }
+  return { onConfirmed, onDone, queryClient }
 }
 
 const request: Extract<Proposal, { kind: 'request' }> = {
@@ -195,6 +197,19 @@ describe('the cancel-order card', () => {
 
     expect(await screen.findByText(/could not be read\. Nothing was changed/)).toBeInTheDocument()
     expect(screen.queryByText(/could not be found/)).not.toBeInTheDocument()
+  })
+
+  it('stays when the order it shows cannot be read again, and goes when the order is gone', async () => {
+    const { queryClient } = renderCard({ kind: 'cancel-order', orderId: ORDER })
+    expect(await screen.findByRole('button', { name: 'Confirm cancelling' })).toBeEnabled()
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ title: 'Something went wrong' }, 500))
+    await readAgain(queryClient)
+    expect(screen.getByRole('button', { name: 'Confirm cancelling' })).toBeEnabled()
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ title: 'Not found' }, 404))
+    await readAgain(queryClient)
+    expect(await screen.findByText(/could not be found\. Nothing was changed/)).toBeInTheDocument()
   })
 
   it('says so and changes nothing when the order cannot be found', async () => {

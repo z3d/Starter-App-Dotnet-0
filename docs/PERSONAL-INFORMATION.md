@@ -11,7 +11,7 @@ A derived project owns this file and fills both lists with its own (`docs/runboo
 | `public.customers.name` `public.customers.email` | The sample's customer is somebody to send an order to |
 | `public.customers.is_active` | Whether they are still a customer. The sample shows it and no rule reads it; a project would drop it |
 | `public.orders.status` `public.orders.order_date` `public.order_items.product_name` `public.order_items.quantity` | What a customer ordered and when, and whether it has gone to them |
-| `public.customers.owner_subject` `public.orders.owner_subject` `public.products.owner_subject` `public.idempotency_records.owner_subject` `public.tenant_settings.updated_by` | The id somebody signs in under. A record is shown to whoever made it, and a change is done once for them |
+| `public.customers.owner_subject` `public.customers.last_updated_by` `public.orders.owner_subject` `public.products.owner_subject` `public.idempotency_records.owner_subject` `public.tenant_settings.updated_by` | The id somebody signs in under. A record is shown to whoever made it, and a change is done once for them. A form that is open says whether its reader made the last change |
 | `public.browser_sessions.value` | Who is signed in, encrypted. A signed-in browser holds no token, so the server has to |
 
 ## Columns that say nothing about anybody

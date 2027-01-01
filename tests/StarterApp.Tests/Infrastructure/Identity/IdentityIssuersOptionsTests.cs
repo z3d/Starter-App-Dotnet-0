@@ -110,6 +110,59 @@ public class IdentityIssuersOptionsTests
     }
 
     [Fact]
+    public void AnIssuerName_EndingInALineBreak_FailsValidation()
+    {
+        var settings = TwoIssuers();
+        settings["Identity:Issuers:other\n:Authority"] = "https://other.example.test/realms/other";
+        settings["Identity:Issuers:other\n:Audience"] = "other-api";
+
+        Assert.Contains("an issuer name is lower-case", Fails("Production", settings), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a settings file")]
+    [InlineData("an environment variable")]
+    [InlineData("the command line")]
+    public void AHostWhoseIssuerNameEndsInALineBreak_DoesNotStart_WhicheverSourceNamesIt(string source)
+    {
+        using (var provider = BuildProvider("Production", From(source, "other")))
+            provider.GetRequiredService<IStartupValidator>().Validate();
+
+        using var broken = BuildProvider("Production", From(source, "other\n"));
+        var failure = Assert.Throws<OptionsValidationException>(() => broken.GetRequiredService<IStartupValidator>().Validate());
+
+        Assert.Contains("Identity:Issuers:other\n: an issuer name is lower-case", failure.Message, StringComparison.Ordinal);
+    }
+
+    private static IConfigurationRoot From(string source, string issuer)
+    {
+        var builder = new ConfigurationBuilder().AddInMemoryCollection(TwoIssuers());
+        var settings = new Dictionary<string, string> { ["Authority"] = "https://other.example.test/realms/other", ["Audience"] = "other-api" };
+        if (source == "a settings file")
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new { Identity = new { Issuers = new Dictionary<string, object> { [issuer] = settings } } });
+            return builder.AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build();
+        }
+
+        if (source == "the command line")
+            return builder.AddCommandLine([.. settings.Select(setting => $"--Identity:Issuers:{issuer}:{setting.Key}={setting.Value}")]).Build();
+
+        var prefix = $"ISSUERS_{Guid.NewGuid():N}_";
+        var names = settings.ToDictionary(setting => $"{prefix}Identity__Issuers__{issuer}__{setting.Key}", setting => setting.Value);
+        try
+        {
+            foreach (var (name, value) in names)
+                Environment.SetEnvironmentVariable(name, value);
+            return builder.AddEnvironmentVariables(prefix).Build();
+        }
+        finally
+        {
+            foreach (var name in names.Keys)
+                Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Fact]
     public void AnIssuer_WithNoAudience_FailsValidation_NamingIt()
     {
         var settings = TwoIssuers();

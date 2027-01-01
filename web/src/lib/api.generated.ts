@@ -456,6 +456,9 @@ export interface components {
             /** Format: int32 */
             id?: number | string;
             version?: string;
+            /** Format: date-time */
+            changedAt?: string;
+            changedByMe?: boolean;
             name?: string;
             email?: string;
             /** Format: date-time */
@@ -1034,12 +1037,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerDto"];
+                };
             };
             /** @description Bad Request */
             400: {

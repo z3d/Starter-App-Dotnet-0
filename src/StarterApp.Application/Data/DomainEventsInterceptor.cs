@@ -6,7 +6,7 @@ using StarterApp.Application.Infrastructure.Outbox;
 namespace StarterApp.Application.Data;
 
 // A context without this interceptor writes no outbox rows and no audit stamps. EF Core calls it outside the retry strategy, so a retry cannot write the rows twice.
-public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveChangesInterceptor
+public sealed class DomainEventsInterceptor(TimeProvider timeProvider, ICurrentUser? currentUser = null) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
@@ -27,7 +27,7 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
 
         var now = timeProvider.GetUtcNow();
         MarkAggregatesWhoseChildRowsChange(context);
-        StampAuditColumns(context, now);
+        StampAuditColumns(context, now, currentUser is { IsAuthenticated: true } ? currentUser.Subject : null);
 
         var newAggregates = context.ChangeTracker.Entries<AggregateRoot>()
             .Where(entry => entry.State == EntityState.Added)
@@ -152,7 +152,7 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
         }
     }
 
-    private static void StampAuditColumns(DbContext context, DateTimeOffset now)
+    private static void StampAuditColumns(DbContext context, DateTimeOffset now, string? by)
     {
         foreach (var entry in context.ChangeTracker.Entries())
         {
@@ -164,6 +164,10 @@ public sealed class DomainEventsInterceptor(TimeProvider timeProvider) : SaveCha
 
             if (entry.Metadata.FindProperty("LastUpdated") is not null)
                 entry.Property("LastUpdated").CurrentValue = now;
+
+            // For a form that has to say who changed the record under it. Nobody, when the change is not a person's.
+            if (entry.Metadata.FindProperty("LastUpdatedBy") is not null)
+                entry.Property("LastUpdatedBy").CurrentValue = by;
         }
     }
 }

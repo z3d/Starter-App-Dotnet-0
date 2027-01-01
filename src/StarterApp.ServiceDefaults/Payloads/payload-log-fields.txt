@@ -11,6 +11,8 @@ keep area
 keep authenticationMethods
 keep blocks
 keep build
+keep changedAt
+keep changedByMe
 keep currency
 keep customerId
 keep data
