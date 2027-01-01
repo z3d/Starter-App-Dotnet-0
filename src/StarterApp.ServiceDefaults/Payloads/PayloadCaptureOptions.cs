@@ -49,6 +49,18 @@ public class PayloadCaptureOptions
     [Range(1, 104_857_600)]
     public int MaxPayloadBytes { get; set; } = 1_048_576;
 
+    // The memory that all captures of a process may hold together, the background queue's beside it. Left out, it is a quarter of what the process may use.
+    [Range(16L << 20, 1L << 40)]
+    public long? MemoryBudgetBytes { get; set; }
+
+    // How long a request with a large body waits for room in that budget before it is refused. It is spent before the request starts, so keep it well under what a client waits for.
+    [Range(1, 60)]
+    public int LargeBodyWaitSeconds { get; set; } = 10;
+
+    // How long the part of a body that is archived may take to arrive. What has come holds room meanwhile, and the server's own limit lets a megabyte take over an hour.
+    [Range(5, 600)]
+    public int BodyArrivalSeconds { get; set; } = 60;
+
     // Without a cap, a body stuffed with different *Id properties would fan out without limit.
     [Range(1, 4096)]
     public int MaxEntityReferences { get; set; } = PayloadEntityReferenceExtractor.DefaultMaxEntityReferences;

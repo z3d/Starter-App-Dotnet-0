@@ -21,4 +21,7 @@ public sealed class PayloadCaptureRequest
 
     // The record still lists its entity references. The index lines are written later, by IndexEntitiesAsync, once the caller is known.
     public bool DeferEntityIndex { get; init; }
+
+    // Nothing has been done yet, so a large body that finds no room in the memory budget is refused (PayloadArchiveBusyException). What has been done already waits as long as it must.
+    public bool MayBeRefused { get; init; }
 }

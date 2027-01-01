@@ -12,19 +12,22 @@ public sealed class PayloadCaptureMiddleware
     private readonly TimeProvider _timeProvider;
     private readonly PayloadCaptureOptions _options;
     private readonly ILogger<PayloadCaptureMiddleware> _logger;
+    private readonly PayloadMemoryBudget _budget;
 
     public PayloadCaptureMiddleware(
         RequestDelegate next,
         IPayloadCaptureSink payloadCaptureSink,
         TimeProvider timeProvider,
         IOptions<PayloadCaptureOptions> options,
-        ILogger<PayloadCaptureMiddleware> logger)
+        ILogger<PayloadCaptureMiddleware> logger,
+        PayloadMemoryBudget? budget = null)
     {
         _next = next;
         _payloadCaptureSink = payloadCaptureSink;
         _timeProvider = timeProvider;
         _options = options.Value;
         _logger = logger;
+        _budget = budget ?? PayloadMemoryBudget.Shared;
     }
 
     // Hardcoded on purpose. Only the probes and the web app's pages and files are skipped, and a setting would let a business route opt out of the audit trail.
@@ -63,7 +66,16 @@ public sealed class PayloadCaptureMiddleware
         using var logScope = LogContext.PushProperty("CorrelationId", correlationId);
 
         var startedUtc = _timeProvider.GetUtcNow();
-        var requestRecord = await CaptureRequestAsync(context, correlationId, startedUtc);
+        PayloadCaptureRecord? requestRecord;
+        try
+        {
+            requestRecord = await CaptureRequestAsync(context, correlationId, startedUtc);
+        }
+        catch (PayloadArchiveBusyException busy)
+        {
+            await RefuseAsync(context, correlationId, startedUtc, busy);
+            return;
+        }
 
         var originalResponseBody = context.Response.Body;
         await using var responseBody = new BoundedCaptureStream(originalResponseBody, _options.MaxPayloadBytes);
@@ -133,7 +145,8 @@ public sealed class PayloadCaptureMiddleware
 
         context.Request.EnableBuffering();
 
-        var payload = await ReadStreamAsync(context.Request.Body, _options.MaxPayloadBytes, context.Request.ContentLength, context.RequestAborted);
+        using var room = _budget.Read();
+        var payload = await ReadInTimeAsync(context, room);
         context.Request.Body.Position = 0;
 
         return await _payloadCaptureSink.CaptureAsync(new PayloadCaptureRequest
@@ -150,8 +163,31 @@ public sealed class PayloadCaptureMiddleware
             PayloadSizeBytes = payload.PayloadSizeBytes,
             CapturedPayloadBytes = payload.CapturedPayloadBytes,
             PayloadSkipReason = payload.Truncated ? $"Payload exceeded configured limit of {_options.MaxPayloadBytes} bytes" : null,
-            Metadata = metadata
+            Metadata = metadata,
+            MayBeRefused = true
         }, context.RequestAborted);
+    }
+
+    // Nothing was done, and the archive says that it was asked.
+    private async Task RefuseAsync(HttpContext context, string correlationId, DateTimeOffset startedUtc, PayloadArchiveBusyException busy)
+    {
+        var status = busy.TookTooLong ? StatusCodes.Status408RequestTimeout : StatusCodes.Status503ServiceUnavailable;
+        await _payloadCaptureSink.CaptureAsync(new PayloadCaptureRequest
+        {
+            CorrelationId = correlationId,
+            TimestampUtc = startedUtc,
+            Direction = "inbound",
+            Channel = PayloadCaptureChannels.Http,
+            Operation = $"{context.Request.Method} {context.Request.Path}",
+            ContentType = context.Request.ContentType,
+            StatusCode = status,
+            PayloadSkipReason = busy.Message,
+            PayloadSizeBytes = context.Request.ContentLength,
+            DeferEntityIndex = true,
+            Metadata = new Dictionary<string, string> { ["method"] = context.Request.Method, ["path"] = context.Request.Path.Value ?? string.Empty }
+        }, context.RequestAborted);
+        context.Response.Headers.RetryAfter = "5";
+        await Results.Problem(busy.Message, statusCode: status).ExecuteAsync(context);
     }
 
     private async Task<PayloadCaptureRecord?> CaptureResponseAsync(HttpContext context, string correlationId, DateTimeOffset startedUtc, BoundedCaptureStream responseBody)
@@ -262,7 +298,21 @@ public sealed class PayloadCaptureMiddleware
             : $"Content type '{contentType}' is not configured for payload capture";
     }
 
-    private static async Task<LimitedPayload> ReadStreamAsync(Stream stream, int maxBytes, long? knownLengthBytes, CancellationToken cancellationToken)
+    private async Task<LimitedPayload> ReadInTimeAsync(HttpContext context, PayloadArrival room)
+    {
+        using var tooLong = new CancellationTokenSource(TimeSpan.FromSeconds(_options.BodyArrivalSeconds), _timeProvider);
+        using var ended = CancellationTokenSource.CreateLinkedTokenSource(tooLong.Token, context.RequestAborted);
+        try
+        {
+            return await ReadStreamAsync(context.Request.Body, _options.MaxPayloadBytes, context.Request.ContentLength, room, ended.Token);
+        }
+        catch (OperationCanceledException) when (tooLong.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)
+        {
+            throw PayloadArchiveBusyException.TooSlow();
+        }
+    }
+
+    private static async Task<LimitedPayload> ReadStreamAsync(Stream stream, int maxBytes, long? knownLengthBytes, PayloadArrival room, CancellationToken cancellationToken)
     {
         if (!stream.CanRead)
             return new LimitedPayload(string.Empty, false, knownLengthBytes, 0);
@@ -280,6 +330,8 @@ public sealed class PayloadCaptureMiddleware
                 break;
 
             bytesRead += read;
+            if (bytesRead > PayloadMemoryBudget.Large && !room.Hold(Math.Min(bytesRead, maxBytes)))
+                throw new PayloadArchiveBusyException();
             var captureRemaining = maxBytes - captured.Length;
             if (captureRemaining > 0)
             {
