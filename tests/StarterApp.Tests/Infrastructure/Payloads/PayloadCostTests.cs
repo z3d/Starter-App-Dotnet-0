@@ -16,6 +16,9 @@ public class PayloadCostTests
     // How many new seeds to make bodies of. Set at night alone.
     private const string AtNight = "PAYLOAD_COST_NEW_SEEDS";
 
+    // The number of that night's run: each has seeds of its own, and the same run again has the same ones.
+    private const string Night = "PAYLOAD_COST_RUN";
+
     private const int Megabyte = 1 << 20;
     private const int Shapes = 8;
 
@@ -59,8 +62,8 @@ public class PayloadCostTests
     {
         if (!int.TryParse(Environment.GetEnvironmentVariable(AtNight), NumberStyles.None, CultureInfo.InvariantCulture, out var count))
             Assert.Skip($"New bodies are made at night; set {AtNight} to how many.");
-        var first = Environment.TickCount & 0xFFFFFFF;
-        await InAProcessOfItsOwnAsync([.. Enumerable.Range(first, count)], TimeSpan.FromMinutes(45));
+        Assert.True(int.TryParse(Environment.GetEnvironmentVariable(Night), NumberStyles.None, CultureInfo.InvariantCulture, out var night), $"Set {Night} to the number of the run.");
+        await InAProcessOfItsOwnAsync([.. Enumerable.Range(checked(night * count) + 1000, count)], TimeSpan.FromMinutes(45));
     }
 
     private static async Task InAProcessOfItsOwnAsync(int[] seeds, TimeSpan patience)

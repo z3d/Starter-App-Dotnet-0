@@ -29,3 +29,5 @@ jobs:
       run: dotnet test tests/StarterApp.Tests --no-build --configuration Release --filter "FullyQualifiedName~PayloadCostTests"
       env:
         PAYLOAD_COST_NEW_SEEDS: '3000'
+        # The same run again reads the same bodies; the next night's are others.
+        PAYLOAD_COST_RUN: ${{ github.run_number }}

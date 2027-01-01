@@ -104,6 +104,7 @@ public static class Extensions
 
         builder.Services.TryAddSingleton<TimeProvider>(StarterApp.ServiceDefaults.DatabasePrecisionTimeProvider.Instance);
         builder.Services.AddSingleton<IPayloadRedactor, JsonPayloadRedactor>();
+        builder.Services.AddSingleton(provider => new PayloadMemoryBudget(provider.GetRequiredService<IOptions<PayloadCaptureOptions>>().Value.MemoryBudgetBytes ?? PayloadMemoryBudget.DefaultBytes));
         builder.Services.AddSingleton<PayloadCaptureBackgroundQueue>();
         builder.Services.AddHostedService<PayloadCaptureBackgroundWriter>();
         builder.Services.AddSingleton<IPayloadCaptureSink, PayloadCaptureSink>();

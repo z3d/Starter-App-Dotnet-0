@@ -40,7 +40,7 @@ export function updateCustomer(id, name, email) {
     JSON.stringify({ id, name, email }),
     jsonParams(ENDPOINTS.UPDATE_CUSTOMER),
   );
-  check(res, { 'update customer: status 204': (r) => r.status === 204 });
+  check(res, { 'update customer: status 200': (r) => r.status === 200 });
   return res;
 }
 
